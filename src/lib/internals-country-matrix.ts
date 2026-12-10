@@ -88,6 +88,108 @@ const COUNTRY_NAME_ALIASES: Record<string, string> = {
   mex: "Mexico",
 };
 
+export const STANDARD_INCOTERMS = [
+  "EXW",
+  "FCA",
+  "CPT",
+  "CIP",
+  "DAP",
+  "DPU",
+  "DDP",
+  "FAS",
+  "FOB",
+  "CFR",
+  "CIF",
+] as const;
+
+export type StandardIncoterm = (typeof STANDARD_INCOTERMS)[number] | "TBD";
+
+export function normalizeIncotermCode(raw: string | null | undefined): StandardIncoterm {
+  if (!raw) return "TBD";
+  const cleaned = raw.trim().toUpperCase();
+  if (
+    !cleaned ||
+    cleaned === "N.N." ||
+    cleaned === "N/A" ||
+    cleaned === "NN" ||
+    cleaned === "-" ||
+    cleaned === "TBD"
+  ) {
+    return "TBD";
+  }
+  const firstToken = cleaned.split(/[\s\-/,;:]+/)[0];
+  if ((STANDARD_INCOTERMS as readonly string[]).includes(firstToken)) {
+    return firstToken as StandardIncoterm;
+  }
+  for (const code of STANDARD_INCOTERMS) {
+    if (new RegExp(`\\b${code}\\b`).test(cleaned)) {
+      return code;
+    }
+  }
+  return "TBD";
+}
+
+export interface MasterScheduleTowerEntry {
+  shortTower: string;
+  fullTower: string;
+}
+
+const US_CSA_SUFFIX_RE = /\s+(US|UL)\/CSA$/i;
+
+/**
+ * Matches an Excel tower identifier strictly against canonical Master Schedule (Tower, Full Tower) pairs.
+ * - Direct exact match on canonical Full Tower (re-imports from VEGA templates)
+ * - Exact match on Master Schedule short Tower (splitting 50HZ vs 60HZ when a US/CSA sibling exists)
+ * - US/CSA or UL/CSA Excel entries only match 60HZ Master Schedule Full Towers for that exact base tower
+ * - Canonical TCS164B-0x (N2x) notation maps strictly to TCS164-0x (N2x) with identical revision/variant
+ * Returns [] when no exact Master Schedule equivalent exists (fail-closed, never falls back to another revision).
+ */
+export function matchExcelTowerToMasterSchedule(
+  excelTower: string,
+  msPairs: readonly MasterScheduleTowerEntry[],
+  allExcelTowers?: ReadonlySet<string>
+): MasterScheduleTowerEntry[] {
+  const raw = excelTower.trim();
+  if (!raw || msPairs.length === 0) return [];
+  const rawLower = raw.toLowerCase();
+
+  // 1. Direct exact match against canonical Full Tower
+  const directFull = msPairs.filter((p) => p.fullTower.trim().toLowerCase() === rawLower);
+  if (directFull.length > 0) return directFull;
+
+  // 2. US/CSA or UL/CSA suffix -> must match exact base shortTower on 60HZ Full Towers only
+  if (US_CSA_SUFFIX_RE.test(raw)) {
+    const base = raw.replace(US_CSA_SUFFIX_RE, "").trim().toLowerCase();
+    return msPairs.filter(
+      (p) =>
+        p.shortTower.trim().toLowerCase() === base &&
+        /\b60\s*HZ\b/i.test(p.fullTower)
+    );
+  }
+
+  // 3. Exact shortTower match
+  const exactShort = msPairs.filter((p) => p.shortTower.trim().toLowerCase() === rawLower);
+  if (exactShort.length > 0) {
+    const hasUsCsaSibling =
+      allExcelTowers !== undefined &&
+      (allExcelTowers.has(`${rawLower} us/csa`) || allExcelTowers.has(`${rawLower} ul/csa`));
+    if (hasUsCsaSibling) {
+      const non60 = exactShort.filter((p) => !/\b60\s*HZ\b/i.test(p.fullTower));
+      if (non60.length > 0) return non60;
+    }
+    return exactShort;
+  }
+
+  // 4. Canonical TCS164B-<rev> <-> TCS164-<rev> alias (exact revision & suffix match only)
+  if (/^TCS164B-/i.test(raw)) {
+    const canonicalShort = raw.replace(/^TCS164B-/i, "TCS164-").toLowerCase();
+    const aliasMatches = msPairs.filter((p) => p.shortTower.trim().toLowerCase() === canonicalShort);
+    if (aliasMatches.length > 0) return aliasMatches;
+  }
+
+  return [];
+}
+
 export function normalizeMatrixCountryName(raw: string | null | undefined): string | null {
   if (!raw) return null;
   const key = raw.trim().toLowerCase();
@@ -104,14 +206,18 @@ export function resolveCountryPriceEntry(
     return {
       country: canonical,
       price: countryPrices[canonical].price,
-      incoterm: countryPrices[canonical].incoterm,
+      incoterm: normalizeIncotermCode(countryPrices[canonical].incoterm),
     };
   }
   const ciHit = Object.entries(countryPrices).find(
     ([k, v]) => k.toLowerCase() === canonical.toLowerCase() && v && v.price > 0
   );
   if (ciHit) {
-    return { country: ciHit[0], price: ciHit[1].price, incoterm: ciHit[1].incoterm };
+    return {
+      country: ciHit[0],
+      price: ciHit[1].price,
+      incoterm: normalizeIncotermCode(ciHit[1].incoterm),
+    };
   }
   return null;
 }
@@ -214,7 +320,7 @@ export function parseMultiCountryPricelistRows(rows: unknown[][]): MultiCountryP
         return {
           colIdx: dc.colIdx,
           country: dc.country,
-          incoterm: rawInc || "DAP",
+          incoterm: normalizeIncotermCode(rawInc),
         };
       });
       break;

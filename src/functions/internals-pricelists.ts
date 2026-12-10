@@ -16,8 +16,11 @@ import {
 import { INTERNALS_CATEGORIES } from "@/lib/types";
 import {
   CANONICAL_MATRIX_COUNTRIES,
+  matchExcelTowerToMasterSchedule,
+  normalizeIncotermCode,
   resolveCountryPriceEntry,
   type CountryPricesMap,
+  type MasterScheduleTowerEntry,
 } from "@/lib/internals-country-matrix";
 
 export function getCategoryAliases(cat: string): string[] {
@@ -674,7 +677,7 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
           name: pl.supplierName,
           country: pl.supplierCountry || "",
           site: pl.manufacturingSite || pl.supplierCountry || "",
-          incoterm: pl.incoterm || "FCA",
+          incoterm: normalizeIncotermCode(pl.incoterm || "FCA"),
           platform: pl.platform || "",
           year: pl.year,
           isAwarded: Boolean(pl.isAwarded),
@@ -729,12 +732,12 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
         if (it.countryPrices && typeof it.countryPrices === "object") {
           for (const [countryName, entry] of Object.entries(it.countryPrices)) {
             if (entry && entry.price > 0 && !countryIncotermMap.has(countryName)) {
-              countryIncotermMap.set(countryName, entry.incoterm || "DAP");
+              countryIncotermMap.set(countryName, normalizeIncotermCode(entry.incoterm));
             }
           }
           const resolvedForPl = resolveCountryPriceEntry(it.countryPrices, destRegion);
           if (resolvedForPl && it.pricelistId && !incotermByPlForDest.has(it.pricelistId)) {
-            incotermByPlForDest.set(it.pricelistId, resolvedForPl.incoterm);
+            incotermByPlForDest.set(it.pricelistId, normalizeIncotermCode(resolvedForPl.incoterm));
           }
         }
       }
@@ -832,10 +835,12 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
           if (data.normFilter && it.norm && it.norm !== data.normFilter) {
             continue;
           }
-          if (!towerGroups[it.towerModel]) {
-            towerGroups[it.towerModel] = [];
+          const hasCountryMatrix = Boolean(it.countryPrices && Object.keys(it.countryPrices).length > 0);
+          const groupKey = hasCountryMatrix && it.fullTowerName ? it.fullTowerName : it.towerModel;
+          if (!towerGroups[groupKey]) {
+            towerGroups[groupKey] = [];
           }
-          towerGroups[it.towerModel].push(it);
+          towerGroups[groupKey].push(it);
         }
 
         const rows: ComparisonMatrixRow[] = [];
@@ -983,6 +988,15 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
                   ? Math.round(((bestEur - baseline2026Price) / baseline2026Price) * 1000) / 10
                   : null;
 
+              const normalizedCountryPrices: CountryPricesMap | null = firstMatched.countryPrices
+                ? Object.fromEntries(
+                    Object.entries(firstMatched.countryPrices).map(([c, entry]) => [
+                      c,
+                      { price: entry.price, incoterm: normalizeIncotermCode(entry.incoterm) },
+                    ])
+                  )
+                : null;
+
               towerQuotes[sup.key] = {
                 pricelistId: pl.id,
                 supplierName: sup.name,
@@ -1005,18 +1019,18 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
                 baseline2026Price,
                 deltaYoYPercent,
                 manufacturingSite: sup.site || firstMatched.manufacturingSite || sup.country || "",
-                incoterm: sup.incoterm || firstMatched.incoterm || "FCA",
+                incoterm: normalizeIncotermCode(sup.incoterm || firstMatched.incoterm || "FCA"),
                 bestCurrency,
                 multiCurrency,
                 capsIncluded: capsTag,
                 totalWeightKg: sumWeightKg > 0 ? Math.round(sumWeightKg * 10) / 10 : null,
-                countryPrices: firstMatched.countryPrices ?? null,
+                countryPrices: normalizedCountryPrices,
               };
             }
           }
 
           rows.push({
-            towerModel: tModel,
+            towerModel: firstIt.towerModel,
             fullTowerName: firstIt.fullTowerName || tModel,
             componentName: category,
             sapCode: firstIt.sapCode || "-",
@@ -1063,7 +1077,13 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
           }
         }
 
-        rows.sort((a, b) => a.towerModel.localeCompare(b.towerModel, undefined, { numeric: true }));
+        rows.sort((a, b) => {
+          const primaryA = availableCountries.length > 0 ? (a.fullTowerName || a.towerModel) : a.towerModel;
+          const primaryB = availableCountries.length > 0 ? (b.fullTowerName || b.towerModel) : b.towerModel;
+          const cmp = primaryA.localeCompare(primaryB, undefined, { numeric: true });
+          if (cmp !== 0) return cmp;
+          return (a.fullTowerName || "").localeCompare(b.fullTowerName || "", undefined, { numeric: true });
+        });
 
         // Anchor Cage: join FET prices against db_internals_anchor_cage_fet_map to show Tower -> FET -> 6 kit items!
         if (category === "Anchor Cage") {
@@ -1610,8 +1630,63 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
 
       let insertedCount = 0;
       let updatedCount = 0;
+      const skippedUnmatchedTowers: Array<{ towerModel: string; sapCode: string | null }> = [];
 
-      for (const item of data.items) {
+      const hasMultiCountryPayload = data.items.some(
+        (it) => it.countryPrices && Object.keys(it.countryPrices).length > 0
+      );
+
+      let itemsToPersist = data.items;
+      if (hasMultiCountryPayload) {
+        const msQueryResult = await db.execute<{ short_tower: string | null; full_tower: string | null }>(sql`
+          SELECT DISTINCT "Tower" AS short_tower, "Full Tower" AS full_tower
+          FROM "02_procesado"."db_master_schedule_cleaned"
+          WHERE "Full Tower" IS NOT NULL
+          ORDER BY "Tower", "Full Tower"
+        `);
+        const msPairs: MasterScheduleTowerEntry[] = (msQueryResult.rows || [])
+          .filter((r): r is { short_tower: string; full_tower: string } => Boolean(r.short_tower && r.full_tower))
+          .map((r) => ({ shortTower: r.short_tower.trim(), fullTower: r.full_tower.trim() }));
+
+        const allExcelTowerKeys = new Set(data.items.map((it) => it.towerModel.trim().toLowerCase()));
+        const expandedItems: typeof data.items = [];
+        for (const it of data.items) {
+          const matches = matchExcelTowerToMasterSchedule(it.towerModel, msPairs, allExcelTowerKeys);
+          if (matches.length === 0) {
+            skippedUnmatchedTowers.push({ towerModel: it.towerModel, sapCode: it.sapCode ?? null });
+            continue;
+          }
+          for (const m of matches) {
+            expandedItems.push({
+              ...it,
+              towerModel: m.shortTower,
+              fullTowerName: m.fullTower,
+            });
+          }
+        }
+        itemsToPersist = expandedItems;
+      }
+
+      for (const rawItem of itemsToPersist) {
+        const normalizedCountryPrices: CountryPricesMap | null | undefined =
+          rawItem.countryPrices === undefined
+            ? undefined
+            : rawItem.countryPrices === null
+              ? null
+              : Object.fromEntries(
+                  Object.entries(rawItem.countryPrices).map(([c, entry]) => [
+                    c,
+                    { price: entry.price, incoterm: normalizeIncotermCode(entry.incoterm) },
+                  ])
+                );
+        const normalizedIncoterm = rawItem.incoterm
+          ? normalizeIncotermCode(rawItem.incoterm)
+          : rawItem.incoterm;
+        const item = {
+          ...rawItem,
+          incoterm: normalizedIncoterm,
+          countryPrices: normalizedCountryPrices,
+        };
         let existing: Array<{ id: string }> = [];
 
         // 1. Exact composite match: towerModel + fullTowerName + componentName
@@ -1731,7 +1806,7 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
         .set({ updatedAt: new Date() })
         .where(eq(dbInternalsPricelists.id, targetPricelistId));
 
-      return { success: true, insertedCount, updatedCount };
+      return { success: true, insertedCount, updatedCount, skippedUnmatchedTowers };
     } catch (err: any) {
       console.error("Error importing pricelist items:", err);
       throw new Error("Error importing price lines: " + err.message);

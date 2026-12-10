@@ -747,7 +747,13 @@ function InternalsPriceListPage() {
       setIsDiffConfirmed(false);
       setDiffFilter("all");
       setSupplierValidationStatus({ status: "idle", message: "" });
-      toast.success(res?.message || `Import completed: ${res.insertedCount} new lines, ${res.updatedCount} updated.`);
+      const skippedCount = Array.isArray(res?.skippedUnmatchedTowers) ? res.skippedUnmatchedTowers.length : 0;
+      toast.success(
+        res?.message ||
+          `Import completed: ${res.insertedCount} new lines, ${res.updatedCount} updated${
+            skippedCount > 0 ? ` (${skippedCount} non-Master-Schedule towers excluded)` : ""
+          }.`
+      );
     },
     onError: (err: any) => {
       toast.error(err.message || "Error during import");
@@ -2891,29 +2897,47 @@ function InternalsPriceListPage() {
                 <table className="w-full text-left text-xs border-collapse">
                   <thead className="bg-muted/80 backdrop-blur-sm sticky top-0 z-10 border-b border-border shadow-xs">
                     <tr>
-                      <th className="p-3 font-semibold text-muted-foreground min-w-[220px] sticky left-0 bg-muted/95 z-20 border-r">
-                        Tower / SAP-No.
+                      <th className="p-3 font-semibold text-muted-foreground min-w-[320px] sticky left-0 bg-muted/95 z-20 border-r">
+                        Full Tower
                       </th>
-                      {matrixData.availableCountries.map((c) => (
-                        <th
-                          key={c.country}
-                          className="p-2.5 font-semibold text-center border-l min-w-[130px]"
-                        >
-                          <div className="flex flex-col items-center gap-1">
-                            <span className="font-bold text-foreground text-xs">{c.country}</span>
-                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                              {c.incoterm}
-                            </span>
-                          </div>
-                        </th>
-                      ))}
+                      <th className="p-3 font-semibold text-muted-foreground text-center min-w-[120px] border-r">
+                        SAP-No.
+                      </th>
+                      {matrixData.availableCountries.map((c) => {
+                        const inc = c.incoterm.toUpperCase();
+                        const incClass =
+                          inc === "DAP"
+                            ? "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border-blue-200 dark:border-blue-800"
+                            : inc === "EXW"
+                              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
+                              : inc === "CPT"
+                                ? "bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300 border-violet-200 dark:border-violet-800"
+                                : inc === "FCA"
+                                  ? "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-800"
+                                  : "bg-muted text-muted-foreground border-border";
+                        return (
+                          <th
+                            key={c.country}
+                            className="p-2.5 font-semibold text-center border-l min-w-[115px]"
+                          >
+                            <div className="flex flex-col items-center gap-1">
+                              <span className="font-bold text-foreground text-xs">{c.country}</span>
+                              <span
+                                className={`inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase border ${incClass}`}
+                              >
+                                {inc}
+                              </span>
+                            </div>
+                          </th>
+                        );
+                      })}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
                     {filteredMatrixRows.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={matrixData.availableCountries.length + 1}
+                          colSpan={matrixData.availableCountries.length + 2}
                           className="p-12 text-center text-muted-foreground"
                         >
                           No towers found matching your search.
@@ -2926,16 +2950,14 @@ function InternalsPriceListPage() {
                         );
                         const cp = firstQuoteWithCountries?.countryPrices || {};
                         return (
-                          <tr key={`${row.towerModel}-${idx}`} className="hover:bg-muted/30 transition-colors">
-                            <td className="p-3 sticky left-0 bg-card z-10 border-r min-w-[220px]">
-                              <div className="font-semibold text-[13px] text-foreground">
-                                {row.towerModel}
+                          <tr key={`${row.fullTowerName || row.towerModel}-${idx}`} className="hover:bg-muted/30 transition-colors">
+                            <td className="p-3 sticky left-0 bg-card z-10 border-r min-w-[320px]">
+                              <div className="font-semibold text-[13px] leading-snug text-foreground">
+                                {row.fullTowerName || row.towerModel}
                               </div>
-                              {row.sapCode && row.sapCode !== "-" && (
-                                <Badge variant="secondary" className="font-mono text-[10.5px] py-0 px-1.5 mt-0.5 font-medium">
-                                  SAP: {row.sapCode}
-                                </Badge>
-                              )}
+                            </td>
+                            <td className="p-3 text-center border-r font-mono text-[12px] text-foreground whitespace-nowrap">
+                              {row.sapCode && row.sapCode !== "-" ? row.sapCode : <span className="text-muted-foreground">-</span>}
                             </td>
                             {matrixData.availableCountries?.map((c) => {
                               const entry = cp[c.country];
@@ -2969,10 +2991,17 @@ function InternalsPriceListPage() {
                 <table className="w-full text-left text-xs border-collapse">
                   <thead className="bg-muted/80 backdrop-blur-sm sticky top-0 z-10 border-b border-border shadow-xs">
                     <tr>
-                      <th className="p-3 font-semibold text-muted-foreground min-w-[200px]">
-                        Tower / Model
+                      <th className="p-3 font-semibold text-muted-foreground min-w-[260px]">
+                        {matrixData?.availableCountries && matrixData.availableCountries.length > 0
+                          ? "Full Tower"
+                          : "Tower / Model"}
                       </th>
-                      <th className="p-3 font-semibold text-muted-foreground text-center w-28">
+                      {matrixData?.availableCountries && matrixData.availableCountries.length > 0 && (
+                        <th className="p-3 font-semibold text-muted-foreground text-center w-32 border-l">
+                          SAP-No.
+                        </th>
+                      )}
+                      <th className="p-3 font-semibold text-muted-foreground text-center w-28 border-l">
                         Quantity / Items
                       </th>
 
@@ -2982,6 +3011,8 @@ function InternalsPriceListPage() {
                         const incoterm = (sup.incoterm || "FCA").toUpperCase();
                         const isDap = incoterm === "DAP";
                         const isFca = incoterm === "FCA";
+                        const isExw = incoterm === "EXW";
+                        const isCpt = incoterm === "CPT";
 
                         return (
                           <th
@@ -3019,9 +3050,13 @@ function InternalsPriceListPage() {
                                 <span
                                   className={`inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase border ${isDap
                                     ? "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border-blue-200 dark:border-blue-800"
-                                    : isFca
-                                      ? "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-800"
-                                      : "bg-muted text-muted-foreground border-border"
+                                    : isExw
+                                      ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
+                                      : isCpt
+                                        ? "bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300 border-violet-200 dark:border-violet-800"
+                                        : isFca
+                                          ? "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-800"
+                                          : "bg-muted text-muted-foreground border-border"
                                     }`}
                                 >
                                   {incoterm}
@@ -3124,7 +3159,13 @@ function InternalsPriceListPage() {
                   <tbody className="divide-y divide-border">
                     {filteredMatrixRows.length === 0 ? (
                       <tr>
-                        <td colSpan={(matrixData?.suppliers.length || 0) + 2} className="p-12 text-center text-muted-foreground">
+                        <td
+                          colSpan={
+                            (matrixData?.suppliers.length || 0) +
+                            (matrixData?.availableCountries && matrixData.availableCountries.length > 0 ? 3 : 2)
+                          }
+                          className="p-12 text-center text-muted-foreground"
+                        >
                           <p className="text-sm font-semibold text-foreground">No towers or components found</p>
                           <p className="text-xs text-muted-foreground mt-1">Try resetting search term.</p>
                           <Button
@@ -3158,17 +3199,8 @@ function InternalsPriceListPage() {
                               {/* Tower / FET */}
                               <td className="p-3 text-foreground min-w-[260px]">
                                 {matrixData?.availableCountries && matrixData.availableCountries.length > 0 ? (
-                                  <div className="flex flex-col gap-1">
-                                    <div className="font-semibold text-[13px] leading-snug text-foreground">
-                                      {row.towerModel}
-                                    </div>
-                                    {row.sapCode && row.sapCode !== "-" && (
-                                      <div>
-                                        <Badge variant="secondary" className="font-mono text-[11px] py-0 px-1.5 font-medium">
-                                          SAP: {row.sapCode}
-                                        </Badge>
-                                      </div>
-                                    )}
+                                  <div className="font-semibold text-[13px] leading-snug text-foreground">
+                                    {row.fullTowerName || row.towerModel}
                                   </div>
                                 ) : (
                                   <>
@@ -3222,9 +3254,19 @@ function InternalsPriceListPage() {
                                 )}
                               </td>
 
+                              {/* Dedicated SAP-No. column for multi-country matrices */}
+                              {matrixData?.availableCountries && matrixData.availableCountries.length > 0 && (
+                                <td className="p-3 text-center border-l font-mono text-[12px] text-foreground whitespace-nowrap">
+                                  {row.sapCode && row.sapCode !== "-" ? (
+                                    row.sapCode
+                                  ) : (
+                                    <span className="text-muted-foreground">-</span>
+                                  )}
+                                </td>
+                              )}
 
                               {/* Quantity */}
-                              <td className="p-3 text-center">
+                              <td className="p-3 text-center border-l">
                                 {isTcsNoCage ? (
                                   <Badge variant="outline" className="text-[10px] px-2 py-0.5 bg-muted/60 text-muted-foreground">
                                     Not Required
