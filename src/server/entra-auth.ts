@@ -310,6 +310,18 @@ const INITIAL_CORPORATE_USERS: SeedUserDef[] = [
     isAdmin: false,
   },
   {
+    id: "a-raveendran",
+    email: "araveendran@nordex-online.com",
+    name: "A. Raveendran",
+    roleId: "internals",
+    roleTitle: "Internals Procurement Specialist",
+    department: "Internal Systems & Tower Kits",
+    initials: "AR",
+    isLead: false,
+    isVp: false,
+    isAdmin: false,
+  },
+  {
     id: "senosiain-rodriguez-beatriz",
     email: "bsenosiain@nordex-online.com",
     name: "Senosiain Rodriguez Beatriz",

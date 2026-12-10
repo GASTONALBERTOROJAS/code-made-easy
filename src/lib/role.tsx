@@ -180,6 +180,15 @@ export const REAL_USERS: UserProfile[] = [
     initials: "HP",
     department: "Internal Systems & Tower Kits",
   },
+  {
+    id: "a-raveendran",
+    name: "A. Raveendran",
+    email: "araveendran@nordex-online.com",
+    roleId: "internals",
+    roleTitle: "Internals Procurement Specialist",
+    initials: "AR",
+    department: "Internal Systems & Tower Kits",
+  },
 
   // 5. Financial Department & CBAM
   {
