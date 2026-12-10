@@ -605,7 +605,7 @@ export const importInternalsLogisticsAgreements = createServerFn({ method: "POST
               destinationName: ag.destinationName,
               originCountry: ag.originCountry || null,
               destinationCountry: ag.destinationCountry || null,
-              transitTimeWeeks: ag.transitTimeWeeks,
+              transitTimeWeeks: ag.transitTimeWeeks ?? existing.transitTimeWeeks,
               currency: ag.currency,
               exchangeRate: ag.exchangeRate ?? 1.0,
               status: ag.status,

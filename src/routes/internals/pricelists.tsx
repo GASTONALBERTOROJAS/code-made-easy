@@ -712,11 +712,10 @@ function InternalsPriceListPage() {
           setEditingTransitId(contractId);
           setEditingTransitVal(hasVal ? String(transitTimeWeeks) : "");
         }}
-        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border transition-colors cursor-pointer ${
-          hasVal
-            ? "bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800"
-            : "bg-muted/40 text-muted-foreground border-dashed border-border hover:border-primary/50 hover:text-foreground"
-        }`}
+        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border transition-colors cursor-pointer ${hasVal
+          ? "bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800"
+          : "bg-muted/40 text-muted-foreground border-dashed border-border hover:border-primary/50 hover:text-foreground"
+          }`}
         title="Click to set transit time (weeks) for this supplier-to-destination route"
       >
         <Truck className="w-2.5 h-2.5 shrink-0" />
@@ -1454,6 +1453,7 @@ function InternalsPriceListPage() {
           "Incoterm": c.incoterm || "DAP",
           "Currency *": (c.currency || "EUR").toUpperCase(),
           "Exchange Rate (FX to EUR)": c.exchangeRate ?? 1.0,
+          "Transit Time (Weeks)": c.transitTimeWeeks ?? "",
         };
 
         supplierTierSpecs.forEach((spec, idx) => {
@@ -1472,8 +1472,8 @@ function InternalsPriceListPage() {
       }
     } else {
       const defaultDestinations = [
-        "Germany y Denmark",
-        "Spain y Portugal",
+        "Germany & Denmark",
+        "Spain & Portugal",
         "Turkey",
         "China",
         "Asia-Pacific",
@@ -1487,6 +1487,7 @@ function InternalsPriceListPage() {
           "Incoterm": "DAP",
           "Currency *": "EUR",
           "Exchange Rate (FX to EUR)": 1.0,
+          "Transit Time (Weeks)": "",
         };
 
         supplierTierSpecs.forEach((spec, idx) => {
@@ -1504,6 +1505,7 @@ function InternalsPriceListPage() {
       { wch: 12 }, // Incoterm
       { wch: 14 }, // Currency
       { wch: 24 }, // Exchange Rate
+      { wch: 22 }, // Transit Time (Weeks)
     ];
     supplierTierSpecs.forEach(() => {
       colWidths.push({ wch: 20 });
