@@ -41,6 +41,7 @@ import {
   MoreHorizontal,
   HelpCircle,
   Info,
+  Clock,
   X,
 } from "lucide-react";
 import * as XLSX from "xlsx";
@@ -352,7 +353,12 @@ function InternalsPriceListPage() {
   const [newPlRound, setNewPlRound] = useState<string>("Round 2");
   const [newPlCurrency, setNewPlCurrency] = useState<string>("EUR");
   const [newPlIncoterm, setNewPlIncoterm] = useState<string>("EXW");
+  const [newPlProductionTimeWeeks, setNewPlProductionTimeWeeks] = useState<string>("");
   const [newPlNotes, setNewPlNotes] = useState<string>("");
+
+  // Inline Production Lead Time Editor (for Price List supplier columns)
+  const [editingLeadTimePlId, setEditingLeadTimePlId] = useState<string | null>(null);
+  const [editingLeadTimeVal, setEditingLeadTimeVal] = useState<string>("");
 
   // --- QUERIES ---
   const { data: pricelistsData, refetch: refetchPricelists } = useQuery({
@@ -594,6 +600,7 @@ function InternalsPriceListPage() {
       year: number;
       round: string;
       currency: string;
+      productionTimeWeeks?: number | null;
       notes?: string;
     }) => createInternalsPricelist({ data }),
     onSuccess: () => {
@@ -602,11 +609,29 @@ function InternalsPriceListPage() {
       setIsNewPricelistOpen(false);
       setNewPlSupplierId("");
       setNewPlIncoterm("EXW");
+      setNewPlProductionTimeWeeks("");
       setNewPlNotes("");
       toast.success("New price list created successfully.");
     },
-    onError: (err: any) => {
-      toast.error(err.message || "Error creating price list");
+    onError: (err: unknown) => {
+      const msg = err instanceof Error ? err.message : "Error creating price list";
+      toast.error(msg);
+    },
+  });
+
+  const updatePricelistLeadTimeMutation = useMutation({
+    mutationFn: (data: { id: string; productionTimeWeeks: number | null }) =>
+      updateInternalsPricelistMeta({ data }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["internals-pricelists"] });
+      queryClient.invalidateQueries({ queryKey: ["internals-matrix"] });
+      setEditingLeadTimePlId(null);
+      setEditingLeadTimeVal("");
+      toast.success("Production lead time updated.");
+    },
+    onError: (err: unknown) => {
+      const msg = err instanceof Error ? err.message : "Error updating production lead time";
+      toast.error(msg);
     },
   });
 
@@ -704,6 +729,11 @@ function InternalsPriceListPage() {
       ? `Incoterm: ${newPlIncoterm}. ${newPlNotes}`
       : `Incoterm: ${newPlIncoterm}`;
 
+    const parsedProdWks =
+      newPlProductionTimeWeeks.trim() === ""
+        ? null
+        : Math.max(0, Math.min(104, parseInt(newPlProductionTimeWeeks, 10)));
+
     createPricelistMutation.mutate({
       supplierId: sup.id,
       supplierName: sup.name,
@@ -712,6 +742,7 @@ function InternalsPriceListPage() {
       year: newPlYear,
       round: newPlRound,
       currency: newPlCurrency,
+      productionTimeWeeks: Number.isNaN(parsedProdWks as number) ? null : parsedProdWks,
       notes: combinedNotes,
     });
   };
@@ -2726,6 +2757,95 @@ function InternalsPriceListPage() {
                                   {incoterm}
                                 </span>
                               </div>
+
+                              {/* Buyer-defined Production Lead Time (weeks) */}
+                              {sup.id && (
+                              <div className="flex items-center justify-center w-full">
+                                {editingLeadTimePlId === sup.id ? (
+                                  <div className="inline-flex items-center gap-1 bg-background border border-primary/40 rounded px-1 py-0.5">
+                                    <Input
+                                      type="number"
+                                      min={0}
+                                      max={104}
+                                      placeholder="wks"
+                                      value={editingLeadTimeVal}
+                                      onChange={(e) => setEditingLeadTimeVal(e.target.value)}
+                                      className="h-5 w-14 text-[10px] px-1 text-center font-mono"
+                                      autoFocus
+                                      onKeyDown={(e) => {
+                                        if (e.key === "Enter" && sup.id) {
+                                          const trimmed = editingLeadTimeVal.trim();
+                                          const parsed = trimmed === "" ? null : parseInt(trimmed, 10);
+                                          if (parsed !== null && (Number.isNaN(parsed) || parsed < 0 || parsed > 104)) {
+                                            toast.error("Enter a valid number of weeks (0–104).");
+                                            return;
+                                          }
+                                          updatePricelistLeadTimeMutation.mutate({
+                                            id: sup.id,
+                                            productionTimeWeeks: parsed,
+                                          });
+                                        } else if (e.key === "Escape") {
+                                          setEditingLeadTimePlId(null);
+                                        }
+                                      }}
+                                    />
+                                    <button
+                                      type="button"
+                                      className="text-emerald-600 hover:text-emerald-700 p-0.5"
+                                      title="Save production lead time"
+                                      disabled={updatePricelistLeadTimeMutation.isPending}
+                                      onClick={() => {
+                                        if (!sup.id) return;
+                                        const trimmed = editingLeadTimeVal.trim();
+                                        const parsed = trimmed === "" ? null : parseInt(trimmed, 10);
+                                        if (parsed !== null && (Number.isNaN(parsed) || parsed < 0 || parsed > 104)) {
+                                          toast.error("Enter a valid number of weeks (0–104).");
+                                          return;
+                                        }
+                                        updatePricelistLeadTimeMutation.mutate({
+                                          id: sup.id,
+                                          productionTimeWeeks: parsed,
+                                        });
+                                      }}
+                                    >
+                                      <Check className="w-3 h-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="text-muted-foreground hover:text-foreground p-0.5"
+                                      title="Cancel"
+                                      onClick={() => setEditingLeadTimePlId(null)}
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (!sup.id) return;
+                                      setEditingLeadTimePlId(sup.id);
+                                      setEditingLeadTimeVal(
+                                        sup.productionTimeWeeks !== null && sup.productionTimeWeeks !== undefined
+                                          ? String(sup.productionTimeWeeks)
+                                          : ""
+                                      );
+                                    }}
+                                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border transition-colors cursor-pointer ${
+                                      sup.productionTimeWeeks !== null && sup.productionTimeWeeks !== undefined
+                                        ? "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800"
+                                        : "bg-muted/40 text-muted-foreground border-dashed border-border hover:border-primary/50 hover:text-foreground"
+                                    }`}
+                                    title="Click to edit buyer-defined manufacturing lead time (weeks)"
+                                  >
+                                    <Clock className="w-2.5 h-2.5 shrink-0" />
+                                    {sup.productionTimeWeeks !== null && sup.productionTimeWeeks !== undefined
+                                      ? `Prod: ${sup.productionTimeWeeks} wks`
+                                      : "Set Prod. Time"}
+                                  </button>
+                                )}
+                              </div>
+                              )}
                             </div>
                           </th>
                         );
@@ -4698,6 +4818,19 @@ function InternalsPriceListPage() {
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label className="text-xs font-semibold">Production Lead Time (weeks)</Label>
+              <Input
+                type="number"
+                min={0}
+                max={104}
+                placeholder="E.g. 6 (manufacturing lead time defined by buyer)"
+                value={newPlProductionTimeWeeks}
+                onChange={(e) => setNewPlProductionTimeWeeks(e.target.value)}
+                className="h-9 text-xs"
+              />
             </div>
 
             <div className="grid gap-1.5">

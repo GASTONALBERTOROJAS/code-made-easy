@@ -599,6 +599,7 @@ export const dbInternalsPricelists = schema03Entrega.table("db_internals_priceli
 	manufacturingSite: text("manufacturing_site"),
 	incoterm: text("incoterm"),
 	platform: text("platform"),
+	productionTimeWeeks: bigint("production_time_weeks", { mode: "number" }),
 	createdAt: timestamp("created_at").defaultNow(),
 	updatedAt: timestamp("updated_at").defaultNow(),
 });

@@ -53,6 +53,7 @@ export interface PricelistHeader {
   isAwarded: boolean;
   awardedSow: number;
   notes?: string | null;
+  productionTimeWeeks?: number | null;
   itemCount: number;
   createdAt?: string | null;
   updatedAt?: string | null;
@@ -210,6 +211,7 @@ const updatePricelistMetaSchema = z.object({
   status: z.string().optional(),
   isAwarded: z.boolean().optional(),
   awardedSow: z.number().min(0).max(1).optional(),
+  productionTimeWeeks: z.number().int().min(0).max(104).nullable().optional(),
   notes: z.string().optional(),
 });
 
@@ -221,6 +223,7 @@ export const createPricelistSchema = z.object({
   year: z.number().default(2027),
   round: z.string().default("Round 1"),
   currency: z.string().default("EUR"),
+  productionTimeWeeks: z.number().int().min(0).max(104).nullable().optional(),
   notes: z.string().optional(),
 });
 
@@ -330,6 +333,7 @@ export const getInternalsPricelists = createServerFn({ method: "GET" })
           status: dbInternalsPricelists.status,
           isAwarded: dbInternalsPricelists.isAwarded,
           awardedSow: dbInternalsPricelists.awardedSow,
+          productionTimeWeeks: dbInternalsPricelists.productionTimeWeeks,
           notes: dbInternalsPricelists.notes,
           createdAt: dbInternalsPricelists.createdAt,
           updatedAt: dbInternalsPricelists.updatedAt,
@@ -357,6 +361,7 @@ export const getInternalsPricelists = createServerFn({ method: "GET" })
         ...l,
         isAwarded: Boolean(l.isAwarded),
         awardedSow: Number(l.awardedSow || 0),
+        productionTimeWeeks: l.productionTimeWeeks !== null && l.productionTimeWeeks !== undefined ? Number(l.productionTimeWeeks) : null,
         itemCount: Number(l.itemCount || 0),
         createdAt: l.createdAt ? l.createdAt.toISOString() : null,
         updatedAt: l.updatedAt ? l.updatedAt.toISOString() : null,
@@ -413,6 +418,7 @@ export const getInternalsPricelistDetails = createServerFn({ method: "POST" })
         ...h,
         isAwarded: Boolean(h.isAwarded),
         awardedSow: Number(h.awardedSow || 0),
+        productionTimeWeeks: h.productionTimeWeeks !== null && h.productionTimeWeeks !== undefined ? Number(h.productionTimeWeeks) : null,
         itemCount: items.length,
         createdAt: h.createdAt ? h.createdAt.toISOString() : null,
         updatedAt: h.updatedAt ? h.updatedAt.toISOString() : null,
@@ -565,6 +571,7 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
       isAwarded: boolean;
       awardedSow: number;
       round: string;
+      productionTimeWeeks?: number | null;
     }[];
     availableRounds: string[];
     currentCopperRate: number;
@@ -639,6 +646,7 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
         isAwarded: boolean;
         awardedSow: number;
         round: string;
+        productionTimeWeeks: number | null;
       }[] = [];
       const plMap: Record<string, typeof dbInternalsPricelists.$inferSelect> = {};
 
@@ -656,6 +664,7 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
           isAwarded: Boolean(pl.isAwarded),
           awardedSow: Number(pl.awardedSow || 0),
           round: pl.round,
+          productionTimeWeeks: pl.productionTimeWeeks !== null && pl.productionTimeWeeks !== undefined ? Number(pl.productionTimeWeeks) : null,
         });
       }
 
@@ -1896,6 +1905,7 @@ export const updateInternalsPricelistMeta = createServerFn({ method: "POST" })
       if (data.status !== undefined) updateData.status = data.status;
       if (data.isAwarded !== undefined) updateData.isAwarded = data.isAwarded;
       if (data.awardedSow !== undefined) updateData.awardedSow = data.awardedSow;
+      if (data.productionTimeWeeks !== undefined) updateData.productionTimeWeeks = data.productionTimeWeeks;
       if (data.notes !== undefined) updateData.notes = data.notes;
 
       await db
@@ -1926,6 +1936,7 @@ export const createInternalsPricelist = createServerFn({ method: "POST" })
         round: data.round,
         currency: data.currency,
         status: "negotiation",
+        productionTimeWeeks: data.productionTimeWeeks ?? null,
         notes: data.notes,
       });
 

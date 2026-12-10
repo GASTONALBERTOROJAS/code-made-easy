@@ -42,7 +42,10 @@ import { getConversionProjects } from "@/functions/conversion-projects";
 import { getSteelContracts, getAllocationRules as getSteelAllocationRules } from "@/functions/steel-contracts";
 import { getFlangesContracts } from "@/functions/flanges-contracts";
 import { getInternalsContracts, getInternalsAllocationRules } from "@/functions/internals-contracts";
+import { getInternalsPricelists } from "@/functions/internals-pricelists";
+import { getInternalsLogisticsContracts } from "@/functions/internals-logistics";
 import { getComponentCatalog } from "@/functions/internals-catalog";
+import { Tier2LeadTimePanel } from "@/components/conversion/Tier2LeadTimePanel";
 import { getInternalsComponentDestination, INTERNALS_COMPONENTS } from "@/lib/types";
 import {
   getConversionRfqs,
@@ -407,6 +410,8 @@ export const Route = createFileRoute("/conversion")({
       internalsAllocationRulesDB,
       dbCapacities,
       catalogRes,
+      internalsPricelistsRes,
+      internalsLogisticsDB,
     ] = await Promise.all([
       getConversionManufacturers().catch(() => []),
       getConversionProjects().catch(() => []),
@@ -419,10 +424,13 @@ export const Route = createFileRoute("/conversion")({
       getInternalsAllocationRules().catch(() => []),
       getConversionCapacities().catch(() => []),
       getComponentCatalog().catch(() => ({ success: false, catalog: [] })),
+      getInternalsPricelists().catch(() => ({ pricelists: [], categories: [] })),
+      getInternalsLogisticsContracts().catch(() => []),
     ]);
     const flangesContractsDB = (allFlangesContracts || []).filter((c: any) => c.componentType !== "door_frames" && c.componentType !== "doorframes");
     const doorFramesContractsDB = (allFlangesContracts || []).filter((c: any) => c.componentType === "door_frames" || c.componentType === "doorframes");
     const internalsCatalog = (catalogRes && catalogRes.success && catalogRes.catalog) ? catalogRes.catalog : [];
+    const internalsPricelistsDB = internalsPricelistsRes?.pricelists || [];
     return {
       dbManufacturers,
       allProjects,
@@ -432,6 +440,8 @@ export const Route = createFileRoute("/conversion")({
       doorFramesContractsDB,
       internalsContractsDB,
       internalsCatalog,
+      internalsPricelistsDB,
+      internalsLogisticsDB,
       dbOverrideNotifications,
       steelAllocationRulesDB,
       internalsAllocationRulesDB,
@@ -1155,6 +1165,8 @@ function ConversionPage() {
     doorFramesContractsDB,
     internalsContractsDB,
     internalsCatalog,
+    internalsPricelistsDB,
+    internalsLogisticsDB,
     dbOverrideNotifications,
     steelAllocationRulesDB,
     internalsAllocationRulesDB,
@@ -9682,6 +9694,50 @@ function ConversionPage() {
                     </span>
                   </div>
                 )}
+
+                {/* INTERNAL-ONLY TIER-2 LEAD TIME & READINESS (NEVER SHOWN IN SUPPLIER PORTAL) */}
+                {(() => {
+                  const curKey = activeContractTm || newRfqManufacturers[0] || "";
+                  if (!curKey) return null;
+                  const curBaseName = curKey.includes(" [Var.") ? curKey.split(" [Var.")[0] : curKey;
+                  const matchedMfr = manufacturers.find(
+                    (m) => m.name.toLowerCase().trim() === curBaseName.toLowerCase().trim()
+                  );
+                  const tmIdx = Math.max(0, newRfqManufacturers.indexOf(curKey));
+                  const effectiveTmSchedule = getEffectiveScheduleForManufacturer(curKey, tmIdx);
+                  const firstExw =
+                    effectiveTmSchedule?.firstExwDate ||
+                    effectiveTmSchedule?.weeklySchedule?.[0]?.date ||
+                    null;
+                  const towerLabel = `${newRfqModel || ""} ${selectedProject?.model || ""}`.toUpperCase();
+                  const isTcs = towerLabel.includes("TCS");
+
+                  return (
+                    <Tier2LeadTimePanel
+                      manufacturerId={matchedMfr?.id}
+                      manufacturerName={curBaseName}
+                      manufacturerCountry={matchedMfr?.country}
+                      firstExwDate={firstExw}
+                      isTcsTower={isTcs}
+                      steelAllocations={newRfqSteelAllocations}
+                      steelFallbackContractId={newRfqContract}
+                      steelFallbackSupplier={newRfqProvider}
+                      flangesAllocations={newRfqFlangesAllocations}
+                      flangesFallbackContractId={newRfqFlangesContract}
+                      flangesFallbackSupplier={newRfqFlangesProvider}
+                      doorFramesAllocations={newRfqDoorFramesAllocations}
+                      internalsAllocations={newRfqInternalsAllocations}
+                      internalsFallbackContractId={newRfqInternalsContract}
+                      internalsFallbackSupplier={newRfqInternalsProvider}
+                      steelContracts={steelContractsDB || []}
+                      flangesContracts={flangesContractsDB || []}
+                      doorFramesContracts={doorFramesContractsDB || []}
+                      internalsContracts={internalsContractsDB || []}
+                      internalsPricelists={internalsPricelistsDB || []}
+                      internalsLogistics={internalsLogisticsDB || []}
+                    />
+                  );
+                })()}
 
                 {/* 5 CONTRACT & CONVERSION SECTIONS (FULL-WIDTH VERTICAL STACK) */}
                 <div className="space-y-4">
