@@ -231,6 +231,7 @@ export const importPricelistItemsSchema = z.object({
   pricelistId: z.string().optional(),
   supplierId: z.string().optional(),
   category: z.string().optional(),
+  productionTimeWeeks: z.number().int().min(0).max(104).nullable().optional(),
   items: z.array(
     z.object({
       towerModel: z.string(),
@@ -1526,6 +1527,16 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
 
       if (pl.length === 0) {
         throw new Error("The specified price list does not exist.");
+      }
+
+      if (data.productionTimeWeeks !== undefined && data.productionTimeWeeks !== null) {
+        await db
+          .update(dbInternalsPricelists)
+          .set({
+            productionTimeWeeks: data.productionTimeWeeks,
+            updatedAt: new Date(),
+          })
+          .where(eq(dbInternalsPricelists.id, targetPricelistId));
       }
 
       let insertedCount = 0;

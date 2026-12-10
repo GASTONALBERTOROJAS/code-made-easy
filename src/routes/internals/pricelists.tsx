@@ -327,6 +327,7 @@ function InternalsPriceListPage() {
   const [importPreviewItems, setImportPreviewItems] = useState<any[]>([]);
   const [importFileName, setImportFileName] = useState<string>("");
   const [importDetectedFormat, setImportDetectedFormat] = useState<string>("");
+  const [importDetectedProductionWeeks, setImportDetectedProductionWeeks] = useState<number | null>(null);
   const [diffSummary, setDiffSummary] = useState<PricelistDiffSummary | null>(null);
   const [diffFilter, setDiffFilter] = useState<"all" | "changed" | "increased" | "decreased" | "new" | "unchanged">("all");
   const [isDiffConfirmed, setIsDiffConfirmed] = useState<boolean>(false);
@@ -739,7 +740,13 @@ function InternalsPriceListPage() {
   });
 
   const importItemsMutation = useMutation({
-    mutationFn: (data: { pricelistId?: string; supplierId?: string; category?: string; items: any[] }) =>
+    mutationFn: (data: {
+      pricelistId?: string;
+      supplierId?: string;
+      category?: string;
+      productionTimeWeeks?: number | null;
+      items: any[];
+    }) =>
       importInternalsPricelistItems({ data }),
     onSuccess: (res: any) => {
       queryClient.invalidateQueries({ queryKey: ["internals-pricelists"] });
@@ -749,6 +756,7 @@ function InternalsPriceListPage() {
       setImportPreviewItems([]);
       setImportFileName("");
       setImportDetectedFormat("");
+      setImportDetectedProductionWeeks(null);
       setImportSelectedSupplierId("");
       setDiffSummary(null);
       setIsDiffConfirmed(false);
@@ -954,6 +962,7 @@ function InternalsPriceListPage() {
         const ws = wb.Sheets[targetSheetName];
         const rows: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1 });
         const parsedItems: any[] = [];
+        let detectedProdWeeks: number | null = null;
 
         if (isClampMatrix) {
           setImportDetectedFormat("Multi-Column Matrix (Cable Clamps / Modular Kits)");
@@ -1127,6 +1136,7 @@ function InternalsPriceListPage() {
           const nameIdx = headers.findIndex(h => h.includes("name") || h.includes("component") || h.includes("material") || h.includes("item"));
           const siteIdx = headers.findIndex(h => h.includes("site") || h.includes("plant") || h.includes("planta") || h.includes("manufacturing") || h.includes("fabri"));
           const incotermIdx = headers.findIndex(h => h.includes("incoterm"));
+          const prodTimeIdx = headers.findIndex(h => h.includes("production time") || h.includes("prod time") || h.includes("lead time") || h.includes("leadtime"));
           const platformIdx = headers.findIndex(h => h.includes("platform") || h.includes("plataforma"));
           const commentsIdx = headers.findIndex(h => h.includes("comment") || h.includes("comentario") || h.includes("note") || h.includes("nota"));
           const sapIdx = headers.findIndex(h => h.includes("sap"));
@@ -1155,6 +1165,12 @@ function InternalsPriceListPage() {
 
           for (let r = headerRowIdx + 1; r < rows.length; r++) {
             const row = rows[r] || [];
+            if (detectedProdWeeks === null && prodTimeIdx >= 0 && row[prodTimeIdx] !== undefined && row[prodTimeIdx] !== null && String(row[prodTimeIdx]).trim() !== "") {
+              const pNum = Math.round(Number(String(row[prodTimeIdx]).replace(/[^0-9.]/g, "")));
+              if (!Number.isNaN(pNum) && pNum >= 0 && pNum <= 104) {
+                detectedProdWeeks = pNum;
+              }
+            }
             const fullTowerVal = fullTowerIdx >= 0 && row[fullTowerIdx] ? String(row[fullTowerIdx]).trim() : null;
             let towerModelVal = towerModelIdx >= 0 && row[towerModelIdx] ? String(row[towerModelIdx]).trim() : "";
             if (!towerModelVal && fullTowerVal) {
@@ -1214,6 +1230,7 @@ function InternalsPriceListPage() {
         }
 
         setImportPreviewItems(parsedItems);
+        setImportDetectedProductionWeeks(detectedProdWeeks);
         setIsDiffConfirmed(false);
         if (parsedItems.length === 0) {
           setDiffSummary(null);
@@ -1255,6 +1272,7 @@ function InternalsPriceListPage() {
     importItemsMutation.mutate({
       supplierId: importSelectedSupplierId,
       category: activeCategory,
+      productionTimeWeeks: importDetectedProductionWeeks,
       items: importPreviewItems,
     });
   };
@@ -1273,6 +1291,18 @@ function InternalsPriceListPage() {
     const wb = XLSX.utils.book_new();
     const rows = filteredMatrixRows.length > 0 ? filteredMatrixRows : (matrixData?.rows || []);
     const isCableCategory = activeCategory.toLowerCase().includes("cable");
+    const supNameLower = sup.name.trim().toLowerCase();
+    const matchingSupplierPl = activeCategoryPricelists.find(
+      (pl) =>
+        (pl.supplierId && pl.supplierId === sup.id) ||
+        pl.supplierName.trim().toLowerCase() === supNameLower ||
+        supNameLower.includes(pl.supplierName.trim().toLowerCase()) ||
+        pl.supplierName.trim().toLowerCase().includes(supNameLower)
+    );
+    const currentProdWeeks =
+      matchingSupplierPl?.productionTimeWeeks !== null && matchingSupplierPl?.productionTimeWeeks !== undefined
+        ? matchingSupplierPl.productionTimeWeeks
+        : "";
 
     const headers = [
       "Full Tower Name",
@@ -1283,20 +1313,21 @@ function InternalsPriceListPage() {
       "Quantity",
       "Manufacturing Site / Country",
       "Incoterm (DAP/FCA/EXW)",
+      "Production Time (Weeks)",
       "Offered Price EUR",
       ...(isCableCategory ? ["Cu Content Kg"] : []),
       "Comments",
     ];
 
     const wsData: any[][] = [
-      [`Nordex ERP — Official Price List Template: ${activeCategory}`, "", "", "", "", "", "", "", "", ""],
+      [`Nordex ERP — Official Price List Template: ${activeCategory}`, "", "", "", "", "", "", "", "", "", ""],
       [
         `Supplier: ${sup.name}`,
         `Category: ${activeCategory}`,
         `Year: 2027`,
         `Default Site: ${sup.country || ""}`,
         `Generated: ${new Date().toISOString().split("T")[0]}`,
-        "", "", "", "", ""
+        "", "", "", "", "", ""
       ],
       headers,
     ];
@@ -1319,6 +1350,7 @@ function InternalsPriceListPage() {
           "1 Set",
           currentSite,
           currentIncoterm,
+          currentProdWeeks,
           currentPrice,
           ...(isCableCategory ? [r.cuContentKg || 0] : []),
           "",
@@ -1350,6 +1382,7 @@ function InternalsPriceListPage() {
             "1 Set",
             "",
             "",
+            currentProdWeeks,
             "",
             ...(isCableCategory ? [0] : []),
             "",
@@ -1365,6 +1398,7 @@ function InternalsPriceListPage() {
           "1 Set",
           "",
           "",
+          currentProdWeeks,
           "",
           ...(isCableCategory ? [0] : []),
           "",
@@ -1382,6 +1416,7 @@ function InternalsPriceListPage() {
       { wch: 12 },
       { wch: 20 },
       { wch: 24 },
+      { wch: 22 },
       { wch: 20 },
       ...(isCableCategory ? [{ wch: 16 }] : []),
       { wch: 30 },
