@@ -640,6 +640,7 @@ export const dbInternalsPricelistItems = schema03Entrega.table("db_internals_pri
 	incoterm: text("incoterm"),
 	platform: text("platform"),
 	comments: text("comments"),
+	countryPrices: jsonb("country_prices").$type<Record<string, { price: number; incoterm: string }>>(),
 	createdAt: timestamp("created_at").defaultNow(),
 });
 

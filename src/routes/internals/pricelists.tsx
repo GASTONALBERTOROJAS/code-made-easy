@@ -117,6 +117,7 @@ import {
 } from "@/functions/internals-logistics";
 import type { InternalsComponentDef, InternalsLogisticsContract, InternalsLogisticsTier } from "@/lib/types";
 import { filterLogisticsContractsByCategory } from "@/lib/internals-isolation";
+import { normalizeMatrixCountryName, parseMultiCountryPricelistRows } from "@/lib/internals-country-matrix";
 import {
   INTERNALS_COMPONENTS,
   INTERNALS_CATEGORIES,
@@ -225,12 +226,14 @@ function InternalsPriceListPage() {
   const [activeCategory, setActiveCategory] = useState<string>("Supply Cable (LV)");
   const [destinationFilter, setDestinationFilter] = useState<"ALL" | InternalsLogisticsDestination>("ALL");
   const [destRegion, setDestRegion] = useState<string>("DE");
+  const [priceMatrixLayout, setPriceMatrixLayout] = useState<"suppliers" | "countries">("suppliers");
   const [roundFilter, setRoundFilter] = useState<string>("Latest / Final");
   const [searchTerm, setSearchTerm] = useState<string>("");
   const viewMode = "tower";
 
   const handleCategoryChange = (cat: string) => {
     setActiveCategory(cat);
+    setPriceMatrixLayout("suppliers");
   };
 
   const handleDestinationFilterChange = (dest: "ALL" | InternalsLogisticsDestination) => {
@@ -946,7 +949,35 @@ function InternalsPriceListPage() {
         const parsedItems: any[] = [];
         let detectedProdWeeks: number | null = null;
 
-        if (isClampMatrix) {
+        const multiCountryParse = !isClampMatrix ? parseMultiCountryPricelistRows(rows) : null;
+
+        if (multiCountryParse && multiCountryParse.isMultiCountryFormat) {
+          setImportDetectedFormat(
+            `Multi-Country Price Matrix (${multiCountryParse.countries.length} countries${
+              multiCountryParse.skippedObsoleteCount > 0
+                ? `, ${multiCountryParse.skippedObsoleteCount} obsolete excluded`
+                : ""
+            })`
+          );
+          for (const mc of multiCountryParse.items) {
+            parsedItems.push({
+              towerModel: mc.towerModel,
+              fullTowerName: null,
+              componentName: activeCategory,
+              sapCode: mc.sapCode,
+              norm: mc.norm,
+              cuContentKg: 0,
+              hollowPrice: mc.defaultPrice,
+              quantity: 1,
+              incoterm: mc.defaultIncoterm,
+              salesPriceDapGermany: mc.countryPrices["Germany"]?.price ?? mc.defaultPrice,
+              salesPriceDapSpain: mc.countryPrices["Spain"]?.price ?? null,
+              salesPriceDapTurkey: mc.countryPrices["Turkey"]?.price ?? null,
+              salesPriceDapChina: mc.countryPrices["China"]?.price ?? null,
+              countryPrices: mc.countryPrices,
+            });
+          }
+        } else if (isClampMatrix) {
           setImportDetectedFormat("Multi-Column Matrix (Cable Clamps / Modular Kits)");
           // --- FORMAT A: ID-TECHNIK MULTI-COLUMN CLAMP MATRIX ---
           let clampHeaderRowIdx = -1;
@@ -2618,6 +2649,53 @@ function InternalsPriceListPage() {
 
               {/* Action Buttons */}
               <div className="flex flex-wrap items-center gap-2">
+                {matrixData?.availableCountries && matrixData.availableCountries.length > 0 && (
+                  <>
+                    <div className="inline-flex items-center rounded-md bg-muted/60 p-0.5 border border-border text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => setPriceMatrixLayout("suppliers")}
+                        className={`px-2.5 py-1 rounded font-semibold transition-colors cursor-pointer ${
+                          priceMatrixLayout === "suppliers"
+                            ? "bg-background text-foreground shadow-2xs"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        By Country
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPriceMatrixLayout("countries")}
+                        className={`px-2.5 py-1 rounded font-semibold transition-colors cursor-pointer ${
+                          priceMatrixLayout === "countries"
+                            ? "bg-primary text-primary-foreground shadow-2xs"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        All Countries ({matrixData.availableCountries.length})
+                      </button>
+                    </div>
+
+                    {priceMatrixLayout === "suppliers" && (
+                      <Select
+                        value={normalizeMatrixCountryName(destRegion) || matrixData.availableCountries[0].country}
+                        onValueChange={(val) => setDestRegion(val)}
+                      >
+                        <SelectTrigger className="h-8 w-[220px] text-xs bg-background">
+                          <Globe className="w-3.5 h-3.5 text-primary mr-1.5 shrink-0" />
+                          <SelectValue placeholder="Select country..." />
+                        </SelectTrigger>
+                        <SelectContent className="max-h-72">
+                          {matrixData.availableCountries.map((c) => (
+                            <SelectItem key={c.country} value={c.country} className="text-xs">
+                              {c.country} ({c.incoterm})
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  </>
+                )}
 
                 <Button
                   variant="default"
@@ -2803,6 +2881,86 @@ function InternalsPriceListPage() {
                     Upload Excel (.xlsx)
                   </Button>
                 </div>
+              </div>
+            </Card>
+          ) : priceMatrixLayout === "countries" &&
+            matrixData?.availableCountries &&
+            matrixData.availableCountries.length > 0 ? (
+            <Card className="overflow-hidden border-border">
+              <div className="overflow-x-auto max-h-[640px]">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="bg-muted/80 backdrop-blur-sm sticky top-0 z-10 border-b border-border shadow-xs">
+                    <tr>
+                      <th className="p-3 font-semibold text-muted-foreground min-w-[220px] sticky left-0 bg-muted/95 z-20 border-r">
+                        Tower / SAP-No.
+                      </th>
+                      {matrixData.availableCountries.map((c) => (
+                        <th
+                          key={c.country}
+                          className="p-2.5 font-semibold text-center border-l min-w-[130px]"
+                        >
+                          <div className="flex flex-col items-center gap-1">
+                            <span className="font-bold text-foreground text-xs">{c.country}</span>
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                              {c.incoterm}
+                            </span>
+                          </div>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {filteredMatrixRows.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={matrixData.availableCountries.length + 1}
+                          className="p-12 text-center text-muted-foreground"
+                        >
+                          No towers found matching your search.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredMatrixRows.map((row, idx) => {
+                        const firstQuoteWithCountries = Object.values(row.quotes || {}).find(
+                          (q) => q.countryPrices && Object.keys(q.countryPrices).length > 0
+                        );
+                        const cp = firstQuoteWithCountries?.countryPrices || {};
+                        return (
+                          <tr key={`${row.towerModel}-${idx}`} className="hover:bg-muted/30 transition-colors">
+                            <td className="p-3 sticky left-0 bg-card z-10 border-r min-w-[220px]">
+                              <div className="font-semibold text-[13px] text-foreground">
+                                {row.towerModel}
+                              </div>
+                              {row.sapCode && row.sapCode !== "-" && (
+                                <Badge variant="secondary" className="font-mono text-[10.5px] py-0 px-1.5 mt-0.5 font-medium">
+                                  SAP: {row.sapCode}
+                                </Badge>
+                              )}
+                            </td>
+                            {matrixData.availableCountries?.map((c) => {
+                              const entry = cp[c.country];
+                              return (
+                                <td key={c.country} className="p-2.5 text-center border-l font-mono">
+                                  {entry && entry.price > 0 ? (
+                                    <span className="font-semibold text-foreground">
+                                      {entry.price.toLocaleString("en-US", {
+                                        minimumFractionDigits: 2,
+                                        maximumFractionDigits: 2,
+                                      })}{" "}
+                                      €
+                                    </span>
+                                  ) : (
+                                    <span className="text-muted-foreground">-</span>
+                                  )}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
               </div>
             </Card>
           ) : (
@@ -2999,46 +3157,68 @@ function InternalsPriceListPage() {
                             >
                               {/* Tower / FET */}
                               <td className="p-3 text-foreground min-w-[260px]">
-                                <div className="flex items-center gap-1.5">
-                                  {hasKitBreakdown && (
-                                    isKitExpanded ? (
-                                      <ChevronDown className="w-3.5 h-3.5 text-primary shrink-0" />
-                                    ) : (
-                                      <ChevronRight className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                                    )
-                                  )}
-                                  <div className="font-semibold text-[13px] leading-snug text-foreground">
-                                    {row.fullTowerName || row.towerModel}
+                                {matrixData?.availableCountries && matrixData.availableCountries.length > 0 ? (
+                                  <div className="flex flex-col gap-1">
+                                    <div className="font-semibold text-[13px] leading-snug text-foreground">
+                                      {row.towerModel}
+                                    </div>
+                                    {row.sapCode && row.sapCode !== "-" && (
+                                      <div>
+                                        <Badge variant="secondary" className="font-mono text-[11px] py-0 px-1.5 font-medium">
+                                          SAP: {row.sapCode}
+                                        </Badge>
+                                      </div>
+                                    )}
                                   </div>
-                                </div>
-                                <div className="flex items-center gap-1.5 mt-1 pl-0.5 flex-wrap">
-                                  <Badge variant="secondary" className="font-mono text-[11px] py-0 px-1.5 font-medium">
-                                    {row.towerModel}
-                                  </Badge>
-                                  {row.fetType && row.fetType !== row.towerModel && (
-                                    <Badge
-                                      variant="outline"
-                                      className="font-mono text-[10.5px] py-0 px-1.5 font-bold bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30"
-                                    >
-                                      {row.fetType}
-                                      {row.fetRegion ? ` · ${row.fetRegion}` : ""}
-                                    </Badge>
-                                  )}
-                                  {row.weightKg && row.weightKg > 0 && (
-                                    <Badge variant="outline" className="font-mono text-[10px] py-0 px-1.5 font-normal text-muted-foreground">
-                                      {Math.round(row.weightKg).toLocaleString("en-US")} kg
-                                    </Badge>
-                                  )}
-                                  {row.norm && (
-                                    <Badge variant="outline" className="text-[10px] py-0 px-1 font-normal">
-                                      {row.norm}
-                                    </Badge>
-                                  )}
-                                </div>
-                                {row.mappedTowers && row.mappedTowers.length > 0 && (
-                                  <div className="text-[10px] text-muted-foreground mt-1 pl-0.5 truncate max-w-[320px]" title={row.mappedTowers.join(", ")}>
-                                    Towers: <span className="font-mono text-foreground/80">{row.mappedTowers.join(", ")}</span>
-                                  </div>
+                                ) : (
+                                  <>
+                                    <div className="flex items-center gap-1.5">
+                                      {hasKitBreakdown && (
+                                        isKitExpanded ? (
+                                          <ChevronDown className="w-3.5 h-3.5 text-primary shrink-0" />
+                                        ) : (
+                                          <ChevronRight className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                                        )
+                                      )}
+                                      <div className="font-semibold text-[13px] leading-snug text-foreground">
+                                        {row.fullTowerName || row.towerModel}
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center gap-1.5 mt-1 pl-0.5 flex-wrap">
+                                      <Badge variant="secondary" className="font-mono text-[11px] py-0 px-1.5 font-medium">
+                                        {row.towerModel}
+                                      </Badge>
+                                      {row.sapCode && row.sapCode !== "-" && (
+                                        <Badge variant="outline" className="font-mono text-[10px] py-0 px-1.5 font-medium text-muted-foreground">
+                                          SAP: {row.sapCode}
+                                        </Badge>
+                                      )}
+                                      {row.fetType && row.fetType !== row.towerModel && (
+                                        <Badge
+                                          variant="outline"
+                                          className="font-mono text-[10.5px] py-0 px-1.5 font-bold bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30"
+                                        >
+                                          {row.fetType}
+                                          {row.fetRegion ? ` · ${row.fetRegion}` : ""}
+                                        </Badge>
+                                      )}
+                                      {row.weightKg && row.weightKg > 0 && (
+                                        <Badge variant="outline" className="font-mono text-[10px] py-0 px-1.5 font-normal text-muted-foreground">
+                                          {Math.round(row.weightKg).toLocaleString("en-US")} kg
+                                        </Badge>
+                                      )}
+                                      {row.norm && (
+                                        <Badge variant="outline" className="text-[10px] py-0 px-1 font-normal">
+                                          {row.norm}
+                                        </Badge>
+                                      )}
+                                    </div>
+                                    {row.mappedTowers && row.mappedTowers.length > 0 && (
+                                      <div className="text-[10px] text-muted-foreground mt-1 pl-0.5 truncate max-w-[320px]" title={row.mappedTowers.join(", ")}>
+                                        Towers: <span className="font-mono text-foreground/80">{row.mappedTowers.join(", ")}</span>
+                                      </div>
+                                    )}
+                                  </>
                                 )}
                               </td>
 

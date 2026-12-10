@@ -14,6 +14,11 @@ import {
   dbInternalsAnchorCageFetMap,
 } from "@/db/migrations/schema";
 import { INTERNALS_CATEGORIES } from "@/lib/types";
+import {
+  CANONICAL_MATRIX_COUNTRIES,
+  resolveCountryPriceEntry,
+  type CountryPricesMap,
+} from "@/lib/internals-country-matrix";
 
 export function getCategoryAliases(cat: string): string[] {
   const map: Record<string, string[]> = {
@@ -122,6 +127,7 @@ export interface ComparisonSupplierQuote {
   };
   capsIncluded?: string | null;
   totalWeightKg?: number | null;
+  countryPrices?: CountryPricesMap | null;
 }
 
 export interface ComparisonMatrixSubItem {
@@ -254,6 +260,10 @@ export const importPricelistItemsSchema = z.object({
       incoterm: z.string().optional().nullable(),
       platform: z.string().optional().nullable(),
       comments: z.string().optional().nullable(),
+      countryPrices: z
+        .record(z.string(), z.object({ price: z.number(), incoterm: z.string() }))
+        .optional()
+        .nullable(),
     })
   ),
 });
@@ -283,6 +293,10 @@ export const previewPricelistDiffSchema = z.object({
       incoterm: z.string().optional().nullable(),
       platform: z.string().optional().nullable(),
       comments: z.string().optional().nullable(),
+      countryPrices: z
+        .record(z.string(), z.object({ price: z.number(), incoterm: z.string() }))
+        .optional()
+        .nullable(),
     })
   ),
 });
@@ -575,6 +589,7 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
       productionTimeWeeks?: number | null;
     }[];
     availableRounds: string[];
+    availableCountries?: Array<{ country: string; incoterm: string }>;
     currentCopperRate: number;
     fxRates?: { eurUsd: number; eurCny: number };
     destinationRegion: string;
@@ -707,8 +722,58 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
         .where(sql`${dbInternalsPricelistItems.pricelistId} IN (${sql.join(targetPlIds.map(id => sql`${id}`), sql`, `)})`)
         .orderBy(asc(dbInternalsPricelistItems.id));
 
+      // Discover available multi-country matrix columns (preserving canonical order)
+      const countryIncotermMap = new Map<string, string>();
+      const incotermByPlForDest = new Map<string, string>();
+      for (const it of items) {
+        if (it.countryPrices && typeof it.countryPrices === "object") {
+          for (const [countryName, entry] of Object.entries(it.countryPrices)) {
+            if (entry && entry.price > 0 && !countryIncotermMap.has(countryName)) {
+              countryIncotermMap.set(countryName, entry.incoterm || "DAP");
+            }
+          }
+          const resolvedForPl = resolveCountryPriceEntry(it.countryPrices, destRegion);
+          if (resolvedForPl && it.pricelistId && !incotermByPlForDest.has(it.pricelistId)) {
+            incotermByPlForDest.set(it.pricelistId, resolvedForPl.incoterm);
+          }
+        }
+      }
+      for (const sup of supplierMetas) {
+        const dynamicInc = incotermByPlForDest.get(sup.id);
+        if (dynamicInc) {
+          sup.incoterm = dynamicInc;
+        }
+      }
+      const availableCountries: Array<{ country: string; incoterm: string }> = [];
+      for (const canonical of CANONICAL_MATRIX_COUNTRIES) {
+        const inc = countryIncotermMap.get(canonical);
+        if (inc !== undefined) {
+          availableCountries.push({ country: canonical, incoterm: inc });
+          countryIncotermMap.delete(canonical);
+        }
+      }
+      for (const [extraCountry, inc] of countryIncotermMap.entries()) {
+        availableCountries.push({ country: extraCountry, incoterm: inc });
+      }
+
       // Helper function to calculate exact item price from Price List (no synthetic freight/tariffs; logistics are separate)
       const calcItemQuote = (it: typeof dbInternalsPricelistItems.$inferSelect, _pl: typeof dbInternalsPricelists.$inferSelect) => {
+        const resolvedCountry = resolveCountryPriceEntry(it.countryPrices, destRegion);
+        if (resolvedCountry) {
+          return {
+            hollow: resolvedCountry.price,
+            cuKg: 0,
+            cuPrice: 0,
+            exwPrice: resolvedCountry.price,
+            freight: 0,
+            tariffRate: 0,
+            tariffAmount: 0,
+            landedDap: resolvedCountry.price,
+            isDirectDap: true,
+            resolvedIncoterm: resolvedCountry.incoterm,
+          };
+        }
+
         const cuKg = Number(it.cuContentKg || 0);
         const hollow = Number(it.hollowPrice || 0);
         const cuPrice = Math.round(((cuKg * copperRate) / 100) * 100) / 100;
@@ -945,6 +1010,7 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
                 multiCurrency,
                 capsIncluded: capsTag,
                 totalWeightKg: sumWeightKg > 0 ? Math.round(sumWeightKg * 10) / 10 : null,
+                countryPrices: firstMatched.countryPrices ?? null,
               };
             }
           }
@@ -1118,6 +1184,7 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
               rows: towerRows,
               suppliers: supplierMetas,
               availableRounds,
+              availableCountries,
               currentCopperRate: copperRate,
               fxRates: { eurUsd: eurUsdRate, eurCny: eurCnyRate },
               destinationRegion: destRegion,
@@ -1130,6 +1197,7 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
           rows,
           suppliers: supplierMetas,
           availableRounds,
+          availableCountries,
           currentCopperRate: copperRate,
           fxRates: { eurUsd: eurUsdRate, eurCny: eurCnyRate },
           destinationRegion: destRegion,
@@ -1239,6 +1307,7 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
         rows,
         suppliers: supplierMetas,
         availableRounds,
+        availableCountries,
         currentCopperRate: copperRate,
         destinationRegion: destRegion,
         groupBy,
@@ -1623,6 +1692,7 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
               incoterm: item.incoterm ?? undefined,
               platform: item.platform ?? undefined,
               comments: item.comments ?? undefined,
+              ...(item.countryPrices !== undefined ? { countryPrices: item.countryPrices } : {}),
             })
             .where(eq(dbInternalsPricelistItems.id, existing[0].id));
           updatedCount++;
@@ -1650,6 +1720,7 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
             incoterm: item.incoterm ?? null,
             platform: item.platform ?? null,
             comments: item.comments ?? null,
+            countryPrices: item.countryPrices ?? null,
           });
           insertedCount++;
         }
