@@ -12,6 +12,7 @@ import {
 import { eq, asc, desc, and, or } from "drizzle-orm";
 import { z } from "zod";
 import type { InternalsLogisticsContract, InternalsLogisticsTier, InternalsPoolingGroup, DeliveryDestinationType } from "@/lib/types";
+import { doesCategoryMatch } from "@/lib/internals-isolation";
 import { getInternalsDemandProjects } from "./internals-contracts";
 
 // ============================================================
@@ -30,6 +31,7 @@ export const logisticsContractInputSchema = z.object({
   id: z.string().min(1, "ID is required"),
   supplyContractId: z.string().nullable().optional(),
   supplierName: z.string().min(1, "Supplier name is required"),
+  category: z.string().nullable().optional(),
   logisticsProvider: z.string().min(1, "Logistics provider is required"),
   incoterm: z.string().min(1, "Incoterm is required"),
   deliveryDestinationType: z.enum(["to_tower_manufacturer", "direct_to_site"]),
@@ -49,6 +51,7 @@ export type LogisticsContractInput = z.infer<typeof logisticsContractInputSchema
 export const importLogisticsAgreementsSchema = z.object({
   supplierId: z.string().optional(),
   supplierName: z.string().min(1, "Supplier name is required"),
+  category: z.string().optional(),
   agreements: z.array(
     z.object({
       id: z.string().optional(),
@@ -79,6 +82,7 @@ export const importLogisticsAgreementsSchema = z.object({
 export const previewLogisticsDiffSchema = z.object({
   supplierId: z.string().optional(),
   supplierName: z.string().min(1, "Supplier name is required"),
+  category: z.string().optional(),
   agreements: z.array(
     z.object({
       id: z.string().optional(),
@@ -190,6 +194,7 @@ export const getInternalsLogisticsContracts = createServerFn({ method: "GET" }).
           supplyContractId: c.supplyContractId,
           supplyContractName: c.supplyContractId ? supplyMap.get(c.supplyContractId) || c.supplyContractId : null,
           supplierName: c.supplierName,
+          category: c.category ?? null,
           logisticsProvider: c.logisticsProvider,
           incoterm: c.incoterm,
           deliveryDestinationType: (c.deliveryDestinationType as DeliveryDestinationType) || "to_tower_manufacturer",
@@ -224,6 +229,7 @@ export const createInternalsLogisticsContract = createServerFn({ method: "POST" 
         id: data.id,
         supplyContractId: data.supplyContractId || null,
         supplierName: data.supplierName,
+        category: data.category || null,
         logisticsProvider: data.logisticsProvider,
         incoterm: data.incoterm,
         deliveryDestinationType: data.deliveryDestinationType,
@@ -269,6 +275,7 @@ export const updateInternalsLogisticsContract = createServerFn({ method: "POST" 
         .set({
           supplyContractId: data.supplyContractId || null,
           supplierName: data.supplierName,
+          category: data.category ?? null,
           logisticsProvider: data.logisticsProvider,
           incoterm: data.incoterm,
           deliveryDestinationType: data.deliveryDestinationType,
@@ -361,6 +368,9 @@ export const previewInternalsLogisticsDiff = createServerFn({ method: "POST" })
 
       const cleanSup = data.supplierName.trim().toLowerCase();
       const existingForSupplier = allContracts.filter((c) => {
+        if (data.category && c.category && !doesCategoryMatch(c.category, data.category)) {
+          return false;
+        }
         if (data.supplierId && c.supplierId === data.supplierId) return true;
         const cSup = (c.supplierName || "").toLowerCase().trim();
         return cSup === cleanSup || cSup.includes(cleanSup) || cleanSup.includes(cSup);
@@ -576,6 +586,9 @@ export const importInternalsLogisticsAgreements = createServerFn({ method: "POST
 
       for (const ag of data.agreements) {
         const existing = allContracts.find((c) => {
+          if (data.category && c.category && !doesCategoryMatch(c.category, data.category)) {
+            return false;
+          }
           if (
             data.supplierId &&
             c.supplierId === data.supplierId &&
@@ -599,6 +612,7 @@ export const importInternalsLogisticsAgreements = createServerFn({ method: "POST
           await db
             .update(dbInternalsLogisticsContracts)
             .set({
+              category: data.category || existing.category || null,
               logisticsProvider: ag.logisticsProvider,
               incoterm: ag.incoterm,
               deliveryDestinationType: ag.deliveryDestinationType,
@@ -623,6 +637,7 @@ export const importInternalsLogisticsAgreements = createServerFn({ method: "POST
             id: contractId,
             supplierId: data.supplierId || null,
             supplierName: data.supplierName,
+            category: data.category || null,
             logisticsProvider: ag.logisticsProvider,
             incoterm: ag.incoterm,
             deliveryDestinationType: ag.deliveryDestinationType,

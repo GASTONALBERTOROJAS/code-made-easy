@@ -634,6 +634,7 @@ export interface InternalsLogisticsContract {
   supplyContractId: string | null;
   supplyContractName?: string | null;
   supplierName: string;
+  category?: string | null;
   logisticsProvider: string;
   incoterm: string;
   deliveryDestinationType: DeliveryDestinationType;

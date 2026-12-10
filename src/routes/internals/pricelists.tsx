@@ -116,6 +116,7 @@ import {
   type LogisticsDiffSummary,
 } from "@/functions/internals-logistics";
 import type { InternalsComponentDef, InternalsLogisticsContract, InternalsLogisticsTier } from "@/lib/types";
+import { filterLogisticsContractsByCategory } from "@/lib/internals-isolation";
 import {
   INTERNALS_COMPONENTS,
   INTERNALS_CATEGORIES,
@@ -472,31 +473,12 @@ function InternalsPriceListPage() {
       }
     });
 
-    return (logisticsContracts as InternalsLogisticsContract[]).filter((c: InternalsLogisticsContract) => {
-      const cSup = c.supplierName.trim().toLowerCase();
-      const search = logisticsSearch.trim().toLowerCase();
-      if (
-        search &&
-        !c.id.toLowerCase().includes(search) &&
-        !cSup.includes(search) &&
-        !c.logisticsProvider.toLowerCase().includes(search) &&
-        !c.destinationName.toLowerCase().includes(search)
-      ) {
-        return false;
-      }
-
-      // Automatically filter by the selected component's inherent destination
-      if (c.deliveryDestinationType !== inherentDestType) {
-        return false;
-      }
-
-      if (categorySupplierNames.size === 0) return false;
-      return (
-        categorySupplierNames.has(cSup) ||
-        Array.from(categorySupplierNames).some(
-          (name) => cSup.includes(name) || name.includes(cSup)
-        )
-      );
+    return filterLogisticsContractsByCategory({
+      contracts: logisticsContracts as InternalsLogisticsContract[],
+      activeCategory,
+      inherentDestType,
+      categorySupplierNames,
+      searchQuery: logisticsSearch,
     });
   }, [logisticsContracts, dbSuppliers, pricelistsData?.pricelists, activeCategory, logisticsSearch]);
 
@@ -770,7 +752,7 @@ function InternalsPriceListPage() {
   });
 
   const previewLogisticsDiffMutation = useMutation({
-    mutationFn: (data: { supplierId?: string; supplierName: string; agreements: any[] }) =>
+    mutationFn: (data: { supplierId?: string; supplierName: string; category?: string; agreements: any[] }) =>
       previewInternalsLogisticsDiff({ data }),
     onSuccess: (res: LogisticsDiffSummary) => {
       setLogisticsDiffSummary(res);
@@ -784,7 +766,7 @@ function InternalsPriceListPage() {
   });
 
   const importLogisticsAgreementsMutation = useMutation({
-    mutationFn: (data: { supplierId?: string; supplierName: string; agreements: any[] }) =>
+    mutationFn: (data: { supplierId?: string; supplierName: string; category?: string; agreements: any[] }) =>
       importInternalsLogisticsAgreements({ data }),
     onSuccess: (res: any) => {
       queryClient.invalidateQueries({ queryKey: ["internals-logistics-contracts"] });
@@ -1440,7 +1422,7 @@ function InternalsPriceListPage() {
     const isDirectToSite = getInternalsComponentDestination(activeCategory) === "Direct to Site";
     const inherentDestType = isDirectToSite ? "direct_to_site" : "to_tower_manufacturer";
 
-    const supContracts = (logisticsContracts as InternalsLogisticsContract[]).filter(
+    const supContracts = relevantLogisticsContracts.filter(
       (c) => c.supplierName === selectedSup.name && c.deliveryDestinationType === inherentDestType
     );
 
@@ -1768,6 +1750,7 @@ function InternalsPriceListPage() {
         previewLogisticsDiffMutation.mutate({
           supplierId: selectedSup?.id,
           supplierName: selectedSup?.name || "Supplier",
+          category: activeCategory,
           agreements: parsedAgreements,
         });
         toast.info(`Logistics Excel parsed: ${parsedAgreements.length} destination agreements processed.`);
@@ -1799,6 +1782,7 @@ function InternalsPriceListPage() {
     importLogisticsAgreementsMutation.mutate({
       supplierId: logisticsImportSelectedSupplierId,
       supplierName: selectedSup?.name || "Supplier",
+      category: activeCategory,
       agreements: logisticsImportPreviewAgreements,
     });
   };

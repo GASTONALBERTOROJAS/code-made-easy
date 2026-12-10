@@ -684,6 +684,7 @@ export const dbInternalsLogisticsContracts = schema03Entrega.table("db_internals
 	supplyContractId: text("supply_contract_id").references(() => dbInternalsContracts.id, { onDelete: "cascade" }),
 	supplierId: text("supplier_id").references(() => dbInternalsSuppliers.id, { onDelete: "set null" }),
 	supplierName: text("supplier_name").notNull(),
+	category: text("category"), // Strict component isolation (e.g. "Supply Cable (LV)", "Tower Door")
 	logisticsProvider: text("logistics_provider").notNull(), // e.g. "DHL Global Forwarding", "Kuehne+Nagel", "Supplier Direct", "Nordex Logistics"
 	incoterm: text("incoterm").notNull().default("EXW"), // "EXW", "DAP", "FCA", "DDP"
 	deliveryDestinationType: text("delivery_destination_type").notNull().default("to_tower_manufacturer"), // "to_tower_manufacturer" | "direct_to_site"
