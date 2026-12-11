@@ -123,6 +123,11 @@ import {
   parseMultiCountryPricelistRows,
 } from "@/lib/internals-country-matrix";
 import {
+  buildTowerDoorTemplateSheetData,
+  parseTowerDoorPricelistRows,
+  type TowerDoorTemplateRowInput,
+} from "@/lib/tower-door-variants";
+import {
   INTERNALS_COMPONENTS,
   INTERNALS_CATEGORIES,
   getInternalsComponentDestination,
@@ -949,7 +954,13 @@ function InternalsPriceListPage() {
               (supClean.includes("lynxeo") && s.toLowerCase().includes("lynxeo"))
           );
           targetSheetName =
-            wb.SheetNames.find((s) => s.toLowerCase() === "price_list" || s.toLowerCase() === "master") ||
+            wb.SheetNames.find(
+              (s) =>
+                s.toLowerCase() === "tower_door_prices" ||
+                s.toLowerCase() === "price_list" ||
+                s.toLowerCase() === "master" ||
+                s.toLowerCase() === "matrix_benchmark"
+            ) ||
             supSheet ||
             wb.SheetNames.find((s) => s.toLowerCase().includes("27") || s.toLowerCase().includes("final")) ||
             wb.SheetNames[0];
@@ -960,9 +971,38 @@ function InternalsPriceListPage() {
         const parsedItems: any[] = [];
         let detectedProdWeeks: number | null = null;
 
-        const multiCountryParse = !isClampMatrix ? parseMultiCountryPricelistRows(rows) : null;
+        const towerDoorParse =
+          activeCategory === "Tower Door" && !isClampMatrix
+            ? parseTowerDoorPricelistRows(rows, selectedSup?.incoterm || "EXW")
+            : null;
+        const multiCountryParse =
+          !isClampMatrix && !(towerDoorParse && towerDoorParse.isTowerDoorFormat)
+            ? parseMultiCountryPricelistRows(rows)
+            : null;
 
-        if (multiCountryParse && multiCountryParse.isMultiCountryFormat) {
+        if (towerDoorParse && towerDoorParse.isTowerDoorFormat) {
+          setImportDetectedFormat(
+            `Tower Door Variants (${towerDoorParse.items.length} canonical TS/TCS variants · ${
+              towerDoorParse.detectedLayout === "vertical_template" ? "VEGA Template" : "Benchmark Matrix"
+            })`
+          );
+          for (const td of towerDoorParse.items) {
+            parsedItems.push({
+              towerModel: td.variantCode,
+              fullTowerName: td.canonicalLabel,
+              componentName: "Tower Door",
+              sapCode: null,
+              norm: "IEC",
+              cuContentKg: 0,
+              hollowPrice: td.priceEur ?? 0,
+              unitPriceExw: td.priceEur,
+              quantity: 1,
+              manufacturingSite: selectedSup?.country || "Germany",
+              incoterm: td.incoterm,
+              comments: td.availability === "not_available" ? "Not available" : null,
+            });
+          }
+        } else if (multiCountryParse && multiCountryParse.isMultiCountryFormat) {
           setImportDetectedFormat(
             `Multi-Country Price Matrix (${multiCountryParse.countries.length} countries${
               multiCountryParse.skippedObsoleteCount > 0
@@ -1360,6 +1400,59 @@ function InternalsPriceListPage() {
     );
   };
 
+  const exportTowerDoorExcelFile = (
+    supplierName: string,
+    incoterm: string | null | undefined,
+    fileSuffix: "PriceList" | "Template"
+  ) => {
+    const sourceRows = matrixData?.rows || [];
+    const supLower = supplierName.trim().toLowerCase();
+    const existingByCode = new Map<string, TowerDoorTemplateRowInput>();
+
+    for (const r of sourceRows) {
+      if (!r.towerDoorMeta) continue;
+      const matchingQuote =
+        Object.values(r.quotes || {}).find((q) => q.supplierName.trim().toLowerCase() === supLower) ||
+        undefined;
+      if (matchingQuote) {
+        const isNotAvail = matchingQuote.availability === "not_available" || matchingQuote.landedDap <= 0;
+        existingByCode.set(r.towerDoorMeta.code, {
+          variantCode: r.towerDoorMeta.code,
+          priceEur: isNotAvail ? null : matchingQuote.landedDap,
+          availability: isNotAvail ? "not_available" : "available",
+          incoterm: matchingQuote.incoterm || incoterm || "EXW",
+        });
+      }
+    }
+
+    const templateData = buildTowerDoorTemplateSheetData({
+      supplierName,
+      incoterm: incoterm || "EXW",
+      existingByCode,
+    });
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet(templateData.sheetRows);
+    ws["!cols"] = templateData.columnWidths;
+    const range = XLSX.utils.decode_range(ws["!ref"] || "A1");
+    for (let r = 3; r <= range.e.r; r++) {
+      const addr = XLSX.utils.encode_cell({ r, c: 7 });
+      const cell = ws[addr];
+      if (cell && typeof cell.v === "number") {
+        cell.z = "#,##0.00";
+      }
+    }
+    XLSX.utils.book_append_sheet(wb, ws, "Tower_Door_Prices");
+
+    const wsGuide = XLSX.utils.aoa_to_sheet(templateData.instructionRows);
+    wsGuide["!cols"] = [{ wch: 28 }, { wch: 88 }];
+    XLSX.utils.book_append_sheet(wb, wsGuide, "Instructions");
+
+    const safeSupName = supplierName.replace(/[^a-zA-Z0-9]/g, "_");
+    XLSX.writeFile(wb, `${safeSupName}_Tower_Door_${fileSuffix}.xlsx`);
+    toast.success(`Tower Door Excel downloaded for ${supplierName} (14 canonical TS & TCS variants, ready to edit and re-upload).`);
+  };
+
   const handleDownloadSupplierTemplate = () => {
     if (!importSelectedSupplierId) {
       toast.warning("Please select a supplier first.");
@@ -1368,6 +1461,11 @@ function InternalsPriceListPage() {
     const sup = (dbSuppliers || []).find((s) => s.id === importSelectedSupplierId);
     if (!sup) {
       toast.error("Supplier not found.");
+      return;
+    }
+
+    if (activeCategory === "Tower Door") {
+      exportTowerDoorExcelFile(sup.name, sup.incoterm || "EXW", "Template");
       return;
     }
 
@@ -2109,6 +2207,13 @@ function InternalsPriceListPage() {
   const handleExportMatrixToExcel = () => {
     if (!matrixData?.rows || matrixData.rows.length === 0) {
       toast.error("No matrix data to export.");
+      return;
+    }
+
+    if (activeCategory === "Tower Door") {
+      const primarySupplier = matrixData.suppliers?.[0]?.name || "Tower_Door";
+      const primaryInc = matrixData.suppliers?.[0]?.incoterm || "EXW";
+      exportTowerDoorExcelFile(primarySupplier, primaryInc, "PriceList");
       return;
     }
 
@@ -2977,6 +3082,262 @@ function InternalsPriceListPage() {
                     Upload Excel (.xlsx)
                   </Button>
                 </div>
+              </div>
+            </Card>
+          ) : activeCategory === "Tower Door" &&
+            matrixData?.rows &&
+            matrixData.rows.some((r) => Boolean(r.towerDoorMeta)) ? (
+            <Card className="overflow-hidden border-border">
+              <div className="overflow-x-auto max-h-[640px]">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="bg-muted/80 backdrop-blur-sm sticky top-0 z-10 border-b border-border shadow-xs">
+                    <tr>
+                      <th className="p-3 font-semibold text-muted-foreground w-24">Code</th>
+                      <th className="p-3 font-semibold text-muted-foreground min-w-[290px] border-l">
+                        Canonical TCO Variant
+                      </th>
+                      <th className="p-3 font-semibold text-muted-foreground text-center w-24 border-l">
+                        Security
+                      </th>
+                      <th className="p-3 font-semibold text-muted-foreground text-center w-40 border-l">
+                        Panic Device
+                      </th>
+                      <th className="p-3 font-semibold text-muted-foreground text-center w-28 border-l">
+                        Lock Type
+                      </th>
+                      <th className="p-3 font-semibold text-muted-foreground text-center w-36 border-l">
+                        Tower Scope
+                      </th>
+                      {matrixData.suppliers.map((sup) => {
+                        const colKey = sup.key || sup.name;
+                        const inc = (sup.incoterm || "EXW").toUpperCase();
+                        const incClass =
+                          inc === "DAP"
+                            ? "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border-blue-200 dark:border-blue-800"
+                            : inc === "EXW"
+                              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
+                              : "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-800";
+                        return (
+                          <th
+                            key={colKey}
+                            className={`p-3 font-semibold text-center border-l min-w-[175px] ${
+                              sup.isAwarded
+                                ? "bg-emerald-50/40 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400"
+                                : "text-muted-foreground"
+                            }`}
+                          >
+                            <div className="flex flex-col items-center gap-1.5">
+                              <div className="flex items-center justify-center gap-1">
+                                <span className="font-bold text-foreground text-xs">{sup.name}</span>
+                                {sup.isAwarded && (
+                                  <Badge className="bg-emerald-600 text-white text-[9px] px-1 py-0 h-4 shrink-0 font-medium">
+                                    {(sup.awardedSow * 100).toFixed(0)}% SOW
+                                  </Badge>
+                                )}
+                              </div>
+                              <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                                {(sup.site || sup.country) && (
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-muted/80 text-muted-foreground border border-border/80">
+                                    <Building2 className="w-2.5 h-2.5 shrink-0 text-muted-foreground/70" />
+                                    {sup.site || sup.country}
+                                  </span>
+                                )}
+                                <span
+                                  className={`inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase border ${incClass}`}
+                                >
+                                  {inc}
+                                </span>
+                              </div>
+                              {sup.id && (
+                                <div className="flex items-center justify-center w-full">
+                                  {editingLeadTimePlId === sup.id ? (
+                                    <div className="inline-flex items-center gap-1 bg-background border border-primary/40 rounded px-1 py-0.5">
+                                      <Input
+                                        type="number"
+                                        min={0}
+                                        max={104}
+                                        placeholder="wks"
+                                        value={editingLeadTimeVal}
+                                        onChange={(e) => setEditingLeadTimeVal(e.target.value)}
+                                        className="h-5 w-14 text-[10px] px-1 text-center font-mono"
+                                        autoFocus
+                                        onKeyDown={(e) => {
+                                          if (e.key === "Enter" && sup.id) {
+                                            const trimmed = editingLeadTimeVal.trim();
+                                            const parsed = trimmed === "" ? null : parseInt(trimmed, 10);
+                                            if (parsed !== null && (Number.isNaN(parsed) || parsed < 0 || parsed > 104)) {
+                                              toast.error("Enter a valid number of weeks (0–104).");
+                                              return;
+                                            }
+                                            updatePricelistLeadTimeMutation.mutate({ id: sup.id, productionTimeWeeks: parsed });
+                                          } else if (e.key === "Escape") {
+                                            setEditingLeadTimePlId(null);
+                                          }
+                                        }}
+                                      />
+                                      <button
+                                        type="button"
+                                        className="text-emerald-600 hover:text-emerald-700 p-0.5"
+                                        title="Save production lead time"
+                                        onClick={() => {
+                                          if (!sup.id) return;
+                                          const trimmed = editingLeadTimeVal.trim();
+                                          const parsed = trimmed === "" ? null : parseInt(trimmed, 10);
+                                          if (parsed !== null && (Number.isNaN(parsed) || parsed < 0 || parsed > 104)) {
+                                            toast.error("Enter a valid number of weeks (0–104).");
+                                            return;
+                                          }
+                                          updatePricelistLeadTimeMutation.mutate({ id: sup.id, productionTimeWeeks: parsed });
+                                        }}
+                                      >
+                                        <Check className="w-3 h-3" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="text-muted-foreground hover:text-foreground p-0.5"
+                                        title="Cancel"
+                                        onClick={() => setEditingLeadTimePlId(null)}
+                                      >
+                                        <X className="w-3 h-3" />
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (!sup.id) return;
+                                        setEditingLeadTimePlId(sup.id);
+                                        setEditingLeadTimeVal(
+                                          sup.productionTimeWeeks !== null && sup.productionTimeWeeks !== undefined
+                                            ? String(sup.productionTimeWeeks)
+                                            : ""
+                                        );
+                                      }}
+                                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border transition-colors cursor-pointer ${
+                                        sup.productionTimeWeeks !== null && sup.productionTimeWeeks !== undefined
+                                          ? "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800"
+                                          : "bg-muted/40 text-muted-foreground border-dashed border-border hover:border-primary/50 hover:text-foreground"
+                                      }`}
+                                    >
+                                      <Clock className="w-2.5 h-2.5 shrink-0" />
+                                      {sup.productionTimeWeeks !== null && sup.productionTimeWeeks !== undefined
+                                        ? `Prod: ${sup.productionTimeWeeks} wks`
+                                        : "Set Prod. Time"}
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </th>
+                        );
+                      })}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {filteredMatrixRows.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={6 + matrixData.suppliers.length}
+                          className="p-12 text-center text-muted-foreground"
+                        >
+                          No Tower Door variants match your search.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredMatrixRows.map((row) => {
+                        const meta = row.towerDoorMeta;
+                        if (!meta) return null;
+                        return (
+                          <tr key={meta.code} className="hover:bg-muted/30 transition-colors">
+                            <td className="p-3 font-mono font-bold text-foreground whitespace-nowrap">
+                              <Badge variant="outline" className="font-mono text-[11px] px-2 py-0.5 bg-background">
+                                {meta.code}
+                              </Badge>
+                            </td>
+                            <td className="p-3 border-l font-medium text-foreground">
+                              {meta.canonicalLabel}
+                            </td>
+                            <td className="p-3 text-center border-l">
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded text-[10.5px] font-mono font-bold border ${
+                                  meta.securityClass === "RC4"
+                                    ? "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800"
+                                    : "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800"
+                                }`}
+                              >
+                                {meta.securityClass}
+                              </span>
+                            </td>
+                            <td className="p-3 text-center border-l text-foreground/90 whitespace-nowrap">
+                              {meta.panicDevice}
+                            </td>
+                            <td className="p-3 text-center border-l text-foreground/90 whitespace-nowrap">
+                              {meta.lockType}
+                            </td>
+                            <td className="p-3 text-center border-l whitespace-nowrap">
+                              <Badge
+                                variant="secondary"
+                                className={`text-[10px] font-medium ${
+                                  meta.towerScope === "Steel Only"
+                                    ? "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                                    : meta.towerScope === "Hybrid (Bögl)"
+                                      ? "bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300"
+                                      : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+                                }`}
+                              >
+                                {meta.towerScope}
+                              </Badge>
+                            </td>
+                            {matrixData.suppliers.map((sup) => {
+                              const colKey = sup.key || sup.name;
+                              const quote = row.quotes[colKey] || row.quotes[sup.name];
+                              const isNotAvail = quote?.availability === "not_available";
+                              const hasPrice = Boolean(quote && !isNotAvail && quote.landedDap > 0);
+                              return (
+                                <td
+                                  key={colKey}
+                                  className={`p-3 text-center border-l font-mono ${
+                                    hasPrice && quote?.isLowest && matrixData.suppliers.length > 1
+                                      ? "bg-emerald-500/10 font-bold text-emerald-700 dark:text-emerald-300"
+                                      : ""
+                                  }`}
+                                >
+                                  {isNotAvail ? (
+                                    <Badge
+                                      variant="outline"
+                                      className="text-[10.5px] font-sans font-medium bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/30 dark:text-rose-300 dark:border-rose-800"
+                                    >
+                                      Not available
+                                    </Badge>
+                                  ) : hasPrice && quote ? (
+                                    <div className="flex flex-col items-center gap-0.5">
+                                      <span className="font-semibold text-[13px] text-foreground">
+                                        {quote.landedDap.toLocaleString("en-US", {
+                                          minimumFractionDigits: 2,
+                                          maximumFractionDigits: 2,
+                                        })}{" "}
+                                        €
+                                      </span>
+                                      {quote.isLowest && matrixData.suppliers.length > 1 && (
+                                        <span className="text-[9.5px] font-sans font-semibold text-emerald-600">
+                                          Best Offer
+                                        </span>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <span className="text-muted-foreground/70 italic font-sans text-[11px]">
+                                      — Not Offered —
+                                    </span>
+                                  )}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
               </div>
             </Card>
           ) : priceMatrixLayout === "countries" &&

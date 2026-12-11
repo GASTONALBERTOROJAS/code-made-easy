@@ -167,6 +167,23 @@ function getProjectComponents(project: any, towersCatalog: any[]) {
     });
   }
 
+  const hasSteelOrHybridTower = towersToProcess.some((tw: { model?: string }) =>
+    /\bT[C]?S\d+/i.test(String(tw.model || ""))
+  );
+  const hasTowerDoorAlready = Array.from(aggregatedComponents.keys()).some(
+    (k) => k.trim().toLowerCase() === "tower door"
+  );
+  if (hasSteelOrHybridTower && !hasTowerDoorAlready) {
+    aggregatedComponents.set("Tower Door", {
+      name: "Tower Door",
+      category: "Tower Door",
+      qtyPerTower: 1,
+      totalQty: totalWtg,
+      unit: "set",
+      destination: "Factory",
+    });
+  }
+
   return Array.from(aggregatedComponents.values());
 }
 
@@ -1448,6 +1465,12 @@ function InternalsProjectsDashboard() {
                                   (hasSupplier1 ? p.supplier1Name : "") ||
                                   (hasSupplier2 ? p.supplier2Name : "") ||
                                   "";
+                                const pKeyUpper = String(p.projectKey || p.id || "").trim().toUpperCase();
+                                const pNameLower = String(p.name || p.projectName || "").trim().toLowerCase();
+                                const tcoDoorLock =
+                                  assignmentCatalog?.tcoDoorByProjectKey?.[pKeyUpper] ||
+                                  assignmentCatalog?.tcoDoorByProjectName?.[pNameLower] ||
+                                  null;
                                 return (
                                   <ProjectComponentAssigner
                                     projectId={p.id}
@@ -1456,6 +1479,7 @@ function InternalsProjectsDashboard() {
                                     towerManufacturer={primaryFactory}
                                     towers={projectTowers}
                                     components={projectComponents}
+                                    tcoDoorLock={tcoDoorLock}
                                     copperLmeEurPerKg={assignmentCatalog?.copperLmeEurPerKg ?? 8.5}
                                     fxRates={assignmentCatalog?.fxRates ?? { eurUsd: 1.16, eurCny: 7.9 }}
                                     anchorCageFetMap={assignmentCatalog?.anchorCageFetMap || []}

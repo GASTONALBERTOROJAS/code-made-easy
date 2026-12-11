@@ -11,6 +11,7 @@ import {
 } from "@/db/migrations/schema";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
+import tcoCatalogJson from "@/lib/tco/tco_project_catalog.json";
 import type {
   CatalogAnchorCageFetEntry,
   CatalogLogisticsAgreement,
@@ -66,6 +67,8 @@ export interface InternalsAssignmentCatalogData {
   logisticsAgreements: CatalogLogisticsAgreement[];
   anchorCageFetMap: CatalogAnchorCageFetEntry[];
   componentAssignments: SavedComponentAssignment[];
+  tcoDoorByProjectKey: Record<string, string>;
+  tcoDoorByProjectName: Record<string, string>;
 }
 
 export const getInternalsAssignmentCatalog = createServerFn({ method: "GET" }).handler(
@@ -213,6 +216,25 @@ export const getInternalsAssignmentCatalog = createServerFn({ method: "GET" }).h
       norm: row.norm || null,
     }));
 
+    const tcoDoorByProjectKey: Record<string, string> = {};
+    const tcoDoorByProjectName: Record<string, string> = {};
+    const rawTcoEntries = Object.values(
+      tcoCatalogJson as Record<
+        string,
+        { projectKey?: string; projectName?: string; specs?: { doorLock?: string } }
+      >
+    );
+    for (const entry of rawTcoEntries) {
+      const doorLock = (entry?.specs?.doorLock || "").trim();
+      if (!doorLock) continue;
+      if (entry.projectKey) {
+        tcoDoorByProjectKey[entry.projectKey.trim().toUpperCase()] = doorLock;
+      }
+      if (entry.projectName) {
+        tcoDoorByProjectName[entry.projectName.trim().toLowerCase()] = doorLock;
+      }
+    }
+
     return {
       copperLmeEurPerKg,
       fxRates,
@@ -220,6 +242,8 @@ export const getInternalsAssignmentCatalog = createServerFn({ method: "GET" }).h
       logisticsAgreements,
       anchorCageFetMap,
       componentAssignments,
+      tcoDoorByProjectKey,
+      tcoDoorByProjectName,
     };
   }
 );

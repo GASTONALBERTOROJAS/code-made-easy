@@ -22,6 +22,11 @@ import {
   type CountryPricesMap,
   type MasterScheduleTowerEntry,
 } from "@/lib/internals-country-matrix";
+import {
+  CANONICAL_TOWER_DOOR_VARIANTS,
+  getTowerDoorVariantByCode,
+  type TowerDoorVariantDef,
+} from "@/lib/tower-door-variants";
 
 export function getCategoryAliases(cat: string): string[] {
   const map: Record<string, string[]> = {
@@ -132,6 +137,7 @@ export interface ComparisonSupplierQuote {
   capsIncluded?: string | null;
   totalWeightKg?: number | null;
   countryPrices?: CountryPricesMap | null;
+  availability?: "available" | "not_available";
 }
 
 export interface ComparisonMatrixSubItem {
@@ -180,6 +186,7 @@ export interface ComparisonMatrixRow {
   mappedTowers?: string[];
   productionTimeMinWeeks?: number | null;
   productionTimeMaxWeeks?: number | null;
+  towerDoorMeta?: TowerDoorVariantDef | null;
 }
 
 export interface RegionalPvoRow {
@@ -1008,6 +1015,10 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
                   )
                 : null;
 
+              const isExplicitNotAvail =
+                bestEur <= 0 &&
+                matchedItems.some((it) => (it.comments || "").trim().toLowerCase().includes("not available"));
+
               towerQuotes[sup.key] = {
                 pricelistId: pl.id,
                 supplierName: sup.name,
@@ -1036,6 +1047,7 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
                 capsIncluded: capsTag,
                 totalWeightKg: sumWeightKg > 0 ? Math.round(sumWeightKg * 10) / 10 : null,
                 countryPrices: normalizedCountryPrices,
+                availability: isExplicitNotAvail ? "not_available" : "available",
               };
             }
           }
@@ -1230,6 +1242,52 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
               groupBy,
             };
           }
+        }
+
+        // Tower Door: project all 14 canonical TS & TCS TCO variants in exact order (fail-closed: never invent missing offers)
+        if (category === "Tower Door" && supplierMetas.length > 0) {
+          const rowByVariantCode = new Map<string, ComparisonMatrixRow>();
+          for (const r of rows) {
+            const def = getTowerDoorVariantByCode(r.towerModel) || getTowerDoorVariantByCode(r.fullTowerName);
+            if (def && !rowByVariantCode.has(def.code)) {
+              rowByVariantCode.set(def.code, r);
+            }
+          }
+
+          const doorRows: ComparisonMatrixRow[] = CANONICAL_TOWER_DOOR_VARIANTS.map((vDef) => {
+            const existing = rowByVariantCode.get(vDef.code);
+            return {
+              towerModel: vDef.code,
+              fullTowerName: vDef.canonicalLabel,
+              componentName: "Tower Door",
+              sapCode: existing?.sapCode || "-",
+              nxDoc: existing?.nxDoc || "-",
+              norm: "IEC",
+              cuContentKg: 0,
+              flangeLocation: null,
+              quantity: 1,
+              itemCount: 1,
+              totalQuantity: 1,
+              platform: null,
+              comments: existing?.comments || null,
+              subItems: existing?.subItems || [],
+              quotes: existing?.quotes ? { ...existing.quotes } : {},
+              lowestLandedPrice: existing?.lowestLandedPrice || 0,
+              lowestSupplier: existing?.lowestSupplier || "",
+              towerDoorMeta: vDef,
+            };
+          });
+
+          return {
+            rows: doorRows,
+            suppliers: supplierMetas,
+            availableRounds,
+            availableCountries,
+            currentCopperRate: copperRate,
+            fxRates: { eurUsd: eurUsdRate, eurCny: eurCnyRate },
+            destinationRegion: destRegion,
+            groupBy,
+          };
         }
 
         return {

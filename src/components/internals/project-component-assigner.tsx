@@ -36,6 +36,11 @@ import {
   type SavedComponentAssignment,
 } from "@/lib/internals-assignment-engine";
 import {
+  CANONICAL_TOWER_DOOR_VARIANTS,
+  resolveTowerDoorVariantFromTco,
+  type TowerDoorTcoResolution,
+} from "@/lib/tower-door-variants";
+import {
   removeInternalsComponentAssignment,
   saveInternalsComponentAssignments,
 } from "@/functions/internals-project-assignments";
@@ -61,6 +66,7 @@ export interface ProjectComponentAssignerProps {
   towerManufacturer: string;
   towers: ProjectTowerEntry[];
   components: ProjectComponentEntry[];
+  tcoDoorLock?: string | null;
   copperLmeEurPerKg: number;
   fxRates: FxRatesConfig;
   anchorCageFetMap: CatalogAnchorCageFetEntry[];
@@ -77,6 +83,9 @@ interface ComputedRowPreview {
   isAnchorCage: boolean;
   anchorCageFet: AnchorCageFetResolution | null;
   effectiveFetType: string | null;
+  isTowerDoor: boolean;
+  towerDoorTco: TowerDoorTcoResolution | null;
+  effectiveDoorVariantCode: string | null;
   deliveryDestination: "Tower Manufacturer" | "Direct to Site";
   availablePricelists: Array<{
     pricelist: CatalogPricelistOption;
@@ -111,6 +120,7 @@ export function ProjectComponentAssigner({
   towerManufacturer,
   towers,
   components,
+  tcoDoorLock,
   copperLmeEurPerKg,
   fxRates,
   anchorCageFetMap,
@@ -133,6 +143,7 @@ export function ProjectComponentAssigner({
   const [setsQty, setSetsQty] = useState<number>(maxTowerCount);
   const [selectedByComponent, setSelectedByComponent] = useState<Record<string, string>>({});
   const [manualFetOverride, setManualFetOverride] = useState<string>("");
+  const [manualDoorVariantOverride, setManualDoorVariantOverride] = useState<string>("");
   const [isSaving, setIsSaving] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [confirmNoLogisticsOpen, setConfirmNoLogisticsOpen] = useState(false);
@@ -158,6 +169,7 @@ export function ProjectComponentAssigner({
     setSetsQty(Math.max(1, Number(tower?.count) || 1));
     setSelectedByComponent({});
     setManualFetOverride("");
+    setManualDoorVariantOverride("");
   };
 
   const rows: ComputedRowPreview[] = useMemo(() => {
@@ -170,7 +182,22 @@ export function ProjectComponentAssigner({
       const effectiveFetType = isAnchorCage
         ? manualFetOverride || anchorCageFet?.fetType || null
         : null;
-      const lookupModel = isAnchorCage ? effectiveFetType || "" : selectedTowerModel;
+
+      const isTowerDoor = canonicalCategory === "Tower Door";
+      const towerDoorTco = isTowerDoor
+        ? resolveTowerDoorVariantFromTco(tcoDoorLock, selectedTowerModel)
+        : null;
+      const autoDoorCode =
+        towerDoorTco && towerDoorTco.status === "resolved" ? towerDoorTco.variantCode : null;
+      const effectiveDoorVariantCode = isTowerDoor
+        ? manualDoorVariantOverride || autoDoorCode || null
+        : null;
+
+      const lookupModel = isAnchorCage
+        ? effectiveFetType || ""
+        : isTowerDoor
+          ? effectiveDoorVariantCode || ""
+          : selectedTowerModel;
 
       const isSite = isDirectToSiteComponent(comp.name, comp.destination);
       const deliveryDestination: "Tower Manufacturer" | "Direct to Site" = isSite
@@ -270,6 +297,9 @@ export function ProjectComponentAssigner({
         isAnchorCage,
         anchorCageFet,
         effectiveFetType,
+        isTowerDoor,
+        towerDoorTco,
+        effectiveDoorVariantCode,
         deliveryDestination,
         availablePricelists,
         selectedPricelistId,
@@ -292,6 +322,8 @@ export function ProjectComponentAssigner({
     fxRates,
     anchorCageFetMap,
     manualFetOverride,
+    tcoDoorLock,
+    manualDoorVariantOverride,
     projectCountry,
     towerManufacturer,
     selectedByComponent,
@@ -626,6 +658,34 @@ export function ProjectComponentAssigner({
                           {row.anchorCageFet.weightKg ? ` · ${Math.round(row.anchorCageFet.weightKg).toLocaleString("en-US")} kg` : ""}
                         </span>
                       )}
+                      {row.isTowerDoor && row.towerDoorTco && (
+                        row.towerDoorTco.status === "resolved" && row.towerDoorTco.variant ? (
+                          <span
+                            className="px-1.5 py-0 rounded text-[9.5px] font-mono font-bold bg-blue-500/10 text-blue-700 border border-blue-500/30"
+                            title={row.towerDoorTco.variant.canonicalLabel}
+                          >
+                            TCO: {row.towerDoorTco.variant.code} ({row.towerDoorTco.variant.securityClass} · {row.towerDoorTco.variant.panicDevice})
+                          </span>
+                        ) : row.towerDoorTco.status === "incompatible_tcs_rc4" ? (
+                          <span
+                            className="px-1.5 py-0 rounded text-[9.5px] font-semibold bg-rose-500/10 text-rose-700 border border-rose-500/30"
+                            title={row.towerDoorTco.warning || undefined}
+                          >
+                            TCS / RC4 Conflict (Steel Only)
+                          </span>
+                        ) : row.towerDoorTco.status === "out_of_scope_concrete" ? (
+                          <span className="px-1.5 py-0 rounded text-[9.5px] font-medium bg-muted text-muted-foreground border border-border">
+                            Concrete door (Out of scope)
+                          </span>
+                        ) : (
+                          <span
+                            className="px-1.5 py-0 rounded text-[9.5px] font-semibold bg-amber-500/10 text-amber-700 border border-amber-500/30"
+                            title={row.towerDoorTco.warning || undefined}
+                          >
+                            Pending TCO
+                          </span>
+                        )
+                      )}
                       {row.alreadyAssignedSets > 0 && (
                         <span
                           className={cn(
@@ -651,6 +711,10 @@ export function ProjectComponentAssigner({
                       <span className="inline-flex items-center px-2 py-0.5 rounded bg-blue-500/10 border border-blue-500/25 text-[10.5px] font-medium text-blue-700">
                         Customer Scope (US)
                       </span>
+                    ) : row.isTowerDoor && row.towerDoorTco?.status === "out_of_scope_concrete" ? (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded bg-muted/60 border border-border text-[10.5px] font-medium text-muted-foreground">
+                        Concrete tower door (outside Steel Towers scope)
+                      </span>
                     ) : row.availablePricelists.length > 0 ? (
                       <div className="space-y-1">
                         {row.isAnchorCage && allAvailableFetTypes.length > 0 && (
@@ -669,6 +733,29 @@ export function ProjectComponentAssigner({
                                 <option key={fet} value={fet}>
                                   {fet}
                                   {row.anchorCageFet?.fetType === fet ? " (Auto)" : ""}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+                        {row.isTowerDoor && (
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[10px] font-semibold text-muted-foreground shrink-0">Door:</span>
+                            <select
+                              value={row.effectiveDoorVariantCode || ""}
+                              onChange={(e) => {
+                                setManualDoorVariantOverride(e.target.value);
+                                setSelectedByComponent((prev) => ({ ...prev, [row.component.name]: "" }));
+                              }}
+                              className="h-6 text-[10.5px] font-mono rounded border border-input bg-muted/30 px-1.5 text-foreground cursor-pointer max-w-[260px]"
+                            >
+                              <option value="">-- Select TCO Door Variant --</option>
+                              {CANONICAL_TOWER_DOOR_VARIANTS.map((v) => (
+                                <option key={v.code} value={v.code}>
+                                  {v.code} · {v.securityClass} · {v.panicDevice} · {v.lockType}
+                                  {row.towerDoorTco?.status === "resolved" && row.towerDoorTco.variantCode === v.code
+                                    ? " (Auto TCO)"
+                                    : ""}
                                 </option>
                               ))}
                             </select>
@@ -700,7 +787,13 @@ export function ProjectComponentAssigner({
                               >
                                 {hasPrice
                                   ? `${opt.pricelist.supplierName} — ${formatEur(opt.materialCostPerSet)}/set (${opt.incoterm} · ${opt.pricelist.year}${siteTag}${fxTag}${awardTag})`
-                                  : `${opt.pricelist.supplierName} — No price for ${row.isAnchorCage ? (row.effectiveFetType || "this FET") : "this tower"} (${opt.incoterm} · ${opt.pricelist.year})`}
+                                  : `${opt.pricelist.supplierName} — No price for ${
+                                      row.isAnchorCage
+                                        ? row.effectiveFetType || "this FET"
+                                        : row.isTowerDoor
+                                          ? row.effectiveDoorVariantCode || "pending TCO variant"
+                                          : "this tower"
+                                    } (${opt.incoterm} · ${opt.pricelist.year})`}
                               </option>
                             );
                           })}
