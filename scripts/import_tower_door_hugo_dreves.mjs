@@ -129,8 +129,8 @@ try {
     pricelistId = "PL-2027-HUGO_DREVES-TOWER_DOOR";
     await client.query(
       `INSERT INTO "03_entrega"."db_internals_pricelists"
-        (id, supplier_id, supplier_name, supplier_country, category, year, round, currency, status, is_awarded, awarded_sow, manufacturing_site, incoterm, notes)
-       VALUES ($1, $2, 'Hugo Dreves', 'Germany', 'Tower Door', 2027, 'Final / Awarded', 'EUR', 'active', true, 1.0, 'Germany', 'EXW', 'Normalized TS & TCS Tower Door variants (A1-F2)')`,
+        (id, supplier_id, supplier_name, supplier_country, category, year, round, currency, status, is_awarded, awarded_sow, manufacturing_site, incoterm, production_time_weeks, production_time_label, notes)
+       VALUES ($1, $2, 'Hugo Dreves', 'Germany', 'Tower Door', 2027, 'Final / Awarded', 'EUR', 'active', true, 1.0, 'Germany', 'EXW', 12, 'Prod: 10–12 wks', 'Normalized TS & TCS Tower Door variants (A1-F2). Standard lead time: 10-12 weeks.')`,
       [pricelistId, supplierId]
     );
   } else {
@@ -146,7 +146,9 @@ try {
            awarded_sow = 1.0,
            manufacturing_site = 'Germany',
            incoterm = 'EXW',
-           notes = 'Normalized TS & TCS Tower Door variants (A1-F2)',
+           production_time_weeks = 12,
+           production_time_label = 'Prod: 10–12 wks',
+           notes = 'Normalized TS & TCS Tower Door variants (A1-F2). Standard lead time: 10-12 weeks.',
            updated_at = NOW()
        WHERE id = $1`,
       [pricelistId, supplierId]
@@ -160,14 +162,17 @@ try {
   );
 
   for (const it of items) {
+    const isAvailable = it.priceEur !== null && it.priceEur > 0;
     await client.query(
       `INSERT INTO "03_entrega"."db_internals_pricelist_items"
         (id, pricelist_id, tower_model, full_tower_name, component_name, sap_code, norm,
          cu_content_kg, hollow_price, unit_price_exw, fca_price,
-         quantity, manufacturing_site, incoterm, comments)
+         quantity, manufacturing_site, incoterm, comments,
+         production_time_min_weeks, production_time_max_weeks)
        VALUES ($1, $2, $3, $4, 'Tower Door', NULL, 'IEC',
                0, $5, $6, NULL,
-               1, 'Germany', 'EXW', $7)`,
+               1, 'Germany', 'EXW', $7,
+               $8, $9)`,
       [
         crypto.randomUUID(),
         pricelistId,
@@ -176,6 +181,8 @@ try {
         it.priceEur ?? 0,
         it.priceEur,
         it.notAvailable ? "Not available" : null,
+        isAvailable ? 10 : null,
+        isAvailable ? 12 : null,
       ]
     );
   }

@@ -3214,15 +3214,17 @@ function InternalsPriceListPage() {
                                         );
                                       }}
                                       className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border transition-colors cursor-pointer ${
-                                        sup.productionTimeWeeks !== null && sup.productionTimeWeeks !== undefined
+                                        sup.productionTimeLabel || (sup.productionTimeWeeks !== null && sup.productionTimeWeeks !== undefined)
                                           ? "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800"
                                           : "bg-muted/40 text-muted-foreground border-dashed border-border hover:border-primary/50 hover:text-foreground"
                                       }`}
                                     >
                                       <Clock className="w-2.5 h-2.5 shrink-0" />
-                                      {sup.productionTimeWeeks !== null && sup.productionTimeWeeks !== undefined
-                                        ? `Prod: ${sup.productionTimeWeeks} wks`
-                                        : "Set Prod. Time"}
+                                      {sup.productionTimeLabel
+                                        ? sup.productionTimeLabel
+                                        : sup.productionTimeWeeks !== null && sup.productionTimeWeeks !== undefined
+                                          ? `Prod: ${sup.productionTimeWeeks} wks`
+                                          : "Set Prod. Time"}
                                     </button>
                                   )}
                                 </div>
