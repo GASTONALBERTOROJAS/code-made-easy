@@ -1,6 +1,7 @@
 /**
- * Import structured Service Lift prices (Hailo & 3S: Base Standard, Base EN81-44, and project add-ons)
- * from the master Lift & Ladder Excel into PostgreSQL, cleaning malformed option-as-supplier records.
+ * Import structured Service Lift prices (Hailo & 3S: Base Standard, Base EN81-44, Base US, Base NZ/AU,
+ * and project add-ons) from the master Lift & Ladder Excel into PostgreSQL, cleaning malformed
+ * option-as-supplier records.
  *
  * Usage:
  *   node scripts/import_service_lift.mjs <path-to-lift-and-ladder-prices.xlsx>
@@ -54,9 +55,12 @@ function normalizeFullTower(raw) {
 function parseTowerFamily(rawTower) {
   const cleaned = String(rawTower || "").replace(/\u00a0/g, " ").trim();
   if (!cleaned) return null;
-  const withoutUs = cleaned.replace(/\s+(?:US|UL)(?:\/CSA)?$/i, "").trim();
-  const withoutAt = withoutUs.replace(/\s+AT$/i, "").replace(/\s*\(N\d+\)\s*/gi, "").trim();
-  const m = withoutAt.match(/^(TCS|TS|TC|R)(\d+(?:[.,]\d+)?)([BN])?(?:-(\d+))?(?:opt)?$/i);
+  const withoutMarket = cleaned
+    .replace(/\s+(?:US|UL|NZ\/AU)(?:\/CSA)?$/i, "")
+    .replace(/\s+AT$/i, "")
+    .replace(/\s*\(N\d+\)\s*/gi, "")
+    .trim();
+  const m = withoutMarket.match(/^(TCS|TS|TC|R)(\d+(?:[.,]\d+)?)([BN])?(?:-(\d+))?(?:opt)?$/i);
   if (!m) return null;
   return {
     baseFamily: `${m[1].toUpperCase()}${m[2].replace(",", ".")}`,
@@ -65,35 +69,46 @@ function parseTowerFamily(rawTower) {
   };
 }
 
-function matchMsTowerToSupplierRows(msEntry, sourceRows) {
+function matchMsTowerToBucket(msEntry, bucketRows) {
+  if (!bucketRows || bucketRows.length === 0) return null;
+
   const msNormFull = normalizeFullTower(msEntry.fullTower);
   const msIs60Hz = /\b60\s*HZ\b/i.test(msEntry.fullTower);
   const msIsCcv = /\bCCV\b/i.test(msEntry.fullTower);
-
-  // Only consider source rows where the supplier actually offers a Base Lift (Standard or EN81-44)
-  const offeredRows = sourceRows.filter(
-    (r) => r.liftPrices.baseEn8144 !== null || r.liftPrices.baseStandard !== null
-  );
-  if (offeredRows.length === 0) return null;
-
-  const exactFull = offeredRows.find((r) => normalizeFullTower(r.fullName) === msNormFull);
-  if (exactFull) return exactFull;
-
   const msShortClean = msEntry.shortTower.trim().toUpperCase();
   const msFam = parseTowerFamily(msShortClean);
   if (!msFam) return null;
 
-  const candidates = offeredRows
+  // 1. Direct Full Tower match, guarded by family consistency between Col A and Col B
+  const exactFull = bucketRows.find((r) => {
+    if (normalizeFullTower(r.fullName) !== msNormFull) return false;
+    const rFam = parseTowerFamily(r.shortTower);
+    return !rFam || rFam.baseFamily === msFam.baseFamily;
+  });
+  if (exactFull) return exactFull;
+
+  // 2. Family match scored by 50Hz/60Hz, NCV/CCV (parsed from Full Name first), and revision distance
+  const candidates = bucketRows
     .map((row, idx) => {
-      const rowShortClean = row.shortTower.replace(/\s+US$/i, "").trim().toUpperCase();
+      const rowShortClean = row.shortTower
+        .replace(/\s+(?:US|NZ\/AU)$/i, "")
+        .trim()
+        .toUpperCase();
       const rowFam = parseTowerFamily(rowShortClean);
       if (!rowFam || rowFam.baseFamily !== msFam.baseFamily) return null;
 
-      const rowIs60 =
-        row.frequency.includes("60") ||
-        /\b60\s*HZ\b/i.test(row.fullName) ||
-        /\s+US$/i.test(row.shortTower);
-      const rowIsCcv = row.climate === "CCV" || /\bCCV\b/i.test(row.fullName);
+      const nameHas60 = /\b60\s*HZ\b/i.test(row.fullName);
+      const nameHas50 = /\b50\s*HZ\b/i.test(row.fullName);
+      const rowIs60 = nameHas60
+        ? true
+        : nameHas50
+          ? false
+          : row.frequency.includes("60") || /\s+US$/i.test(row.shortTower);
+
+      const nameHasCcv = /\bCCV\b/i.test(row.fullName);
+      const nameHasNcv = /\bNCV\b/i.test(row.fullName);
+      const rowIsCcv = nameHasCcv ? true : nameHasNcv ? false : row.climate === "CCV";
+
       const exactShort =
         rowShortClean === msShortClean ||
         rowShortClean.replace(/^TCS164B-/, "TCS164-") === msShortClean;
@@ -109,7 +124,9 @@ function matchMsTowerToSupplierRows(msEntry, sourceRows) {
     .filter(Boolean);
 
   if (candidates.length === 0) return null;
-  candidates.sort((a, b) => (a.totalPenalty !== b.totalPenalty ? a.totalPenalty - b.totalPenalty : a.idx - b.idx));
+  candidates.sort((a, b) =>
+    a.totalPenalty !== b.totalPenalty ? a.totalPenalty - b.totalPenalty : a.idx - b.idx
+  );
   return candidates[0].row;
 }
 
@@ -131,14 +148,13 @@ const wb = XLSX.readFile(excelPath);
 const ws = wb.Sheets[wb.SheetNames[0]];
 const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null });
 
-// Locate header row (contains "Name", "Tower", "Hailo LIFT")
-let headerIdx = rows.findIndex((r) =>
-  Array.isArray(r) && r.some((c) => String(c ?? "").toLowerCase().includes("hailo lift"))
+let headerIdx = rows.findIndex(
+  (r) => Array.isArray(r) && r.some((c) => String(c ?? "").toLowerCase().includes("hailo lift"))
 );
 if (headerIdx < 0) headerIdx = 7;
 
-const hailoRows = [];
-const s3Rows = [];
+const hailoBuckets = { iec: [], us: [], nzAu: [] };
+const s3Buckets = { iec: [], us: [], nzAu: [] };
 
 for (let r = headerIdx + 1; r < rows.length; r++) {
   const row = rows[r] || [];
@@ -148,33 +164,62 @@ for (let r = headerIdx + 1; r < rows.length; r++) {
 
   const frequency = String(row[5] ?? "").trim().toUpperCase();
   const climate = String(row[6] ?? "").trim().toUpperCase();
+  const isUsRow = /\s+US$/i.test(shortTower);
+  const isNzAuRow = /\s+NZ\/AU$/i.test(shortTower);
 
   // Hailo: Cols 7..11
-  const hLiftPrices = {
-    baseStandard: parseSpacedEuroNumber(row[7]),
-    baseEn8144: parseSpacedEuroNumber(row[8]),
-    signalingAndSound: parseSpacedEuroNumber(row[9]),
-    emergencyPullCord: parseSpacedEuroNumber(row[10]),
-    callFunction: parseSpacedEuroNumber(row[11]),
-  };
-  if (hLiftPrices.baseStandard !== null || hLiftPrices.baseEn8144 !== null) {
-    hailoRows.push({ fullName, shortTower, frequency, climate, liftPrices: hLiftPrices });
+  const hStd = parseSpacedEuroNumber(row[7]);
+  const hEn = parseSpacedEuroNumber(row[8]);
+  const hSig = parseSpacedEuroNumber(row[9]);
+  const hPull = parseSpacedEuroNumber(row[10]);
+  const hCall = parseSpacedEuroNumber(row[11]);
+
+  if (hStd !== null || hEn !== null) {
+    const entry = {
+      fullName,
+      shortTower,
+      frequency,
+      climate,
+      baseStandard: hStd,
+      baseEn8144: hEn,
+      regionalPrice: hEn ?? hStd,
+      signalingAndSound: hSig,
+      emergencyPullCord: hPull,
+      callFunction: hCall,
+    };
+    if (isUsRow) hailoBuckets.us.push(entry);
+    else if (isNzAuRow) hailoBuckets.nzAu.push(entry);
+    else hailoBuckets.iec.push(entry);
   }
 
-  // 3S: Cols 12..15 (3S has no separate Signaling & Sound add-on column in the workbook)
-  const sLiftPrices = {
-    baseStandard: parseSpacedEuroNumber(row[12]),
-    baseEn8144: parseSpacedEuroNumber(row[13]),
-    signalingAndSound: null,
-    emergencyPullCord: parseSpacedEuroNumber(row[14]),
-    callFunction: parseSpacedEuroNumber(row[15]),
-  };
-  if (sLiftPrices.baseStandard !== null || sLiftPrices.baseEn8144 !== null) {
-    s3Rows.push({ fullName, shortTower, frequency, climate, liftPrices: sLiftPrices });
+  // 3S: Cols 12..15
+  const sStd = parseSpacedEuroNumber(row[12]);
+  const sEn = parseSpacedEuroNumber(row[13]);
+  const sPull = parseSpacedEuroNumber(row[14]);
+  const sCall = parseSpacedEuroNumber(row[15]);
+
+  if (sStd !== null || sEn !== null) {
+    const entry = {
+      fullName,
+      shortTower,
+      frequency,
+      climate,
+      baseStandard: sStd,
+      baseEn8144: sEn,
+      regionalPrice: sEn ?? sStd,
+      signalingAndSound: null,
+      emergencyPullCord: sPull,
+      callFunction: sCall,
+    };
+    if (isUsRow) s3Buckets.us.push(entry);
+    else if (isNzAuRow) s3Buckets.nzAu.push(entry);
+    else s3Buckets.iec.push(entry);
   }
 }
 
-console.log(`Parsed Excel base lift rows -> Hailo: ${hailoRows.length}, 3S: ${s3Rows.length}`);
+console.log(
+  `Parsed Excel rows -> Hailo (IEC:${hailoBuckets.iec.length}, US:${hailoBuckets.us.length}, NZ/AU:${hailoBuckets.nzAu.length}), 3S (IEC:${s3Buckets.iec.length}, US:${s3Buckets.us.length}, NZ/AU:${s3Buckets.nzAu.length})`
+);
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 const client = await pool.connect();
@@ -182,13 +227,11 @@ const client = await pool.connect();
 try {
   await client.query("BEGIN");
 
-  // 1. Ensure lift_prices column exists
   await client.query(`
     ALTER TABLE "03_entrega"."db_internals_pricelist_items"
     ADD COLUMN IF NOT EXISTS "lift_prices" jsonb;
   `);
 
-  // 2. Load canonical Master Schedule (Tower, Full Tower) pairs
   const msRes = await client.query(`
     SELECT DISTINCT "Tower" AS short_tower, "Full Tower" AS full_tower
     FROM "02_procesado"."db_master_schedule_cleaned"
@@ -200,7 +243,6 @@ try {
     fullTower: String(r.full_tower).trim(),
   }));
 
-  // 3. Remove previous Service Lift pricelists & items (leaving Ladder completely untouched)
   const oldPls = await client.query(`
     SELECT id FROM "03_entrega"."db_internals_pricelists"
     WHERE LOWER(category) = 'service lift'
@@ -217,7 +259,6 @@ try {
     );
   }
 
-  // 4. Delete the 5 fake add-on suppliers & remove Service Lift from Avanti (which has 0 Service Lift data)
   const fakeSupplierIds = [
     "SUP-signalig-sound",
     "SUP-emergency-pull-chord",
@@ -230,7 +271,6 @@ try {
     [fakeSupplierIds]
   );
 
-  // Update Avanti categories to remove "Service Lift" while preserving other categories
   const avantiRes = await client.query(
     `SELECT id, categories FROM "03_entrega"."db_internals_suppliers" WHERE id = 'S-AVANTI' OR LOWER(name) LIKE 'avanti%'`
   );
@@ -252,7 +292,6 @@ try {
     }
   }
 
-  // 5. Ensure clean Hailo & 3S supplier records (preserving both Service Lift and Ladder)
   await client.query(`
     INSERT INTO "03_entrega"."db_internals_suppliers" (id, name, country, categories, incoterm, status)
     VALUES ('SUP-hailo', 'Hailo Wind Systems GmbH & Co. KG', 'Germany', '["Service Lift","Ladder"]', 'FCA', 'active')
@@ -275,7 +314,6 @@ try {
       status = 'active'
   `);
 
-  // 6. Insert clean Hailo & 3S Service Lift Price Lists and canonical MS items
   const suppliersToInsert = [
     {
       pricelistId: "PL-2027-HAILO-SERVICE_LIFT",
@@ -283,7 +321,7 @@ try {
       supplierName: "Hailo Wind Systems GmbH & Co. KG",
       supplierCountry: "Germany",
       site: "Haiger [Germany]",
-      rows: hailoRows,
+      buckets: hailoBuckets,
     },
     {
       pricelistId: "PL-2027-3S-SERVICE_LIFT",
@@ -291,7 +329,7 @@ try {
       supplierName: "3S",
       supplierCountry: "China",
       site: "Beijing [China]",
-      rows: s3Rows,
+      buckets: s3Buckets,
     },
   ];
 
@@ -299,16 +337,45 @@ try {
     await client.query(
       `INSERT INTO "03_entrega"."db_internals_pricelists"
         (id, supplier_id, supplier_name, supplier_country, category, year, round, currency, status, is_awarded, awarded_sow, manufacturing_site, incoterm, notes)
-       VALUES ($1, $2, $3, $4, 'Service Lift', 2027, 'Final / Awarded', 'EUR', 'active', false, 0, $5, 'FCA', 'Structured Service Lift matrix: Standard & EN81-44 base + project add-ons')`,
+       VALUES ($1, $2, $3, $4, 'Service Lift', 2027, 'Final / Awarded', 'EUR', 'active', false, 0, $5, 'FCA', 'Structured Service Lift matrix: Standard, EN81-44, US, NZ/AU + project add-ons')`,
       [sup.pricelistId, sup.supplierId, sup.supplierName, sup.supplierCountry, sup.site]
     );
 
     let inserted = 0;
-    for (const ms of msPairs) {
-      const matched = matchMsTowerToSupplierRows(ms, sup.rows);
-      if (!matched) continue;
+    let withUsCount = 0;
+    let withNzAuCount = 0;
 
-      const defaultBase = matched.liftPrices.baseEn8144 ?? matched.liftPrices.baseStandard ?? 0;
+    for (const ms of msPairs) {
+      const msIs60Hz = /\b60\s*HZ\b/i.test(ms.fullTower);
+      const iecMatch = matchMsTowerToBucket(ms, sup.buckets.iec);
+      const usMatch = msIs60Hz ? matchMsTowerToBucket(ms, sup.buckets.us) : null;
+      const nzAuMatch = !msIs60Hz ? matchMsTowerToBucket(ms, sup.buckets.nzAu) : null;
+
+      if (!iecMatch && !usMatch && !nzAuMatch) continue;
+
+      const liftPrices = {
+        baseStandard: iecMatch?.baseStandard ?? null,
+        baseEn8144: iecMatch?.baseEn8144 ?? null,
+        baseUs: usMatch?.regionalPrice ?? null,
+        baseNzAu: nzAuMatch?.regionalPrice ?? null,
+        signalingAndSound:
+          iecMatch?.signalingAndSound ?? nzAuMatch?.signalingAndSound ?? usMatch?.signalingAndSound ?? null,
+        emergencyPullCord:
+          iecMatch?.emergencyPullCord ?? nzAuMatch?.emergencyPullCord ?? usMatch?.emergencyPullCord ?? null,
+        callFunction:
+          iecMatch?.callFunction ?? nzAuMatch?.callFunction ?? usMatch?.callFunction ?? null,
+      };
+
+      if (liftPrices.baseUs !== null) withUsCount++;
+      if (liftPrices.baseNzAu !== null) withNzAuCount++;
+
+      const defaultBase =
+        liftPrices.baseEn8144 ??
+        liftPrices.baseStandard ??
+        liftPrices.baseUs ??
+        liftPrices.baseNzAu ??
+        0;
+
       await client.query(
         `INSERT INTO "03_entrega"."db_internals_pricelist_items"
           (id, pricelist_id, tower_model, full_tower_name, component_name, sap_code, norm,
@@ -324,16 +391,18 @@ try {
           ms.fullTower,
           defaultBase,
           sup.site,
-          JSON.stringify(matched.liftPrices),
+          JSON.stringify(liftPrices),
         ]
       );
       inserted++;
     }
-    console.log(`Inserted ${inserted} / ${msPairs.length} canonical Master Schedule towers into ${sup.pricelistId} (${sup.supplierName}).`);
+    console.log(
+      `Inserted ${inserted} / ${msPairs.length} MS towers into ${sup.pricelistId} (${sup.supplierName}) [US norms: ${withUsCount}, NZ/AU norms: ${withNzAuCount}].`
+    );
   }
 
   await client.query("COMMIT");
-  console.log("Service Lift clean import and fake supplier purge completed successfully.");
+  console.log("Service Lift import with US & NZ/AU regional norms completed successfully.");
 } catch (err) {
   await client.query("ROLLBACK");
   console.error("Import failed, rolled back:", err);

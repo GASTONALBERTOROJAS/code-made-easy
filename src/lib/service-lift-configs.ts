@@ -4,7 +4,18 @@ import {
   type MasterScheduleTowerEntry,
 } from "./internals-country-matrix";
 
-export type ServiceLiftNormMode = "en81_44" | "standard";
+export type ServiceLiftNormMode = "en81_44" | "standard" | "us" | "nz_au";
+
+export const SERVICE_LIFT_NORMS: ReadonlyArray<{
+  key: ServiceLiftNormMode;
+  label: string;
+  shortLabel: string;
+}> = [
+  { key: "en81_44", label: "EN 81-44", shortLabel: "EN 81-44" },
+  { key: "standard", label: "Standard (Non-EN81-44)", shortLabel: "Standard" },
+  { key: "us", label: "US (UL / ASME)", shortLabel: "US" },
+  { key: "nz_au", label: "NZ / AU", shortLabel: "NZ/AU" },
+];
 
 export type ServiceLiftAddonKey =
   | "signalingAndSound"
@@ -14,6 +25,8 @@ export type ServiceLiftAddonKey =
 export interface ServiceLiftPriceConfig {
   baseStandard: number | null;
   baseEn8144: number | null;
+  baseUs?: number | null;
+  baseNzAu?: number | null;
   signalingAndSound: number | null;
   emergencyPullCord: number | null;
   callFunction: number | null;
@@ -63,8 +76,25 @@ export interface ComputedServiceLiftQuote {
   missingAddons: ServiceLiftAddonKey[];
 }
 
+export function getServiceLiftBaseForNorm(
+  config: ServiceLiftPriceConfig | null | undefined,
+  normMode: ServiceLiftNormMode
+): number | null {
+  if (!config) return null;
+  switch (normMode) {
+    case "en81_44":
+      return config.baseEn8144 ?? null;
+    case "standard":
+      return config.baseStandard ?? null;
+    case "us":
+      return config.baseUs ?? null;
+    case "nz_au":
+      return config.baseNzAu ?? null;
+  }
+}
+
 /**
- * Computes the effective Service Lift price for a given norm ("en81_44" | "standard")
+ * Computes the effective Service Lift price for a given norm ("en81_44" | "standard" | "us" | "nz_au")
  * and selected project add-ons.
  * Fail-closed: if the supplier does NOT offer the base lift for the selected norm on that tower,
  * returns isOffered = false and totalPrice = 0 (never quotes standalone add-ons as a complete lift).
@@ -85,7 +115,7 @@ export function computeServiceLiftConfiguredPrice(
     };
   }
 
-  const basePrice = normMode === "en81_44" ? config.baseEn8144 : config.baseStandard;
+  const basePrice = getServiceLiftBaseForNorm(config, normMode);
   if (basePrice === null || basePrice === undefined || basePrice <= 0) {
     return {
       isOffered: false,
@@ -124,6 +154,139 @@ export function computeServiceLiftConfiguredPrice(
   };
 }
 
+export interface ServiceLiftTcoProjectInput {
+  elevatorSpec?: string | null;
+  activeOptionNames?: ReadonlyArray<string> | null;
+}
+
+export interface ServiceLiftProjectResolution {
+  status: "resolved" | "customer_scope" | "out_of_scope_concrete";
+  normMode: ServiceLiftNormMode;
+  allowEn8144FallbackForNzAu: boolean;
+  addons: ServiceLiftAddonKey[];
+  requiredSupplierKeyword: "hailo" | "3s" | null;
+  hasTcoData: boolean;
+  summaryLabel: string;
+}
+
+export function isUsServiceLiftCountry(country: string | null | undefined): boolean {
+  const norm = (country || "").trim().toLowerCase();
+  return (
+    norm === "us" ||
+    norm === "usa" ||
+    norm === "united states" ||
+    norm === "united states of america"
+  );
+}
+
+export function isNzAuServiceLiftCountry(country: string | null | undefined): boolean {
+  const norm = (country || "").trim().toLowerCase();
+  return (
+    norm === "au" ||
+    norm === "aus" ||
+    norm === "australia" ||
+    norm === "nz" ||
+    norm === "nzl" ||
+    norm === "new zealand"
+  );
+}
+
+/**
+ * Resolves the required Service Lift norm, optional add-ons, and mandatory supplier
+ * for a project by combining Master Schedule Country + Project TCO specifications.
+ */
+export function resolveServiceLiftConfigForProject(
+  projectCountry: string | null | undefined,
+  tco: ServiceLiftTcoProjectInput | null | undefined
+): ServiceLiftProjectResolution {
+  const elevatorRaw = (tco?.elevatorSpec || "").trim();
+  const optionNames = (tco?.activeOptionNames || []).filter(Boolean);
+  const hasTcoData = Boolean(elevatorRaw) || optionNames.length > 0;
+
+  if (/installed by the customer|supplied by procurement na/i.test(elevatorRaw)) {
+    return {
+      status: "customer_scope",
+      normMode: "us",
+      allowEn8144FallbackForNzAu: false,
+      addons: [],
+      requiredSupplierKeyword: null,
+      hasTcoData: true,
+      summaryLabel: "Customer / NA Scope (TCO)",
+    };
+  }
+
+  if (/jaso\s*\(concrete tower/i.test(elevatorRaw)) {
+    return {
+      status: "out_of_scope_concrete",
+      normMode: "en81_44",
+      allowEn8144FallbackForNzAu: false,
+      addons: [],
+      requiredSupplierKeyword: null,
+      hasTcoData: true,
+      summaryLabel: "Concrete tower lift (Out of scope)",
+    };
+  }
+
+  // 1. Determine base norm from Country + TCO (US / CSA vs NZ/AU vs EN81-44)
+  let normMode: ServiceLiftNormMode = "en81_44";
+  let allowEn8144FallbackForNzAu = false;
+  if (isUsServiceLiftCountry(projectCountry) || /\bcsa\b/i.test(elevatorRaw)) {
+    normMode = "us";
+  } else if (isNzAuServiceLiftCountry(projectCountry)) {
+    normMode = "nz_au";
+    allowEn8144FallbackForNzAu = true;
+  }
+
+  // 2. Extract active project add-ons from TCO activeOptions
+  const addonSet = new Set<ServiceLiftAddonKey>();
+  for (const rawOpt of optionNames) {
+    const opt = rawOpt.toLowerCase();
+    if (!opt.includes("lift") && !opt.includes("elevator")) continue;
+    if (/signaling|signalling/.test(opt)) {
+      addonSet.add("signalingAndSound");
+    }
+    if (/emergency\s+pull\s+ch?ord/.test(opt)) {
+      addonSet.add("emergencyPullCord");
+    }
+    if (/call\s+function/.test(opt)) {
+      addonSet.add("callFunction");
+    }
+  }
+  const addons = SERVICE_LIFT_ADDONS.map((a) => a.key).filter((k) => addonSet.has(k));
+
+  // 3. Determine mandatory supplier if specified in TCO (unless TCO explicitly says indifferent)
+  let requiredSupplierKeyword: "hailo" | "3s" | null = null;
+  if (elevatorRaw && !/indifferent/i.test(elevatorRaw)) {
+    const hasHailo = /\bhailo\b/i.test(elevatorRaw);
+    const has3s = /\b3s\b/i.test(elevatorRaw);
+    if (hasHailo && !has3s) {
+      requiredSupplierKeyword = "hailo";
+    } else if (has3s && !hasHailo) {
+      requiredSupplierKeyword = "3s";
+    }
+  }
+
+  const normLabel = SERVICE_LIFT_NORMS.find((n) => n.key === normMode)?.shortLabel || "EN 81-44";
+  const parts: string[] = [normLabel];
+  if (addons.length > 0) {
+    const shortAddons = SERVICE_LIFT_ADDONS.filter((a) => addons.includes(a.key)).map((a) => `+${a.shortLabel}`);
+    parts.push(shortAddons.join(" "));
+  }
+  if (requiredSupplierKeyword) {
+    parts.push(`Only ${requiredSupplierKeyword === "hailo" ? "Hailo" : "3S"}`);
+  }
+
+  return {
+    status: "resolved",
+    normMode,
+    allowEn8144FallbackForNzAu,
+    addons,
+    requiredSupplierKeyword,
+    hasTcoData,
+    summaryLabel: parts.join(" · "),
+  };
+}
+
 export function normalizeFullTowerForComparison(raw: string): string {
   return raw
     .replace(/\u00a0/g, " ")
@@ -156,7 +319,7 @@ export interface ServiceLiftExcelParseResult {
 
 /**
  * Parses VEGA's clean single-supplier Service Lift Excel template
- * (Full Tower | Incoterm | Base Lift Standard | Base Lift EN81-44 | Signaling & Sound | Emergency Pull Cord | Call Function).
+ * (Full Tower | Incoterm | Base Lift Standard | Base Lift EN81-44 | Base Lift US | Base Lift NZ/AU | Signaling & Sound | Emergency Pull Cord | Call Function).
  */
 export function parseServiceLiftSupplierTemplateRows(
   rows: unknown[][],
@@ -172,8 +335,10 @@ export function parseServiceLiftSupplierTemplateRows(
     );
     const stdIdx = lowerCells.findIndex((c) => c.includes("base lift standard"));
     const enIdx = lowerCells.findIndex((c) => c.includes("base lift en81-44") || c.includes("base lift en 81-44"));
+    const usIdx = lowerCells.findIndex((c) => c.includes("base lift us"));
+    const nzAuIdx = lowerCells.findIndex((c) => c.includes("base lift nz/au") || c.includes("base lift nz"));
 
-    if (towerIdx >= 0 && (stdIdx >= 0 || enIdx >= 0)) {
+    if (towerIdx >= 0 && (stdIdx >= 0 || enIdx >= 0 || usIdx >= 0 || nzAuIdx >= 0)) {
       const towerIsFull = lowerCells[towerIdx].includes("full");
       const incIdx = lowerCells.findIndex((c) => c.includes("incoterm"));
       const sigIdx = lowerCells.findIndex((c) => c.includes("signaling") || c.includes("signalig"));
@@ -189,6 +354,8 @@ export function parseServiceLiftSupplierTemplateRows(
         const liftPrices: ServiceLiftPriceConfig = {
           baseStandard: stdIdx >= 0 ? parseSpacedEuroNumber(dRow[stdIdx]) : null,
           baseEn8144: enIdx >= 0 ? parseSpacedEuroNumber(dRow[enIdx]) : null,
+          baseUs: usIdx >= 0 ? parseSpacedEuroNumber(dRow[usIdx]) : null,
+          baseNzAu: nzAuIdx >= 0 ? parseSpacedEuroNumber(dRow[nzAuIdx]) : null,
           signalingAndSound: sigIdx >= 0 ? parseSpacedEuroNumber(dRow[sigIdx]) : null,
           emergencyPullCord: pullIdx >= 0 ? parseSpacedEuroNumber(dRow[pullIdx]) : null,
           callFunction: callIdx >= 0 ? parseSpacedEuroNumber(dRow[callIdx]) : null,
@@ -197,6 +364,8 @@ export function parseServiceLiftSupplierTemplateRows(
         const hasAny =
           liftPrices.baseStandard !== null ||
           liftPrices.baseEn8144 !== null ||
+          liftPrices.baseUs !== null ||
+          liftPrices.baseNzAu !== null ||
           liftPrices.signalingAndSound !== null ||
           liftPrices.emergencyPullCord !== null ||
           liftPrices.callFunction !== null;
@@ -248,26 +417,35 @@ export function matchMasterScheduleTowerToLiftRow(
   const msNormFull = normalizeFullTowerForComparison(msEntry.fullTower);
   const msIs60Hz = /\b60\s*HZ\b/i.test(msEntry.fullTower);
   const msIsCcv = /\bCCV\b/i.test(msEntry.fullTower);
-
-  // 1. Direct normalized Full Tower match
-  const exactFull = sourceRows.find(
-    (r) => normalizeFullTowerForComparison(r.fullName) === msNormFull
-  );
-  if (exactFull) return exactFull;
-
-  // 2. Match by shortTower / family, scoring frequency (50/60Hz), climate (NCV/CCV), and revision closeness
   const msShortClean = msEntry.shortTower.trim().toUpperCase();
   const msFam = parseTowerFamily(msShortClean);
   if (!msFam) return null;
 
+  // 1. Direct normalized Full Tower match (verifying Col B family agrees with Col A to guard against Excel typos)
+  const exactFull = sourceRows.find((r) => {
+    if (normalizeFullTowerForComparison(r.fullName) !== msNormFull) return false;
+    const rClean = r.shortTower.replace(/\s+(?:US|NZ\/AU)$/i, "").trim().toUpperCase();
+    const rFam = parseTowerFamily(rClean);
+    return !rFam || rFam.baseFamily === msFam.baseFamily;
+  });
+  if (exactFull) return exactFull;
+
+  // 2. Match by shortTower / family, scoring frequency (50/60Hz), climate (NCV/CCV), and revision closeness
   const candidates = sourceRows
     .map((row, idx) => {
-      const rowShortClean = row.shortTower.replace(/\s+US$/i, "").trim().toUpperCase();
+      const rowShortClean = row.shortTower.replace(/\s+(?:US|NZ\/AU)$/i, "").trim().toUpperCase();
       const rowFam = parseTowerFamily(rowShortClean);
       if (!rowFam || rowFam.baseFamily !== msFam.baseFamily) return null;
 
-      const rowIs60 = row.frequency.includes("60") || /\b60\s*HZ\b/i.test(row.fullName) || /\bUS$/i.test(row.shortTower);
-      const rowIsCcv = row.climate === "CCV" || /\bCCV\b/i.test(row.fullName);
+      // Prefer frequency/climate parsed from Full Name when present (guards against scrambled Col F/G in US rows)
+      const nameHas60 = /\b60\s*HZ\b/i.test(row.fullName);
+      const nameHas50 = /\b50\s*HZ\b/i.test(row.fullName);
+      const rowIs60 = nameHas60 ? true : nameHas50 ? false : (row.frequency.includes("60") || /\bUS$/i.test(row.shortTower));
+
+      const nameHasCcv = /\bCCV\b/i.test(row.fullName);
+      const nameHasNcv = /\bNCV\b/i.test(row.fullName);
+      const rowIsCcv = nameHasCcv ? true : nameHasNcv ? false : row.climate === "CCV";
+
       const exactShort =
         rowShortClean === msShortClean ||
         rowShortClean.replace(/^TCS164B-/, "TCS164-") === msShortClean;
@@ -277,9 +455,13 @@ export function matchMasterScheduleTowerToLiftRow(
       const climPenalty = rowIsCcv === msIsCcv ? 0 : 4;
       const subPenalty =
         msFam.subVariant && rowFam.subVariant !== msFam.subVariant ? 6 : 0;
-      // Prefer candidates that actually offer a base lift (EN81-44 or Standard)
       const baseOfferPenalty =
-        row.liftPrices.baseEn8144 !== null || row.liftPrices.baseStandard !== null ? 0 : 20;
+        row.liftPrices.baseEn8144 !== null ||
+        row.liftPrices.baseStandard !== null ||
+        (row.liftPrices.baseUs ?? null) !== null ||
+        (row.liftPrices.baseNzAu ?? null) !== null
+          ? 0
+          : 20;
 
       const totalPenalty =
         (exactShort ? 0 : 15) + baseOfferPenalty + freqPenalty + climPenalty + subPenalty + revDist;
@@ -325,13 +507,15 @@ export function buildServiceLiftSupplierTemplateData(params: {
     `Generated: ${dateStr}`,
   ];
   const hintRow: Array<string | number | null> = [
-    "Edit Base Lift prices (Standard / EN81-44) and optional project add-ons in EUR. Leave blank where an option or tower is not offered. Upload back via Import Excel.",
+    "Edit Base Lift prices (Standard / EN81-44 / US / NZ-AU) and optional project add-ons in EUR. Leave blank where an option or tower is not offered. Upload back via Import Excel.",
   ];
   const headerRow: Array<string | number | null> = [
     "Full Tower",
     "Incoterm",
     "Base Lift Standard (EUR)",
     "Base Lift EN81-44 (EUR)",
+    "Base Lift US (EUR)",
+    "Base Lift NZ/AU (EUR)",
     "Option: Signaling & Sound (EUR)",
     "Option: Emergency Pull Cord (EUR)",
     "Option: Call Function Bottom & Top (EUR)",
@@ -344,6 +528,8 @@ export function buildServiceLiftSupplierTemplateData(params: {
       normalizeIncotermCode(r.incoterm || defaultInc),
       lp?.baseStandard ?? null,
       lp?.baseEn8144 ?? null,
+      lp?.baseUs ?? null,
+      lp?.baseNzAu ?? null,
       lp?.signalingAndSound ?? null,
       lp?.emergencyPullCord ?? null,
       lp?.callFunction ?? null,
@@ -354,8 +540,8 @@ export function buildServiceLiftSupplierTemplateData(params: {
     ["Column", "How to edit before re-uploading to VEGA"],
     ["Full Tower (Col A)", "Canonical Master Schedule tower name (includes 50Hz/60Hz and NCV/CCV climate variant)."],
     ["Incoterm (Col B)", "Standard ICC Incoterm (e.g. FCA, EXW, DAP)."],
-    ["Base Lift Standard / EN81-44 (Cols C–D)", "Base Service Lift price in EUR without optional add-ons. Leave empty if not offered."],
-    ["Project Add-ons (Cols E–G)", "Additional unit price in EUR for Signaling & Sound, Emergency Pull Cord, and Call Function (Bottom & Top)."],
+    ["Base Lift Standard / EN81-44 / US / NZ-AU (Cols C–F)", "Base Service Lift price in EUR by regional standard without optional add-ons. Leave empty if not offered."],
+    ["Project Add-ons (Cols G–I)", "Additional unit price in EUR for Signaling & Sound, Emergency Pull Cord, and Call Function (Bottom & Top)."],
   ];
 
   const columnWidths: Array<{ wch: number }> = [
@@ -363,6 +549,8 @@ export function buildServiceLiftSupplierTemplateData(params: {
     { wch: 11 },
     { wch: 24 },
     { wch: 24 },
+    { wch: 22 },
+    { wch: 22 },
     { wch: 28 },
     { wch: 30 },
     { wch: 34 },

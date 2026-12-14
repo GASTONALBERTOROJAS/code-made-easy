@@ -1,3 +1,11 @@
+import {
+  computeServiceLiftConfiguredPrice,
+  normalizeFullTowerForComparison,
+  type ServiceLiftAddonKey,
+  type ServiceLiftNormMode,
+  type ServiceLiftPriceConfig,
+} from "./service-lift-configs";
+
 export interface CatalogPricelistItemSummary {
   towerModel: string;
   fullTowerName: string | null;
@@ -15,6 +23,7 @@ export interface CatalogPricelistItemSummary {
   unitPriceUsd?: number | null;
   unitPriceCny?: number | null;
   weightKg?: number | null;
+  liftPrices?: ServiceLiftPriceConfig | null;
 }
 
 export interface CatalogAnchorCageFetEntry {
@@ -519,6 +528,152 @@ export function resolveMaterialCostForTower(
     matchQuality: "none",
     matchedTowerModel: null,
     incoterm,
+  };
+}
+
+export interface ServiceLiftMaterialPriceMatch extends MaterialPriceMatch {
+  basePrice: number | null;
+  addonsTotal: number;
+  missingAddons: ServiceLiftAddonKey[];
+  excludedBySupplierRestriction: boolean;
+}
+
+export function resolveServiceLiftMaterialCostForTower(params: {
+  pricelist: CatalogPricelistOption;
+  towerModel: string;
+  normMode: ServiceLiftNormMode;
+  addons: ReadonlyArray<ServiceLiftAddonKey>;
+  allowEn8144FallbackForNzAu?: boolean;
+  requiredSupplierKeyword?: "hailo" | "3s" | null;
+}): ServiceLiftMaterialPriceMatch {
+  const {
+    pricelist,
+    towerModel,
+    normMode,
+    addons,
+    allowEn8144FallbackForNzAu = false,
+    requiredSupplierKeyword = null,
+  } = params;
+  const incoterm = (pricelist.incoterm || "FCA").toUpperCase();
+  const supLower = (pricelist.supplierName || "").toLowerCase();
+
+  if (
+    (requiredSupplierKeyword === "hailo" && !supLower.includes("hailo")) ||
+    (requiredSupplierKeyword === "3s" && !supLower.includes("3s"))
+  ) {
+    return {
+      materialCostPerSet: 0,
+      currency: pricelist.currency || "EUR",
+      matchQuality: "none",
+      matchedTowerModel: null,
+      incoterm,
+      basePrice: null,
+      addonsTotal: 0,
+      missingAddons: [],
+      excludedBySupplierRestriction: true,
+    };
+  }
+
+  const items = pricelist.items || [];
+  if (items.length === 0) {
+    return {
+      materialCostPerSet: 0,
+      currency: pricelist.currency || "EUR",
+      matchQuality: "none",
+      matchedTowerModel: null,
+      incoterm,
+      basePrice: null,
+      addonsTotal: 0,
+      missingAddons: [],
+      excludedBySupplierRestriction: false,
+    };
+  }
+
+  const targetUpper = (towerModel || "").trim().toUpperCase().replace(/\s+/g, " ");
+  const targetNormFull = normalizeFullTowerForComparison(towerModel || "");
+  const targetShort = extractShortTowerCode(towerModel);
+
+  let candidateItems = items.filter((item) => {
+    const itemModel = (item.towerModel || "").trim().toUpperCase().replace(/\s+/g, " ");
+    const itemFull = (item.fullTowerName || "").trim().toUpperCase().replace(/\s+/g, " ");
+    const itemNormFull = item.fullTowerName ? normalizeFullTowerForComparison(item.fullTowerName) : "";
+    return (
+      targetUpper !== "" &&
+      (itemFull === targetUpper ||
+        itemModel === targetUpper ||
+        (itemNormFull !== "" && itemNormFull === targetNormFull))
+    );
+  });
+
+  if (candidateItems.length === 0 && targetShort !== "") {
+    candidateItems = items.filter(
+      (item) => extractShortTowerCode(item.towerModel || item.fullTowerName || "") === targetShort
+    );
+  }
+
+  if (candidateItems.length === 0) {
+    return {
+      materialCostPerSet: 0,
+      currency: pricelist.currency || "EUR",
+      matchQuality: "none",
+      matchedTowerModel: null,
+      incoterm,
+      basePrice: null,
+      addonsTotal: 0,
+      missingAddons: [],
+      excludedBySupplierRestriction: false,
+    };
+  }
+
+  // Pick the best variant matching targetUpper tokens (50HZ/60HZ, NCV/CCV, nacelle)
+  let chosenItem = candidateItems[0];
+  if (candidateItems.length > 1) {
+    const targetTokens = new Set(targetUpper.split(/[^A-Z0-9]+/).filter((tok) => tok.length >= 2));
+    let bestOverlap = -1;
+    for (const item of candidateItems) {
+      const key = (item.fullTowerName || item.towerModel || "").toUpperCase();
+      if (key === targetUpper) {
+        chosenItem = item;
+        break;
+      }
+      const tokens = key.split(/[^A-Z0-9]+/).filter((tok) => tok.length >= 2);
+      const overlap = tokens.reduce((acc, tok) => acc + (targetTokens.has(tok) ? 1 : 0), 0);
+      if (overlap > bestOverlap) {
+        bestOverlap = overlap;
+        chosenItem = item;
+      }
+    }
+  }
+
+  let calc = computeServiceLiftConfiguredPrice(chosenItem.liftPrices, normMode, addons);
+  if (!calc.isOffered && normMode === "nz_au" && allowEn8144FallbackForNzAu) {
+    calc = computeServiceLiftConfiguredPrice(chosenItem.liftPrices, "en81_44", addons);
+  }
+
+  if (!calc.isOffered) {
+    return {
+      materialCostPerSet: 0,
+      currency: pricelist.currency || "EUR",
+      matchQuality: "none",
+      matchedTowerModel: chosenItem.fullTowerName || chosenItem.towerModel || null,
+      incoterm,
+      basePrice: null,
+      addonsTotal: 0,
+      missingAddons: [],
+      excludedBySupplierRestriction: false,
+    };
+  }
+
+  return {
+    materialCostPerSet: calc.totalPrice,
+    currency: pricelist.currency || "EUR",
+    matchQuality: "exact",
+    matchedTowerModel: chosenItem.fullTowerName || chosenItem.towerModel || null,
+    incoterm,
+    basePrice: calc.basePrice,
+    addonsTotal: calc.addonsTotal,
+    missingAddons: calc.missingAddons,
+    excludedBySupplierRestriction: false,
   };
 }
 

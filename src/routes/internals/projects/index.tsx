@@ -1471,6 +1471,10 @@ function InternalsProjectsDashboard() {
                                   assignmentCatalog?.tcoDoorByProjectKey?.[pKeyUpper] ||
                                   assignmentCatalog?.tcoDoorByProjectName?.[pNameLower] ||
                                   null;
+                                const tcoLift =
+                                  assignmentCatalog?.tcoLiftByProjectKey?.[pKeyUpper] ||
+                                  assignmentCatalog?.tcoLiftByProjectName?.[pNameLower] ||
+                                  null;
                                 return (
                                   <ProjectComponentAssigner
                                     projectId={p.id}
@@ -1480,6 +1484,7 @@ function InternalsProjectsDashboard() {
                                     towers={projectTowers}
                                     components={projectComponents}
                                     tcoDoorLock={tcoDoorLock}
+                                    tcoLift={tcoLift}
                                     copperLmeEurPerKg={assignmentCatalog?.copperLmeEurPerKg ?? 8.5}
                                     fxRates={assignmentCatalog?.fxRates ?? { eurUsd: 1.16, eurCny: 7.9 }}
                                     anchorCageFetMap={assignmentCatalog?.anchorCageFetMap || []}

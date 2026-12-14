@@ -129,6 +129,7 @@ import {
 } from "@/lib/tower-door-variants";
 import {
   SERVICE_LIFT_ADDONS,
+  SERVICE_LIFT_NORMS,
   buildServiceLiftSupplierTemplateData,
   computeServiceLiftConfiguredPrice,
   parseServiceLiftSupplierTemplateRows,
@@ -1004,7 +1005,12 @@ function InternalsPriceListPage() {
             `Service Lift Configurations (${serviceLiftParse.items.length} Master Schedule towers · Standard / EN81-44 + Add-ons)`
           );
           for (const sl of serviceLiftParse.items) {
-            const effectiveBase = sl.liftPrices.baseEn8144 ?? sl.liftPrices.baseStandard ?? 0;
+            const effectiveBase =
+              sl.liftPrices.baseEn8144 ??
+              sl.liftPrices.baseStandard ??
+              sl.liftPrices.baseUs ??
+              sl.liftPrices.baseNzAu ??
+              0;
             parsedItems.push({
               towerModel: sl.towerModel,
               fullTowerName: sl.fullTowerName,
@@ -1521,7 +1527,7 @@ function InternalsPriceListPage() {
     ws["!cols"] = templateData.columnWidths;
     const range = XLSX.utils.decode_range(ws["!ref"] || "A1");
     for (let r = 3; r <= range.e.r; r++) {
-      for (let c = 2; c <= 6; c++) {
+      for (let c = 2; c <= 8; c++) {
         const addr = XLSX.utils.encode_cell({ r, c });
         const cell = ws[addr];
         if (cell && typeof cell.v === "number") {
@@ -2313,7 +2319,8 @@ function InternalsPriceListPage() {
 
     if (activeCategory === "Service Lift") {
       const wb = XLSX.utils.book_new();
-      const normLabel = serviceLiftNorm === "en81_44" ? "EN 81-44" : "Standard (Non-EN81-44)";
+      const normLabel =
+        SERVICE_LIFT_NORMS.find((n) => n.key === serviceLiftNorm)?.label || "EN 81-44";
       const addonLabels =
         serviceLiftAddons.length > 0
           ? SERVICE_LIFT_ADDONS.filter((a) => serviceLiftAddons.includes(a.key))
@@ -2343,6 +2350,8 @@ function InternalsPriceListPage() {
           rowObj[`${sup.name} - Configured Total (EUR)`] = calc.isOffered ? calc.totalPrice : null;
           rowObj[`${sup.name} - Base Standard (EUR)`] = lp?.baseStandard ?? null;
           rowObj[`${sup.name} - Base EN81-44 (EUR)`] = lp?.baseEn8144 ?? null;
+          rowObj[`${sup.name} - Base US (EUR)`] = lp?.baseUs ?? null;
+          rowObj[`${sup.name} - Base NZ/AU (EUR)`] = lp?.baseNzAu ?? null;
           rowObj[`${sup.name} - Signaling & Sound (EUR)`] = lp?.signalingAndSound ?? null;
           rowObj[`${sup.name} - Emergency Pull Cord (EUR)`] = lp?.emergencyPullCord ?? null;
           rowObj[`${sup.name} - Call Function (EUR)`] = lp?.callFunction ?? null;
@@ -2356,12 +2365,14 @@ function InternalsPriceListPage() {
       const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
       wsSummary["!cols"] = [
         { wch: 46 },
-        { wch: 22 },
+        { wch: 24 },
         { wch: 34 },
         ...matrixData.suppliers.flatMap(() => [
           { wch: 26 },
           { wch: 22 },
           { wch: 22 },
+          { wch: 20 },
+          { wch: 20 },
           { wch: 24 },
           { wch: 26 },
           { wch: 24 },
@@ -2393,7 +2404,7 @@ function InternalsPriceListPage() {
         wsSup["!cols"] = supTemplate.columnWidths;
         const supRange = XLSX.utils.decode_range(wsSup["!ref"] || "A1");
         for (let r = 3; r <= supRange.e.r; r++) {
-          for (let c = 2; c <= 6; c++) {
+          for (let c = 2; c <= 8; c++) {
             const addr = XLSX.utils.encode_cell({ r, c });
             const cell = wsSup[addr];
             if (cell && typeof cell.v === "number") {
@@ -3250,29 +3261,21 @@ function InternalsPriceListPage() {
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                     Lift Standard:
                   </span>
-                  <div className="inline-flex items-center rounded-lg bg-background p-0.5 border border-border text-xs">
-                    <button
-                      type="button"
-                      onClick={() => setServiceLiftNorm("en81_44")}
-                      className={`px-3 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
-                        serviceLiftNorm === "en81_44"
-                          ? "bg-primary text-primary-foreground shadow-2xs"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      EN 81-44
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setServiceLiftNorm("standard")}
-                      className={`px-3 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
-                        serviceLiftNorm === "standard"
-                          ? "bg-primary text-primary-foreground shadow-2xs"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      Standard (Non-EN81-44)
-                    </button>
+                  <div className="inline-flex flex-wrap items-center rounded-lg bg-background p-0.5 border border-border text-xs">
+                    {SERVICE_LIFT_NORMS.map((normOpt) => (
+                      <button
+                        key={normOpt.key}
+                        type="button"
+                        onClick={() => setServiceLiftNorm(normOpt.key)}
+                        className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                          serviceLiftNorm === normOpt.key
+                            ? "bg-primary text-primary-foreground shadow-2xs"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {normOpt.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
 

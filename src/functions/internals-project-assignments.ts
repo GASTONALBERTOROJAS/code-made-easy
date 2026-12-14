@@ -19,6 +19,7 @@ import type {
   FxRatesConfig,
   SavedComponentAssignment,
 } from "@/lib/internals-assignment-engine";
+import type { ServiceLiftTcoProjectInput } from "@/lib/service-lift-configs";
 
 let componentAssignmentsTableEnsured = false;
 
@@ -69,6 +70,8 @@ export interface InternalsAssignmentCatalogData {
   componentAssignments: SavedComponentAssignment[];
   tcoDoorByProjectKey: Record<string, string>;
   tcoDoorByProjectName: Record<string, string>;
+  tcoLiftByProjectKey: Record<string, ServiceLiftTcoProjectInput>;
+  tcoLiftByProjectName: Record<string, ServiceLiftTcoProjectInput>;
 }
 
 export const getInternalsAssignmentCatalog = createServerFn({ method: "GET" }).handler(
@@ -125,6 +128,7 @@ export const getInternalsAssignmentCatalog = createServerFn({ method: "GET" }).h
         unitPriceUsd: item.unitPriceUsd !== null && item.unitPriceUsd !== undefined ? Number(item.unitPriceUsd) : null,
         unitPriceCny: item.unitPriceCny !== null && item.unitPriceCny !== undefined ? Number(item.unitPriceCny) : null,
         weightKg: item.weightKg !== null && item.weightKg !== undefined ? Number(item.weightKg) : null,
+        liftPrices: item.liftPrices ?? null,
       });
       itemsByPricelist.set(item.pricelistId, arr);
     }
@@ -218,20 +222,42 @@ export const getInternalsAssignmentCatalog = createServerFn({ method: "GET" }).h
 
     const tcoDoorByProjectKey: Record<string, string> = {};
     const tcoDoorByProjectName: Record<string, string> = {};
+    const tcoLiftByProjectKey: Record<string, ServiceLiftTcoProjectInput> = {};
+    const tcoLiftByProjectName: Record<string, ServiceLiftTcoProjectInput> = {};
     const rawTcoEntries = Object.values(
       tcoCatalogJson as Record<
         string,
-        { projectKey?: string; projectName?: string; specs?: { doorLock?: string } }
+        {
+          projectKey?: string;
+          projectName?: string;
+          specs?: { doorLock?: string; elevator?: string };
+          activeOptions?: Array<{ name?: string; status?: string }>;
+        }
       >
     );
     for (const entry of rawTcoEntries) {
+      const pKey = entry?.projectKey ? entry.projectKey.trim().toUpperCase() : "";
+      const pName = entry?.projectName ? entry.projectName.trim().toLowerCase() : "";
+
       const doorLock = (entry?.specs?.doorLock || "").trim();
-      if (!doorLock) continue;
-      if (entry.projectKey) {
-        tcoDoorByProjectKey[entry.projectKey.trim().toUpperCase()] = doorLock;
+      if (doorLock) {
+        if (pKey) tcoDoorByProjectKey[pKey] = doorLock;
+        if (pName) tcoDoorByProjectName[pName] = doorLock;
       }
-      if (entry.projectName) {
-        tcoDoorByProjectName[entry.projectName.trim().toLowerCase()] = doorLock;
+
+      const elevatorSpec = (entry?.specs?.elevator || "").trim();
+      const liftActiveOptions = (entry?.activeOptions || [])
+        .filter((opt) => String(opt?.status || "YES").trim().toUpperCase() === "YES")
+        .map((opt) => String(opt?.name || "").trim())
+        .filter((name) => /lift|elevator/i.test(name));
+
+      if (elevatorSpec || liftActiveOptions.length > 0) {
+        const liftPayload: ServiceLiftTcoProjectInput = {
+          elevatorSpec: elevatorSpec || null,
+          activeOptionNames: liftActiveOptions,
+        };
+        if (pKey) tcoLiftByProjectKey[pKey] = liftPayload;
+        if (pName) tcoLiftByProjectName[pName] = liftPayload;
       }
     }
 
@@ -244,6 +270,8 @@ export const getInternalsAssignmentCatalog = createServerFn({ method: "GET" }).h
       componentAssignments,
       tcoDoorByProjectKey,
       tcoDoorByProjectName,
+      tcoLiftByProjectKey,
+      tcoLiftByProjectName,
     };
   }
 );

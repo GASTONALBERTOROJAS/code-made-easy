@@ -28,6 +28,7 @@ import {
   resolveAnchorCageFetForProject,
   resolveLogisticsAgreementForLot,
   resolveMaterialCostForTower,
+  resolveServiceLiftMaterialCostForTower,
   type AnchorCageFetResolution,
   type CatalogAnchorCageFetEntry,
   type CatalogLogisticsAgreement,
@@ -40,6 +41,15 @@ import {
   resolveTowerDoorVariantFromTco,
   type TowerDoorTcoResolution,
 } from "@/lib/tower-door-variants";
+import {
+  SERVICE_LIFT_ADDONS,
+  SERVICE_LIFT_NORMS,
+  resolveServiceLiftConfigForProject,
+  type ServiceLiftAddonKey,
+  type ServiceLiftNormMode,
+  type ServiceLiftProjectResolution,
+  type ServiceLiftTcoProjectInput,
+} from "@/lib/service-lift-configs";
 import {
   removeInternalsComponentAssignment,
   saveInternalsComponentAssignments,
@@ -67,6 +77,7 @@ export interface ProjectComponentAssignerProps {
   towers: ProjectTowerEntry[];
   components: ProjectComponentEntry[];
   tcoDoorLock?: string | null;
+  tcoLift?: ServiceLiftTcoProjectInput | null;
   copperLmeEurPerKg: number;
   fxRates: FxRatesConfig;
   anchorCageFetMap: CatalogAnchorCageFetEntry[];
@@ -86,6 +97,10 @@ interface ComputedRowPreview {
   isTowerDoor: boolean;
   towerDoorTco: TowerDoorTcoResolution | null;
   effectiveDoorVariantCode: string | null;
+  isServiceLift: boolean;
+  serviceLiftRes: ServiceLiftProjectResolution | null;
+  effectiveLiftNorm: ServiceLiftNormMode;
+  effectiveLiftAddons: ServiceLiftAddonKey[];
   deliveryDestination: "Tower Manufacturer" | "Direct to Site";
   availablePricelists: Array<{
     pricelist: CatalogPricelistOption;
@@ -93,6 +108,8 @@ interface ComputedRowPreview {
     matchQuality: "exact" | "prefix" | "average" | "none";
     incoterm: string;
     bestCurrency?: "EUR" | "USD" | "CNY";
+    missingLiftAddons?: ServiceLiftAddonKey[];
+    excludedByLiftRestriction?: boolean;
   }>;
   selectedPricelistId: string;
   selectedPricelist: CatalogPricelistOption | null;
@@ -121,6 +138,7 @@ export function ProjectComponentAssigner({
   towers,
   components,
   tcoDoorLock,
+  tcoLift,
   copperLmeEurPerKg,
   fxRates,
   anchorCageFetMap,
@@ -144,6 +162,8 @@ export function ProjectComponentAssigner({
   const [selectedByComponent, setSelectedByComponent] = useState<Record<string, string>>({});
   const [manualFetOverride, setManualFetOverride] = useState<string>("");
   const [manualDoorVariantOverride, setManualDoorVariantOverride] = useState<string>("");
+  const [manualLiftNormOverride, setManualLiftNormOverride] = useState<ServiceLiftNormMode | "">("");
+  const [manualLiftAddonsOverride, setManualLiftAddonsOverride] = useState<ServiceLiftAddonKey[] | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [confirmNoLogisticsOpen, setConfirmNoLogisticsOpen] = useState(false);
@@ -170,6 +190,8 @@ export function ProjectComponentAssigner({
     setSelectedByComponent({});
     setManualFetOverride("");
     setManualDoorVariantOverride("");
+    setManualLiftNormOverride("");
+    setManualLiftAddonsOverride(null);
   };
 
   const rows: ComputedRowPreview[] = useMemo(() => {
@@ -193,6 +215,17 @@ export function ProjectComponentAssigner({
         ? manualDoorVariantOverride || autoDoorCode || null
         : null;
 
+      const isServiceLift = canonicalCategory === "Service Lift";
+      const serviceLiftRes = isServiceLift
+        ? resolveServiceLiftConfigForProject(projectCountry, tcoLift)
+        : null;
+      const effectiveLiftNorm: ServiceLiftNormMode = isServiceLift
+        ? manualLiftNormOverride || serviceLiftRes?.normMode || "en81_44"
+        : "en81_44";
+      const effectiveLiftAddons: ServiceLiftAddonKey[] = isServiceLift
+        ? manualLiftAddonsOverride ?? serviceLiftRes?.addons ?? []
+        : [];
+
       const lookupModel = isAnchorCage
         ? effectiveFetType || ""
         : isTowerDoor
@@ -215,6 +248,38 @@ export function ProjectComponentAssigner({
 
       const availablePricelists = matchingLists
         .map((pl) => {
+          if (isServiceLift) {
+            const liftPriceInfo = lookupModel
+              ? resolveServiceLiftMaterialCostForTower({
+                  pricelist: pl,
+                  towerModel: lookupModel,
+                  normMode: effectiveLiftNorm,
+                  addons: effectiveLiftAddons,
+                  allowEn8144FallbackForNzAu:
+                    !manualLiftNormOverride && Boolean(serviceLiftRes?.allowEn8144FallbackForNzAu),
+                  requiredSupplierKeyword: serviceLiftRes?.requiredSupplierKeyword ?? null,
+                })
+              : {
+                  materialCostPerSet: 0,
+                  currency: pl.currency || "EUR",
+                  matchQuality: "none" as const,
+                  matchedTowerModel: null,
+                  incoterm: (pl.incoterm || "FCA").toUpperCase(),
+                  bestCurrency: undefined,
+                  missingAddons: [] as ServiceLiftAddonKey[],
+                  excludedBySupplierRestriction: false,
+                };
+            return {
+              pricelist: pl,
+              materialCostPerSet: liftPriceInfo.materialCostPerSet,
+              matchQuality: liftPriceInfo.matchQuality,
+              incoterm: liftPriceInfo.incoterm,
+              bestCurrency: liftPriceInfo.bestCurrency,
+              missingLiftAddons: liftPriceInfo.missingAddons,
+              excludedByLiftRestriction: liftPriceInfo.excludedBySupplierRestriction,
+            };
+          }
+
           const priceInfo = lookupModel
             ? resolveMaterialCostForTower(
                 pl,
@@ -300,6 +365,10 @@ export function ProjectComponentAssigner({
         isTowerDoor,
         towerDoorTco,
         effectiveDoorVariantCode,
+        isServiceLift,
+        serviceLiftRes,
+        effectiveLiftNorm,
+        effectiveLiftAddons,
         deliveryDestination,
         availablePricelists,
         selectedPricelistId,
@@ -324,6 +393,9 @@ export function ProjectComponentAssigner({
     manualFetOverride,
     tcoDoorLock,
     manualDoorVariantOverride,
+    tcoLift,
+    manualLiftNormOverride,
+    manualLiftAddonsOverride,
     projectCountry,
     towerManufacturer,
     selectedByComponent,
@@ -686,6 +758,21 @@ export function ProjectComponentAssigner({
                           </span>
                         )
                       )}
+                      {row.isServiceLift && row.serviceLiftRes && (
+                        row.serviceLiftRes.status === "resolved" ? (
+                          <span className="px-1.5 py-0 rounded text-[9.5px] font-mono font-bold bg-blue-500/10 text-blue-700 border border-blue-500/30">
+                            {row.serviceLiftRes.hasTcoData ? "TCO" : "Auto"}: {row.serviceLiftRes.summaryLabel}
+                          </span>
+                        ) : row.serviceLiftRes.status === "customer_scope" ? (
+                          <span className="px-1.5 py-0 rounded text-[9.5px] font-medium bg-blue-500/10 text-blue-700 border border-blue-500/30">
+                            Customer / NA Scope (TCO)
+                          </span>
+                        ) : (
+                          <span className="px-1.5 py-0 rounded text-[9.5px] font-medium bg-muted text-muted-foreground border border-border">
+                            Concrete tower lift (Out of scope)
+                          </span>
+                        )
+                      )}
                       {row.alreadyAssignedSets > 0 && (
                         <span
                           className={cn(
@@ -714,6 +801,14 @@ export function ProjectComponentAssigner({
                     ) : row.isTowerDoor && row.towerDoorTco?.status === "out_of_scope_concrete" ? (
                       <span className="inline-flex items-center px-2 py-0.5 rounded bg-muted/60 border border-border text-[10.5px] font-medium text-muted-foreground">
                         Concrete tower door (outside Steel Towers scope)
+                      </span>
+                    ) : row.isServiceLift && row.serviceLiftRes?.status === "customer_scope" ? (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded bg-blue-500/10 border border-blue-500/25 text-[10.5px] font-medium text-blue-700">
+                        Customer / NA Scope (per TCO)
+                      </span>
+                    ) : row.isServiceLift && row.serviceLiftRes?.status === "out_of_scope_concrete" ? (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded bg-muted/60 border border-border text-[10.5px] font-medium text-muted-foreground">
+                        Concrete tower lift (outside Steel Towers scope)
                       </span>
                     ) : row.availablePricelists.length > 0 ? (
                       <div className="space-y-1">
@@ -761,6 +856,51 @@ export function ProjectComponentAssigner({
                             </select>
                           </div>
                         )}
+                        {row.isServiceLift && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[10px] font-semibold text-muted-foreground shrink-0">Lift:</span>
+                            <select
+                              value={row.effectiveLiftNorm}
+                              onChange={(e) => {
+                                setManualLiftNormOverride(e.target.value as ServiceLiftNormMode);
+                                setSelectedByComponent((prev) => ({ ...prev, [row.component.name]: "" }));
+                              }}
+                              className="h-6 text-[10.5px] font-mono rounded border border-input bg-muted/30 px-1.5 text-foreground cursor-pointer"
+                            >
+                              {SERVICE_LIFT_NORMS.map((n) => (
+                                <option key={n.key} value={n.key}>
+                                  {n.shortLabel}
+                                  {row.serviceLiftRes?.normMode === n.key ? " (Auto)" : ""}
+                                </option>
+                              ))}
+                            </select>
+                            {SERVICE_LIFT_ADDONS.map((addon) => {
+                              const active = row.effectiveLiftAddons.includes(addon.key);
+                              return (
+                                <button
+                                  key={addon.key}
+                                  type="button"
+                                  onClick={() => {
+                                    const next = active
+                                      ? row.effectiveLiftAddons.filter((k) => k !== addon.key)
+                                      : [...row.effectiveLiftAddons, addon.key];
+                                    setManualLiftAddonsOverride(next);
+                                    setSelectedByComponent((prev) => ({ ...prev, [row.component.name]: "" }));
+                                  }}
+                                  className={cn(
+                                    "px-1.5 py-0.5 rounded text-[9.5px] font-semibold border transition-colors cursor-pointer",
+                                    active
+                                      ? "bg-blue-600 text-white border-blue-600"
+                                      : "bg-muted/30 text-muted-foreground border-border hover:text-foreground"
+                                  )}
+                                  title={addon.label}
+                                >
+                                  +{addon.shortLabel}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
                         <select
                           value={row.selectedPricelistId}
                           onChange={(e) =>
@@ -779,6 +919,14 @@ export function ProjectComponentAssigner({
                               : "";
                             const fxTag = opt.bestCurrency ? ` · Best: ${opt.bestCurrency}` : "";
                             const awardTag = opt.pricelist.isAwarded ? " ★ Awarded" : "";
+                            const missingLiftTag =
+                              opt.missingLiftAddons && opt.missingLiftAddons.length > 0
+                                ? ` · excl. ${SERVICE_LIFT_ADDONS.filter((a) =>
+                                    opt.missingLiftAddons!.includes(a.key)
+                                  )
+                                    .map((a) => a.shortLabel)
+                                    .join(", ")}`
+                                : "";
                             return (
                               <option
                                 key={opt.pricelist.id}
@@ -786,14 +934,16 @@ export function ProjectComponentAssigner({
                                 disabled={!hasPrice}
                               >
                                 {hasPrice
-                                  ? `${opt.pricelist.supplierName} — ${formatEur(opt.materialCostPerSet)}/set (${opt.incoterm} · ${opt.pricelist.year}${siteTag}${fxTag}${awardTag})`
-                                  : `${opt.pricelist.supplierName} — No price for ${
-                                      row.isAnchorCage
-                                        ? row.effectiveFetType || "this FET"
-                                        : row.isTowerDoor
-                                          ? row.effectiveDoorVariantCode || "pending TCO variant"
-                                          : "this tower"
-                                    } (${opt.incoterm} · ${opt.pricelist.year})`}
+                                  ? `${opt.pricelist.supplierName} — ${formatEur(opt.materialCostPerSet)}/set (${opt.incoterm} · ${opt.pricelist.year}${siteTag}${fxTag}${missingLiftTag}${awardTag})`
+                                  : opt.excludedByLiftRestriction
+                                    ? `${opt.pricelist.supplierName} — Excluded by TCO supplier restriction`
+                                    : `${opt.pricelist.supplierName} — No price for ${
+                                        row.isAnchorCage
+                                          ? row.effectiveFetType || "this FET"
+                                          : row.isTowerDoor
+                                            ? row.effectiveDoorVariantCode || "pending TCO variant"
+                                            : "this tower"
+                                      } (${opt.incoterm} · ${opt.pricelist.year})`}
                               </option>
                             );
                           })}

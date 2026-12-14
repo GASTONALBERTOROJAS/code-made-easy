@@ -255,6 +255,8 @@ const serviceLiftPricesSchema = z
   .object({
     baseStandard: z.number().nullable(),
     baseEn8144: z.number().nullable(),
+    baseUs: z.number().nullable().optional(),
+    baseNzAu: z.number().nullable().optional(),
     signalingAndSound: z.number().nullable(),
     emergencyPullCord: z.number().nullable(),
     callFunction: z.number().nullable(),
@@ -1824,7 +1826,11 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
           : rawItem.incoterm;
         const effectiveHollowPrice =
           rawItem.liftPrices && typeof rawItem.liftPrices === "object"
-            ? (rawItem.liftPrices.baseEn8144 ?? rawItem.liftPrices.baseStandard ?? rawItem.hollowPrice)
+            ? (rawItem.liftPrices.baseEn8144 ??
+              rawItem.liftPrices.baseStandard ??
+              rawItem.liftPrices.baseUs ??
+              rawItem.liftPrices.baseNzAu ??
+              rawItem.hollowPrice)
             : rawItem.hollowPrice;
         const item = {
           ...rawItem,
