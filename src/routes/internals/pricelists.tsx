@@ -128,6 +128,14 @@ import {
   type TowerDoorTemplateRowInput,
 } from "@/lib/tower-door-variants";
 import {
+  SERVICE_LIFT_ADDONS,
+  buildServiceLiftSupplierTemplateData,
+  computeServiceLiftConfiguredPrice,
+  parseServiceLiftSupplierTemplateRows,
+  type ServiceLiftAddonKey,
+  type ServiceLiftNormMode,
+} from "@/lib/service-lift-configs";
+import {
   INTERNALS_COMPONENTS,
   INTERNALS_CATEGORIES,
   getInternalsComponentDestination,
@@ -278,6 +286,8 @@ function InternalsPriceListPage() {
   const [expandedKitRows, setExpandedKitRows] = useState<Record<string, boolean>>({});
   const [anchorCageView, setAnchorCageView] = useState<"tower" | "fet">("tower");
   const [anchorCageRegion, setAnchorCageRegion] = useState<"INT" | "NAT">("INT");
+  const [serviceLiftNorm, setServiceLiftNorm] = useState<ServiceLiftNormMode>("en81_44");
+  const [serviceLiftAddons, setServiceLiftAddons] = useState<ServiceLiftAddonKey[]>([]);
 
   const handleSaveFxRates = async () => {
     const usd = Number(eurUsdInput);
@@ -949,13 +959,16 @@ function InternalsPriceListPage() {
           const supClean = (selectedSup?.name || "").toLowerCase();
           const supSheet = wb.SheetNames.find(
             (s) =>
-              s.toLowerCase().includes(supClean) ||
+              (supClean.length >= 2 && s.toLowerCase().includes(supClean)) ||
+              (s.trim().length >= 2 && supClean.startsWith(s.trim().toLowerCase())) ||
+              (supClean.includes("hailo") && s.toLowerCase().includes("hailo")) ||
               (supClean.includes("prysmian") && s.toLowerCase().includes("prysmian")) ||
               (supClean.includes("lynxeo") && s.toLowerCase().includes("lynxeo"))
           );
           targetSheetName =
             wb.SheetNames.find(
               (s) =>
+                s.toLowerCase() === "service_lift_prices" ||
                 s.toLowerCase() === "tower_door_prices" ||
                 s.toLowerCase() === "price_list" ||
                 s.toLowerCase() === "master" ||
@@ -975,12 +988,39 @@ function InternalsPriceListPage() {
           activeCategory === "Tower Door" && !isClampMatrix
             ? parseTowerDoorPricelistRows(rows, selectedSup?.incoterm || "EXW")
             : null;
+        const serviceLiftParse =
+          activeCategory === "Service Lift" && !isClampMatrix
+            ? parseServiceLiftSupplierTemplateRows(rows, selectedSup?.incoterm || "FCA")
+            : null;
         const multiCountryParse =
-          !isClampMatrix && !(towerDoorParse && towerDoorParse.isTowerDoorFormat)
+          !isClampMatrix &&
+          !(towerDoorParse && towerDoorParse.isTowerDoorFormat) &&
+          !(serviceLiftParse && serviceLiftParse.isServiceLiftFormat)
             ? parseMultiCountryPricelistRows(rows)
             : null;
 
-        if (towerDoorParse && towerDoorParse.isTowerDoorFormat) {
+        if (serviceLiftParse && serviceLiftParse.isServiceLiftFormat) {
+          setImportDetectedFormat(
+            `Service Lift Configurations (${serviceLiftParse.items.length} Master Schedule towers · Standard / EN81-44 + Add-ons)`
+          );
+          for (const sl of serviceLiftParse.items) {
+            const effectiveBase = sl.liftPrices.baseEn8144 ?? sl.liftPrices.baseStandard ?? 0;
+            parsedItems.push({
+              towerModel: sl.towerModel,
+              fullTowerName: sl.fullTowerName,
+              componentName: "Service Lift",
+              sapCode: null,
+              norm: sl.liftPrices.baseEn8144 !== null ? "EN81-44" : "Standard",
+              cuContentKg: 0,
+              hollowPrice: effectiveBase,
+              unitPriceExw: null,
+              quantity: 1,
+              manufacturingSite: selectedSup?.country || "Germany",
+              incoterm: sl.incoterm,
+              liftPrices: sl.liftPrices,
+            });
+          }
+        } else if (towerDoorParse && towerDoorParse.isTowerDoorFormat) {
           setImportDetectedFormat(
             `Tower Door Variants (${towerDoorParse.items.length} canonical TS/TCS variants · ${
               towerDoorParse.detectedLayout === "vertical_template" ? "VEGA Template" : "Benchmark Matrix"
@@ -1453,6 +1493,55 @@ function InternalsPriceListPage() {
     toast.success(`Tower Door Excel downloaded for ${supplierName} (14 canonical TS & TCS variants, ready to edit and re-upload).`);
   };
 
+  const exportServiceLiftSupplierExcel = (
+    supplierName: string,
+    incoterm: string | null | undefined,
+    fileSuffix: "PriceList" | "Template"
+  ) => {
+    const sourceRows = matrixData?.rows || [];
+    const supLower = supplierName.trim().toLowerCase();
+
+    const templateData = buildServiceLiftSupplierTemplateData({
+      supplierName,
+      incoterm: incoterm || "FCA",
+      rows: sourceRows.map((r) => {
+        const matchingQuote = Object.values(r.quotes || {}).find(
+          (q) => q.supplierName.trim().toLowerCase() === supLower
+        );
+        return {
+          fullTowerName: r.fullTowerName || r.towerModel,
+          incoterm: matchingQuote?.incoterm || incoterm || "FCA",
+          liftPrices: matchingQuote?.liftPrices ?? null,
+        };
+      }),
+    });
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet(templateData.sheetRows);
+    ws["!cols"] = templateData.columnWidths;
+    const range = XLSX.utils.decode_range(ws["!ref"] || "A1");
+    for (let r = 3; r <= range.e.r; r++) {
+      for (let c = 2; c <= 6; c++) {
+        const addr = XLSX.utils.encode_cell({ r, c });
+        const cell = ws[addr];
+        if (cell && typeof cell.v === "number") {
+          cell.z = "#,##0.00";
+        }
+      }
+    }
+    XLSX.utils.book_append_sheet(wb, ws, "Service_Lift_Prices");
+
+    const wsGuide = XLSX.utils.aoa_to_sheet(templateData.instructionRows);
+    wsGuide["!cols"] = [{ wch: 36 }, { wch: 88 }];
+    XLSX.utils.book_append_sheet(wb, wsGuide, "Instructions");
+
+    const safeSupName = supplierName.replace(/[^a-zA-Z0-9]/g, "_");
+    XLSX.writeFile(wb, `${safeSupName}_Service_Lift_${fileSuffix}.xlsx`);
+    toast.success(
+      `Service Lift Excel downloaded for ${supplierName} (${sourceRows.length} Master Schedule towers, ready to edit and re-upload).`
+    );
+  };
+
   const handleDownloadSupplierTemplate = () => {
     if (!importSelectedSupplierId) {
       toast.warning("Please select a supplier first.");
@@ -1466,6 +1555,11 @@ function InternalsPriceListPage() {
 
     if (activeCategory === "Tower Door") {
       exportTowerDoorExcelFile(sup.name, sup.incoterm || "EXW", "Template");
+      return;
+    }
+
+    if (activeCategory === "Service Lift") {
+      exportServiceLiftSupplierExcel(sup.name, sup.incoterm || "FCA", "Template");
       return;
     }
 
@@ -2214,6 +2308,105 @@ function InternalsPriceListPage() {
       const primarySupplier = matrixData.suppliers?.[0]?.name || "Tower_Door";
       const primaryInc = matrixData.suppliers?.[0]?.incoterm || "EXW";
       exportTowerDoorExcelFile(primarySupplier, primaryInc, "PriceList");
+      return;
+    }
+
+    if (activeCategory === "Service Lift") {
+      const wb = XLSX.utils.book_new();
+      const normLabel = serviceLiftNorm === "en81_44" ? "EN 81-44" : "Standard (Non-EN81-44)";
+      const addonLabels =
+        serviceLiftAddons.length > 0
+          ? SERVICE_LIFT_ADDONS.filter((a) => serviceLiftAddons.includes(a.key))
+              .map((a) => a.label)
+              .join(" + ")
+          : "None (Base Lift Only)";
+
+      const summaryRows = matrixData.rows.map((r) => {
+        const rowObj: Record<string, string | number | null> = {
+          "Full Tower": r.fullTowerName || r.towerModel,
+          "Active Lift Norm": normLabel,
+          "Selected Add-ons": addonLabels,
+        };
+
+        let bestPrice = Infinity;
+        let bestSup = "-";
+
+        matrixData.suppliers.forEach((sup) => {
+          const colKey = sup.key || sup.name;
+          const q = r.quotes[colKey] || r.quotes[sup.name];
+          const lp = q?.liftPrices ?? null;
+          const calc = computeServiceLiftConfiguredPrice(lp, serviceLiftNorm, serviceLiftAddons);
+          if (calc.isOffered && calc.totalPrice < bestPrice) {
+            bestPrice = calc.totalPrice;
+            bestSup = sup.name;
+          }
+          rowObj[`${sup.name} - Configured Total (EUR)`] = calc.isOffered ? calc.totalPrice : null;
+          rowObj[`${sup.name} - Base Standard (EUR)`] = lp?.baseStandard ?? null;
+          rowObj[`${sup.name} - Base EN81-44 (EUR)`] = lp?.baseEn8144 ?? null;
+          rowObj[`${sup.name} - Signaling & Sound (EUR)`] = lp?.signalingAndSound ?? null;
+          rowObj[`${sup.name} - Emergency Pull Cord (EUR)`] = lp?.emergencyPullCord ?? null;
+          rowObj[`${sup.name} - Call Function (EUR)`] = lp?.callFunction ?? null;
+        });
+
+        rowObj["Best Configured Price (EUR)"] = bestPrice < Infinity ? bestPrice : null;
+        rowObj["Best Supplier"] = bestSup;
+        return rowObj;
+      });
+
+      const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
+      wsSummary["!cols"] = [
+        { wch: 46 },
+        { wch: 22 },
+        { wch: 34 },
+        ...matrixData.suppliers.flatMap(() => [
+          { wch: 26 },
+          { wch: 22 },
+          { wch: 22 },
+          { wch: 24 },
+          { wch: 26 },
+          { wch: 24 },
+        ]),
+        { wch: 26 },
+        { wch: 28 },
+      ];
+      XLSX.utils.book_append_sheet(wb, wsSummary, "Comparison_Matrix");
+
+      for (const sup of matrixData.suppliers) {
+        const supLower = sup.name.trim().toLowerCase();
+        const supTemplate = buildServiceLiftSupplierTemplateData({
+          supplierName: sup.name,
+          incoterm: sup.incoterm || "FCA",
+          rows: matrixData.rows.map((r) => {
+            const colKey = sup.key || sup.name;
+            const q =
+              r.quotes[colKey] ||
+              r.quotes[sup.name] ||
+              Object.values(r.quotes || {}).find((x) => x.supplierName.trim().toLowerCase() === supLower);
+            return {
+              fullTowerName: r.fullTowerName || r.towerModel,
+              incoterm: q?.incoterm || sup.incoterm || "FCA",
+              liftPrices: q?.liftPrices ?? null,
+            };
+          }),
+        });
+        const wsSup = XLSX.utils.aoa_to_sheet(supTemplate.sheetRows);
+        wsSup["!cols"] = supTemplate.columnWidths;
+        const supRange = XLSX.utils.decode_range(wsSup["!ref"] || "A1");
+        for (let r = 3; r <= supRange.e.r; r++) {
+          for (let c = 2; c <= 6; c++) {
+            const addr = XLSX.utils.encode_cell({ r, c });
+            const cell = wsSup[addr];
+            if (cell && typeof cell.v === "number") {
+              cell.z = "#,##0.00";
+            }
+          }
+        }
+        const safeTab = sup.name.replace(/[\\/?*[\]:]/g, "").trim().slice(0, 31) || "Supplier";
+        XLSX.utils.book_append_sheet(wb, wsSup, safeTab);
+      }
+
+      XLSX.writeFile(wb, "VEGA_PriceList_Service_Lift_Benchmark.xlsx");
+      toast.success("Service Lift benchmark & editable supplier tabs exported to Excel.");
       return;
     }
 
@@ -3048,6 +3241,98 @@ function InternalsPriceListPage() {
             </Card>
           )}
 
+          {/* Service Lift Configuration Bar (Base Norm + Project Add-ons) */}
+          {activeCategory === "Service Lift" && activeCategoryPricelists.length > 0 && (
+            <Card className="p-3.5 bg-blue-500/5 border-blue-500/25 space-y-2.5">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                {/* 1. Base Lift Norm Toggle */}
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Lift Standard:
+                  </span>
+                  <div className="inline-flex items-center rounded-lg bg-background p-0.5 border border-border text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setServiceLiftNorm("en81_44")}
+                      className={`px-3 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                        serviceLiftNorm === "en81_44"
+                          ? "bg-primary text-primary-foreground shadow-2xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      EN 81-44
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setServiceLiftNorm("standard")}
+                      className={`px-3 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                        serviceLiftNorm === "standard"
+                          ? "bg-primary text-primary-foreground shadow-2xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      Standard (Non-EN81-44)
+                    </button>
+                  </div>
+                </div>
+
+                {/* 2. Optional Project Add-ons */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Project Add-ons:
+                  </span>
+                  {SERVICE_LIFT_ADDONS.map((addon) => {
+                    const isSelected = serviceLiftAddons.includes(addon.key);
+                    return (
+                      <button
+                        key={addon.key}
+                        type="button"
+                        onClick={() =>
+                          setServiceLiftAddons((prev) =>
+                            prev.includes(addon.key)
+                              ? prev.filter((k) => k !== addon.key)
+                              : [...prev, addon.key]
+                          )
+                        }
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                          isSelected
+                            ? "bg-blue-600 text-white border-blue-600 shadow-2xs"
+                            : "bg-background text-foreground/85 border-border hover:border-primary/50"
+                        }`}
+                      >
+                        <span
+                          className={`w-3.5 h-3.5 rounded-xs flex items-center justify-center border ${
+                            isSelected
+                              ? "bg-white/20 border-white/60 text-white"
+                              : "border-muted-foreground/40"
+                          }`}
+                        >
+                          {isSelected && <Check className="w-2.5 h-2.5" />}
+                        </span>
+                        {addon.label}
+                      </button>
+                    );
+                  })}
+                  {serviceLiftAddons.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setServiceLiftAddons([])}
+                      className="text-[11px] font-medium text-muted-foreground hover:text-foreground underline px-1 cursor-pointer"
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
+                <Sliders className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                <span>
+                  Prices dynamically combine the selected base lift standard with active project add-ons per Master Schedule tower (preserving 50Hz/60Hz &amp; NCV/CCV variants).
+                </span>
+              </div>
+            </Card>
+          )}
+
           {/* Onboarding Empty State if 0 Pricelists */}
           {activeCategoryPricelists.length === 0 ? (
             <Card className="p-8 border-dashed border-2 text-center bg-card/40 my-2">
@@ -3471,7 +3756,8 @@ function InternalsPriceListPage() {
                   <thead className="bg-muted/80 backdrop-blur-sm sticky top-0 z-10 border-b border-border shadow-xs">
                     <tr>
                       <th className="p-3 font-semibold text-muted-foreground min-w-[260px]">
-                        {matrixData?.availableCountries && matrixData.availableCountries.length > 0
+                        {(matrixData?.availableCountries && matrixData.availableCountries.length > 0) ||
+                        activeCategory === "Service Lift"
                           ? "Full Tower"
                           : "Tower / Model"}
                       </th>
@@ -3673,11 +3959,40 @@ function InternalsPriceListPage() {
                       </tr>
                     ) : (
                       filteredMatrixRows.map((row, rIdx) => {
-                        const rowKey = `${row.towerModel || rIdx}-${row.fetType || ""}-${rIdx}`;
+                        const rowKey = `${row.fullTowerName || row.towerModel || rIdx}-${row.fetType || ""}-${rIdx}`;
                         const hasKitBreakdown = Boolean(row.subItems && row.subItems.length > 1);
                         const isKitExpanded = Boolean(expandedKitRows[rowKey]);
                         const isTcsNoCage = row.anchorCageScope === "not_required_tcs";
                         const isUsCustomerScope = row.anchorCageScope === "customer_scope_us";
+                        const isRowLiftMatrix =
+                          activeCategory === "Service Lift" &&
+                          Object.values(row.quotes || {}).some((q) => Boolean(q.liftPrices));
+
+                        const liftCalcByCol = new Map<
+                          string,
+                          ReturnType<typeof computeServiceLiftConfiguredPrice>
+                        >();
+                        let minLiftConfigured = Infinity;
+                        let liftOfferedCount = 0;
+
+                        if (isRowLiftMatrix && matrixData?.suppliers) {
+                          for (const sup of matrixData.suppliers) {
+                            const colKey = sup.key || sup.name;
+                            const q = row.quotes[colKey] || row.quotes[sup.name];
+                            const calc = computeServiceLiftConfiguredPrice(
+                              q?.liftPrices,
+                              serviceLiftNorm,
+                              serviceLiftAddons
+                            );
+                            liftCalcByCol.set(colKey, calc);
+                            if (calc.isOffered) {
+                              liftOfferedCount++;
+                              if (calc.totalPrice < minLiftConfigured) {
+                                minLiftConfigured = calc.totalPrice;
+                              }
+                            }
+                          }
+                        }
 
                         return (
                           <Fragment key={rowKey}>
@@ -3691,7 +4006,8 @@ function InternalsPriceListPage() {
                             >
                               {/* Tower / FET */}
                               <td className="p-3 text-foreground min-w-[260px]">
-                                {matrixData?.availableCountries && matrixData.availableCountries.length > 0 ? (
+                                {(matrixData?.availableCountries && matrixData.availableCountries.length > 0) ||
+                                isRowLiftMatrix ? (
                                   <div className="font-semibold text-[13px] leading-snug text-foreground">
                                     {row.fullTowerName || row.towerModel}
                                   </div>
@@ -3806,6 +4122,75 @@ function InternalsPriceListPage() {
                                 <td colSpan={matrixData?.suppliers.length || 1} className="p-3 text-center border-l text-[11px] text-blue-700 bg-blue-500/5 font-medium">
                                   Customer Scope (US foundation)
                                 </td>
+                              ) : isRowLiftMatrix ? (
+                                matrixData?.suppliers.map((sup) => {
+                                  const colKey = sup.key || sup.name;
+                                  const calc = liftCalcByCol.get(colKey);
+                                  const isLowestLift =
+                                    Boolean(calc?.isOffered) &&
+                                    minLiftConfigured < Infinity &&
+                                    Math.abs((calc?.totalPrice || 0) - minLiftConfigured) < 0.005;
+                                  const missingShortLabels =
+                                    calc && calc.missingAddons.length > 0
+                                      ? SERVICE_LIFT_ADDONS.filter((a) => calc.missingAddons.includes(a.key)).map(
+                                          (a) => a.shortLabel
+                                        )
+                                      : [];
+
+                                  return (
+                                    <td
+                                      key={colKey}
+                                      className={`p-3 text-center border-l ${
+                                        isLowestLift
+                                          ? "bg-emerald-500/10 font-bold text-emerald-700 dark:text-emerald-300"
+                                          : ""
+                                      }`}
+                                    >
+                                      {calc && calc.isOffered && calc.basePrice !== null ? (
+                                        <div className="space-y-0.5">
+                                          <div className="text-sm font-bold flex items-center justify-center gap-1 font-mono">
+                                            {calc.totalPrice.toLocaleString("en-US", {
+                                              minimumFractionDigits: 2,
+                                              maximumFractionDigits: 2,
+                                            })}{" "}
+                                            €
+                                          </div>
+                                          {serviceLiftAddons.length > 0 && (
+                                            <div className="text-[10px] font-mono text-muted-foreground leading-tight">
+                                              Base:{" "}
+                                              {calc.basePrice.toLocaleString("en-US", {
+                                                minimumFractionDigits: 2,
+                                                maximumFractionDigits: 2,
+                                              })}
+                                              € + Opt:{" "}
+                                              {calc.addonsTotal.toLocaleString("en-US", {
+                                                minimumFractionDigits: 2,
+                                                maximumFractionDigits: 2,
+                                              })}
+                                              €
+                                            </div>
+                                          )}
+                                          {missingShortLabels.length > 0 && (
+                                            <div className="text-[9.5px] font-medium text-amber-600 dark:text-amber-400">
+                                              {missingShortLabels.join(", ")}: N/A
+                                            </div>
+                                          )}
+                                          {isLowestLift && liftOfferedCount > 1 && (
+                                            <div className="mt-0.5">
+                                              <span className="inline-block text-[9px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 px-1.5 py-0.5 rounded-full">
+                                                Best Offer
+                                              </span>
+                                            </div>
+                                          )}
+                                        </div>
+                                      ) : (
+                                        <span className="text-muted-foreground/70 italic text-[11px]">
+                                          — Not Offered —
+                                        </span>
+                                      )}
+                                    </td>
+                                  );
+                                })
                               ) : (
                                 matrixData?.suppliers.map((sup) => {
                                   const colKey = sup.key || sup.name;

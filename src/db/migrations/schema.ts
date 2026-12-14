@@ -642,6 +642,13 @@ export const dbInternalsPricelistItems = schema03Entrega.table("db_internals_pri
 	platform: text("platform"),
 	comments: text("comments"),
 	countryPrices: jsonb("country_prices").$type<Record<string, { price: number; incoterm: string }>>(),
+	liftPrices: jsonb("lift_prices").$type<{
+		baseStandard: number | null;
+		baseEn8144: number | null;
+		signalingAndSound: number | null;
+		emergencyPullCord: number | null;
+		callFunction: number | null;
+	}>(),
 	productionTimeMinWeeks: integer("production_time_min_weeks"),
 	productionTimeMaxWeeks: integer("production_time_max_weeks"),
 	createdAt: timestamp("created_at").defaultNow(),

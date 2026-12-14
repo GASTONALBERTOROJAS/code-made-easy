@@ -27,6 +27,10 @@ import {
   getTowerDoorVariantByCode,
   type TowerDoorVariantDef,
 } from "@/lib/tower-door-variants";
+import {
+  normalizeFullTowerForComparison,
+  type ServiceLiftPriceConfig,
+} from "@/lib/service-lift-configs";
 
 export function getCategoryAliases(cat: string): string[] {
   const map: Record<string, string[]> = {
@@ -137,6 +141,7 @@ export interface ComparisonSupplierQuote {
   capsIncluded?: string | null;
   totalWeightKg?: number | null;
   countryPrices?: CountryPricesMap | null;
+  liftPrices?: ServiceLiftPriceConfig | null;
   availability?: "available" | "not_available";
 }
 
@@ -246,6 +251,17 @@ export const createPricelistSchema = z.object({
   notes: z.string().optional(),
 });
 
+const serviceLiftPricesSchema = z
+  .object({
+    baseStandard: z.number().nullable(),
+    baseEn8144: z.number().nullable(),
+    signalingAndSound: z.number().nullable(),
+    emergencyPullCord: z.number().nullable(),
+    callFunction: z.number().nullable(),
+  })
+  .optional()
+  .nullable();
+
 export const importPricelistItemsSchema = z.object({
   pricelistId: z.string().optional(),
   supplierId: z.string().optional(),
@@ -277,6 +293,7 @@ export const importPricelistItemsSchema = z.object({
         .record(z.string(), z.object({ price: z.number(), incoterm: z.string() }))
         .optional()
         .nullable(),
+      liftPrices: serviceLiftPricesSchema,
       productionTimeMinWeeks: z.number().int().min(0).max(104).optional().nullable(),
       productionTimeMaxWeeks: z.number().int().min(0).max(104).optional().nullable(),
     })
@@ -312,6 +329,7 @@ export const previewPricelistDiffSchema = z.object({
         .record(z.string(), z.object({ price: z.number(), incoterm: z.string() }))
         .optional()
         .nullable(),
+      liftPrices: serviceLiftPricesSchema,
       productionTimeMinWeeks: z.number().int().min(0).max(104).optional().nullable(),
       productionTimeMaxWeeks: z.number().int().min(0).max(104).optional().nullable(),
     })
@@ -854,7 +872,8 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
             continue;
           }
           const hasCountryMatrix = Boolean(it.countryPrices && Object.keys(it.countryPrices).length > 0);
-          const groupKey = hasCountryMatrix && it.fullTowerName ? it.fullTowerName : it.towerModel;
+          const hasLiftMatrix = Boolean(it.liftPrices && typeof it.liftPrices === "object");
+          const groupKey = (hasCountryMatrix || hasLiftMatrix) && it.fullTowerName ? it.fullTowerName : it.towerModel;
           if (!towerGroups[groupKey]) {
             towerGroups[groupKey] = [];
           }
@@ -1047,6 +1066,7 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
                 capsIncluded: capsTag,
                 totalWeightKg: sumWeightKg > 0 ? Math.round(sumWeightKg * 10) / 10 : null,
                 countryPrices: normalizedCountryPrices,
+                liftPrices: firstMatched.liftPrices ?? null,
                 availability: isExplicitNotAvail ? "not_available" : "available",
               };
             }
@@ -1108,9 +1128,13 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
           }
         }
 
+        const hasAnyLiftMatrix = rows.some((r) =>
+          Object.values(r.quotes).some((q) => Boolean(q.liftPrices))
+        );
         rows.sort((a, b) => {
-          const primaryA = availableCountries.length > 0 ? (a.fullTowerName || a.towerModel) : a.towerModel;
-          const primaryB = availableCountries.length > 0 ? (b.fullTowerName || b.towerModel) : b.towerModel;
+          const useFull = availableCountries.length > 0 || hasAnyLiftMatrix;
+          const primaryA = useFull ? (a.fullTowerName || a.towerModel) : a.towerModel;
+          const primaryB = useFull ? (b.fullTowerName || b.towerModel) : b.towerModel;
           const cmp = primaryA.localeCompare(primaryB, undefined, { numeric: true });
           if (cmp !== 0) return cmp;
           return (a.fullTowerName || "").localeCompare(b.fullTowerName || "", undefined, { numeric: true });
@@ -1712,9 +1736,12 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
       const hasMultiCountryPayload = data.items.some(
         (it) => it.countryPrices && Object.keys(it.countryPrices).length > 0
       );
+      const hasLiftPayload = data.items.some(
+        (it) => it.liftPrices !== undefined && it.liftPrices !== null
+      );
 
       let itemsToPersist = data.items;
-      if (hasMultiCountryPayload) {
+      if (hasMultiCountryPayload || hasLiftPayload) {
         const msQueryResult = await db.execute<{ short_tower: string | null; full_tower: string | null }>(sql`
           SELECT DISTINCT "Tower" AS short_tower, "Full Tower" AS full_tower
           FROM "02_procesado"."db_master_schedule_cleaned"
@@ -1725,15 +1752,59 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
           .filter((r): r is { short_tower: string; full_tower: string } => Boolean(r.short_tower && r.full_tower))
           .map((r) => ({ shortTower: r.short_tower.trim(), fullTower: r.full_tower.trim() }));
 
-        const batchResult = resolveMasterScheduleBatchMatches(data.items, msPairs);
-        for (const u of batchResult.unmatchedExcelItems) {
-          skippedUnmatchedTowers.push({ towerModel: u.towerModel, sapCode: u.sapCode ?? null });
+        if (hasLiftPayload && !hasMultiCountryPayload) {
+          const msByFullLower = new Map<string, MasterScheduleTowerEntry>();
+          const msByNormFull = new Map<string, MasterScheduleTowerEntry>();
+          for (const p of msPairs) {
+            msByFullLower.set(p.fullTower.toLowerCase(), p);
+            msByNormFull.set(normalizeFullTowerForComparison(p.fullTower), p);
+          }
+
+          const resolvedLiftItems: typeof data.items = [];
+          const shortCodeFallbackItems: typeof data.items = [];
+
+          for (const raw of data.items) {
+            const candidateFull = (raw.fullTowerName || raw.towerModel || "").trim();
+            const directHit =
+              msByFullLower.get(candidateFull.toLowerCase()) ||
+              msByNormFull.get(normalizeFullTowerForComparison(candidateFull));
+            if (directHit) {
+              resolvedLiftItems.push({
+                ...raw,
+                towerModel: directHit.shortTower,
+                fullTowerName: directHit.fullTower,
+              });
+            } else {
+              shortCodeFallbackItems.push(raw);
+            }
+          }
+
+          if (shortCodeFallbackItems.length > 0) {
+            const batchResult = resolveMasterScheduleBatchMatches(shortCodeFallbackItems, msPairs);
+            for (const u of batchResult.unmatchedExcelItems) {
+              skippedUnmatchedTowers.push({ towerModel: u.towerModel, sapCode: u.sapCode ?? null });
+            }
+            for (const { item, msEntry } of batchResult.matched) {
+              resolvedLiftItems.push({
+                ...item,
+                towerModel: msEntry.shortTower,
+                fullTowerName: msEntry.fullTower,
+              });
+            }
+          }
+
+          itemsToPersist = resolvedLiftItems;
+        } else {
+          const batchResult = resolveMasterScheduleBatchMatches(data.items, msPairs);
+          for (const u of batchResult.unmatchedExcelItems) {
+            skippedUnmatchedTowers.push({ towerModel: u.towerModel, sapCode: u.sapCode ?? null });
+          }
+          itemsToPersist = batchResult.matched.map(({ item, msEntry }) => ({
+            ...item,
+            towerModel: msEntry.shortTower,
+            fullTowerName: msEntry.fullTower,
+          }));
         }
-        itemsToPersist = batchResult.matched.map(({ item, msEntry }) => ({
-          ...item,
-          towerModel: msEntry.shortTower,
-          fullTowerName: msEntry.fullTower,
-        }));
       }
 
       for (const rawItem of itemsToPersist) {
@@ -1751,8 +1822,13 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
         const normalizedIncoterm = rawItem.incoterm
           ? normalizeIncotermCode(rawItem.incoterm)
           : rawItem.incoterm;
+        const effectiveHollowPrice =
+          rawItem.liftPrices && typeof rawItem.liftPrices === "object"
+            ? (rawItem.liftPrices.baseEn8144 ?? rawItem.liftPrices.baseStandard ?? rawItem.hollowPrice)
+            : rawItem.hollowPrice;
         const item = {
           ...rawItem,
+          hollowPrice: effectiveHollowPrice,
           incoterm: normalizedIncoterm,
           countryPrices: normalizedCountryPrices,
         };
@@ -1774,8 +1850,8 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
             .orderBy(asc(dbInternalsPricelistItems.id));
         }
 
-        // 2. Fallback: towerModel + componentName (deterministic first row)
-        if (existing.length === 0) {
+        // 2. Fallback: towerModel + componentName (only when row does not differentiate by fullTowerName)
+        if (existing.length === 0 && !(item.fullTowerName && item.fullTowerName.trim())) {
           existing = await db
             .select({ id: dbInternalsPricelistItems.id })
             .from(dbInternalsPricelistItems)
@@ -1789,7 +1865,7 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
             .orderBy(asc(dbInternalsPricelistItems.id));
         }
 
-        if (existing.length === 0) {
+        if (existing.length === 0 && !(item.fullTowerName && item.fullTowerName.trim())) {
           const byTower = await db
             .select({ id: dbInternalsPricelistItems.id })
             .from(dbInternalsPricelistItems)
@@ -1837,6 +1913,7 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
               platform: item.platform ?? undefined,
               comments: item.comments ?? undefined,
               ...(item.countryPrices !== undefined ? { countryPrices: item.countryPrices } : {}),
+              ...(item.liftPrices !== undefined ? { liftPrices: item.liftPrices } : {}),
               ...(item.productionTimeMinWeeks !== undefined
                 ? { productionTimeMinWeeks: item.productionTimeMinWeeks }
                 : {}),
@@ -1871,6 +1948,7 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
             platform: item.platform ?? null,
             comments: item.comments ?? null,
             countryPrices: item.countryPrices ?? null,
+            liftPrices: item.liftPrices ?? null,
             productionTimeMinWeeks: item.productionTimeMinWeeks ?? null,
             productionTimeMaxWeeks: item.productionTimeMaxWeeks ?? null,
           });
