@@ -543,7 +543,6 @@ export function resolveServiceLiftMaterialCostForTower(params: {
   towerModel: string;
   normMode: ServiceLiftNormMode;
   addons: ReadonlyArray<ServiceLiftAddonKey>;
-  allowEn8144FallbackForNzAu?: boolean;
   requiredSupplierKeyword?: "hailo" | "3s" | null;
 }): ServiceLiftMaterialPriceMatch {
   const {
@@ -551,7 +550,6 @@ export function resolveServiceLiftMaterialCostForTower(params: {
     towerModel,
     normMode,
     addons,
-    allowEn8144FallbackForNzAu = false,
     requiredSupplierKeyword = null,
   } = params;
   const incoterm = (pricelist.incoterm || "FCA").toUpperCase();
@@ -645,10 +643,8 @@ export function resolveServiceLiftMaterialCostForTower(params: {
     }
   }
 
-  let calc = computeServiceLiftConfiguredPrice(chosenItem.liftPrices, normMode, addons);
-  if (!calc.isOffered && normMode === "nz_au" && allowEn8144FallbackForNzAu) {
-    calc = computeServiceLiftConfiguredPrice(chosenItem.liftPrices, "en81_44", addons);
-  }
+  // Strict fail-closed evaluation: only uses the requested norm (never falls back across norms)
+  const calc = computeServiceLiftConfiguredPrice(chosenItem.liftPrices, normMode, addons);
 
   if (!calc.isOffered) {
     return {

@@ -255,8 +255,6 @@ export function ProjectComponentAssigner({
                   towerModel: lookupModel,
                   normMode: effectiveLiftNorm,
                   addons: effectiveLiftAddons,
-                  allowEn8144FallbackForNzAu:
-                    !manualLiftNormOverride && Boolean(serviceLiftRes?.allowEn8144FallbackForNzAu),
                   requiredSupplierKeyword: serviceLiftRes?.requiredSupplierKeyword ?? null,
                 })
               : {
@@ -942,7 +940,12 @@ export function ProjectComponentAssigner({
                                           ? row.effectiveFetType || "this FET"
                                           : row.isTowerDoor
                                             ? row.effectiveDoorVariantCode || "pending TCO variant"
-                                            : "this tower"
+                                            : row.isServiceLift
+                                              ? `this tower (${
+                                                  SERVICE_LIFT_NORMS.find((n) => n.key === row.effectiveLiftNorm)
+                                                    ?.shortLabel || row.effectiveLiftNorm
+                                                })`
+                                              : "this tower"
                                       } (${opt.incoterm} · ${opt.pricelist.year})`}
                               </option>
                             );

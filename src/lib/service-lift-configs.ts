@@ -22,6 +22,12 @@ export type ServiceLiftAddonKey =
   | "emergencyPullCord"
   | "callFunction";
 
+export interface ServiceLiftAddonPrices {
+  signalingAndSound: number | null;
+  emergencyPullCord: number | null;
+  callFunction: number | null;
+}
+
 export interface ServiceLiftPriceConfig {
   baseStandard: number | null;
   baseEn8144: number | null;
@@ -30,6 +36,8 @@ export interface ServiceLiftPriceConfig {
   signalingAndSound: number | null;
   emergencyPullCord: number | null;
   callFunction: number | null;
+  usAddons?: ServiceLiftAddonPrices | null;
+  nzAuAddons?: ServiceLiftAddonPrices | null;
 }
 
 export const SERVICE_LIFT_ADDONS: ReadonlyArray<{
@@ -131,8 +139,16 @@ export function computeServiceLiftConfiguredPrice(
   const includedAddons: Array<{ key: ServiceLiftAddonKey; price: number }> = [];
   const missingAddons: ServiceLiftAddonKey[] = [];
 
+  // Strict row-level isolation: US and NZ/AU norms only use add-ons explicitly quoted on their own Excel rows
+  const addonSource: ServiceLiftAddonPrices | null =
+    normMode === "us"
+      ? (config.usAddons ?? null)
+      : normMode === "nz_au"
+        ? (config.nzAuAddons ?? null)
+        : config;
+
   for (const key of selectedAddons) {
-    const addonVal = config[key];
+    const addonVal = addonSource ? addonSource[key] : null;
     if (addonVal !== null && addonVal !== undefined && addonVal > 0) {
       addonsTotal += addonVal;
       includedAddons.push({ key, price: addonVal });
@@ -162,7 +178,6 @@ export interface ServiceLiftTcoProjectInput {
 export interface ServiceLiftProjectResolution {
   status: "resolved" | "customer_scope" | "out_of_scope_concrete";
   normMode: ServiceLiftNormMode;
-  allowEn8144FallbackForNzAu: boolean;
   addons: ServiceLiftAddonKey[];
   requiredSupplierKeyword: "hailo" | "3s" | null;
   hasTcoData: boolean;
@@ -207,7 +222,6 @@ export function resolveServiceLiftConfigForProject(
     return {
       status: "customer_scope",
       normMode: "us",
-      allowEn8144FallbackForNzAu: false,
       addons: [],
       requiredSupplierKeyword: null,
       hasTcoData: true,
@@ -219,7 +233,6 @@ export function resolveServiceLiftConfigForProject(
     return {
       status: "out_of_scope_concrete",
       normMode: "en81_44",
-      allowEn8144FallbackForNzAu: false,
       addons: [],
       requiredSupplierKeyword: null,
       hasTcoData: true,
@@ -227,14 +240,12 @@ export function resolveServiceLiftConfigForProject(
     };
   }
 
-  // 1. Determine base norm from Country + TCO (US / CSA vs NZ/AU vs EN81-44)
+  // 1. Determine base norm strictly from Country + explicit TCO compliance (no cross-norm fallback)
   let normMode: ServiceLiftNormMode = "en81_44";
-  let allowEn8144FallbackForNzAu = false;
   if (isUsServiceLiftCountry(projectCountry) || /\bcsa\b/i.test(elevatorRaw)) {
     normMode = "us";
   } else if (isNzAuServiceLiftCountry(projectCountry)) {
     normMode = "nz_au";
-    allowEn8144FallbackForNzAu = true;
   }
 
   // 2. Extract active project add-ons from TCO activeOptions
@@ -279,7 +290,6 @@ export function resolveServiceLiftConfigForProject(
   return {
     status: "resolved",
     normMode,
-    allowEn8144FallbackForNzAu,
     addons,
     requiredSupplierKeyword,
     hasTcoData,
@@ -351,14 +361,29 @@ export function parseServiceLiftSupplierTemplateRows(
         const rawTower = String(dRow[towerIdx] ?? "").trim();
         if (!rawTower || rawTower.toLowerCase().includes("total")) continue;
 
+        const baseUsVal = usIdx >= 0 ? parseSpacedEuroNumber(dRow[usIdx]) : null;
+        const baseNzAuVal = nzAuIdx >= 0 ? parseSpacedEuroNumber(dRow[nzAuIdx]) : null;
+        const sigVal = sigIdx >= 0 ? parseSpacedEuroNumber(dRow[sigIdx]) : null;
+        const pullVal = pullIdx >= 0 ? parseSpacedEuroNumber(dRow[pullIdx]) : null;
+        const callVal = callIdx >= 0 ? parseSpacedEuroNumber(dRow[callIdx]) : null;
+
         const liftPrices: ServiceLiftPriceConfig = {
           baseStandard: stdIdx >= 0 ? parseSpacedEuroNumber(dRow[stdIdx]) : null,
           baseEn8144: enIdx >= 0 ? parseSpacedEuroNumber(dRow[enIdx]) : null,
-          baseUs: usIdx >= 0 ? parseSpacedEuroNumber(dRow[usIdx]) : null,
-          baseNzAu: nzAuIdx >= 0 ? parseSpacedEuroNumber(dRow[nzAuIdx]) : null,
-          signalingAndSound: sigIdx >= 0 ? parseSpacedEuroNumber(dRow[sigIdx]) : null,
-          emergencyPullCord: pullIdx >= 0 ? parseSpacedEuroNumber(dRow[pullIdx]) : null,
-          callFunction: callIdx >= 0 ? parseSpacedEuroNumber(dRow[callIdx]) : null,
+          baseUs: baseUsVal,
+          baseNzAu: baseNzAuVal,
+          signalingAndSound: sigVal,
+          emergencyPullCord: pullVal,
+          callFunction: callVal,
+          usAddons: null,
+          nzAuAddons:
+            baseNzAuVal !== null
+              ? {
+                  signalingAndSound: sigVal,
+                  emergencyPullCord: pullVal,
+                  callFunction: callVal,
+                }
+              : null,
         };
 
         const hasAny =
@@ -541,7 +566,7 @@ export function buildServiceLiftSupplierTemplateData(params: {
     ["Full Tower (Col A)", "Canonical Master Schedule tower name (includes 50Hz/60Hz and NCV/CCV climate variant)."],
     ["Incoterm (Col B)", "Standard ICC Incoterm (e.g. FCA, EXW, DAP)."],
     ["Base Lift Standard / EN81-44 / US / NZ-AU (Cols C–F)", "Base Service Lift price in EUR by regional standard without optional add-ons. Leave empty if not offered."],
-    ["Project Add-ons (Cols G–I)", "Additional unit price in EUR for Signaling & Sound, Emergency Pull Cord, and Call Function (Bottom & Top)."],
+    ["Project Add-ons — EN81-44 / NZ-AU (Cols G–I)", "Additional unit price in EUR for Signaling & Sound, Emergency Pull Cord, and Call Function (not applied to US lifts unless quoted on US rows)."],
   ];
 
   const columnWidths: Array<{ wch: number }> = [

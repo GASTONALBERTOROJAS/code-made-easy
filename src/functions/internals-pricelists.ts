@@ -251,6 +251,15 @@ export const createPricelistSchema = z.object({
   notes: z.string().optional(),
 });
 
+const serviceLiftAddonPricesSchema = z
+  .object({
+    signalingAndSound: z.number().nullable(),
+    emergencyPullCord: z.number().nullable(),
+    callFunction: z.number().nullable(),
+  })
+  .optional()
+  .nullable();
+
 const serviceLiftPricesSchema = z
   .object({
     baseStandard: z.number().nullable(),
@@ -260,6 +269,8 @@ const serviceLiftPricesSchema = z
     signalingAndSound: z.number().nullable(),
     emergencyPullCord: z.number().nullable(),
     callFunction: z.number().nullable(),
+    usAddons: serviceLiftAddonPricesSchema,
+    nzAuAddons: serviceLiftAddonPricesSchema,
   })
   .optional()
   .nullable();

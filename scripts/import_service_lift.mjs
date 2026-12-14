@@ -358,12 +358,23 @@ try {
         baseEn8144: iecMatch?.baseEn8144 ?? null,
         baseUs: usMatch?.regionalPrice ?? null,
         baseNzAu: nzAuMatch?.regionalPrice ?? null,
-        signalingAndSound:
-          iecMatch?.signalingAndSound ?? nzAuMatch?.signalingAndSound ?? usMatch?.signalingAndSound ?? null,
-        emergencyPullCord:
-          iecMatch?.emergencyPullCord ?? nzAuMatch?.emergencyPullCord ?? usMatch?.emergencyPullCord ?? null,
-        callFunction:
-          iecMatch?.callFunction ?? nzAuMatch?.callFunction ?? usMatch?.callFunction ?? null,
+        signalingAndSound: iecMatch?.signalingAndSound ?? null,
+        emergencyPullCord: iecMatch?.emergencyPullCord ?? null,
+        callFunction: iecMatch?.callFunction ?? null,
+        usAddons: usMatch
+          ? {
+              signalingAndSound: usMatch.signalingAndSound ?? null,
+              emergencyPullCord: usMatch.emergencyPullCord ?? null,
+              callFunction: usMatch.callFunction ?? null,
+            }
+          : null,
+        nzAuAddons: nzAuMatch
+          ? {
+              signalingAndSound: nzAuMatch.signalingAndSound ?? null,
+              emergencyPullCord: nzAuMatch.emergencyPullCord ?? null,
+              callFunction: nzAuMatch.callFunction ?? null,
+            }
+          : null,
       };
 
       if (liftPrices.baseUs !== null) withUsCount++;
