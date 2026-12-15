@@ -235,6 +235,7 @@ const updatePricelistMetaSchema = z.object({
   status: z.string().optional(),
   isAwarded: z.boolean().optional(),
   awardedSow: z.number().min(0).max(1).optional(),
+  incoterm: z.string().min(2).max(16).optional(),
   productionTimeWeeks: z.number().int().min(0).max(104).nullable().optional(),
   notes: z.string().optional(),
 });
@@ -374,6 +375,9 @@ export interface PricelistDiffSummary {
   decreasedCount: number;
   unchangedLines: number;
   netVariance: number;
+  currentIncoterm?: string | null;
+  newIncoterm?: string | null;
+  incotermChanged?: boolean;
   items: PricelistDiffItem[];
 }
 
@@ -1973,12 +1977,21 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
         }
       }
 
-      // If imported items carry per-norm lead-time ranges (e.g. IEC 8-10 wks / UL 16-20 wks), sync header summary label
+      // If imported items carry per-norm lead-time ranges or updated Incoterm, sync header summary
+      const dominantUploadedIncoterm = itemsToPersist
+        .map((it) => (it.incoterm ? normalizeIncotermCode(it.incoterm) : ""))
+        .find((inc) => Boolean(inc) && inc !== "TBD");
+
       const headerUpdate: {
         updatedAt: Date;
+        incoterm?: string;
         productionTimeLabel?: string;
         productionTimeWeeks?: number;
       } = { updatedAt: new Date() };
+
+      if (dominantUploadedIncoterm) {
+        headerUpdate.incoterm = dominantUploadedIncoterm;
+      }
 
       const leadByNorm = new Map<string, { min: number; max: number }>();
       for (const it of itemsToPersist) {
@@ -2043,13 +2056,24 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
         .orderBy(desc(dbInternalsPricelists.year), desc(dbInternalsPricelists.updatedAt));
 
       const uploadedIncoterms = data.items
-        .map((it) => (it.incoterm || "").trim().toUpperCase())
-        .filter(Boolean);
+        .map((it) => (it.incoterm ? normalizeIncotermCode(it.incoterm) : ""))
+        .filter((inc) => Boolean(inc) && inc !== "TBD");
       const dominantIncoterm = uploadedIncoterms[0] || "";
       const activeExistingPl =
         (dominantIncoterm
           ? existingPl.find((p) => (p.incoterm || "").trim().toUpperCase() === dominantIncoterm)
           : undefined) || existingPl[0];
+
+      const currentHeaderIncoterm = activeExistingPl?.incoterm
+        ? normalizeIncotermCode(activeExistingPl.incoterm)
+        : null;
+      const newHeaderIncoterm = dominantIncoterm || currentHeaderIncoterm;
+      const incotermChanged = Boolean(
+        activeExistingPl &&
+          dominantIncoterm &&
+          currentHeaderIncoterm &&
+          dominantIncoterm !== currentHeaderIncoterm
+      );
 
       let existingItems: Array<{
         towerModel: string;
@@ -2299,6 +2323,9 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
         decreasedCount,
         unchangedLines,
         netVariance: Number(netVariance.toFixed(2)),
+        currentIncoterm: currentHeaderIncoterm,
+        newIncoterm: newHeaderIncoterm,
+        incotermChanged,
         items: diffItems,
       };
     } catch (err: unknown) {
@@ -2361,6 +2388,14 @@ export const updateInternalsPricelistMeta = createServerFn({ method: "POST" })
       if (data.status !== undefined) updateData.status = data.status;
       if (data.isAwarded !== undefined) updateData.isAwarded = data.isAwarded;
       if (data.awardedSow !== undefined) updateData.awardedSow = data.awardedSow;
+      if (data.incoterm !== undefined) {
+        const cleanInc = normalizeIncotermCode(data.incoterm);
+        updateData.incoterm = cleanInc;
+        await db
+          .update(dbInternalsPricelistItems)
+          .set({ incoterm: cleanInc })
+          .where(eq(dbInternalsPricelistItems.pricelistId, data.id));
+      }
       if (data.productionTimeWeeks !== undefined) {
         updateData.productionTimeWeeks = data.productionTimeWeeks;
         updateData.productionTimeLabel = null;

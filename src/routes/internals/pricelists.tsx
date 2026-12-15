@@ -646,6 +646,20 @@ function InternalsPriceListPage() {
     },
   });
 
+  const updatePricelistIncotermMutation = useMutation({
+    mutationFn: (data: { id: string; incoterm: string }) =>
+      updateInternalsPricelistMeta({ data }),
+    onSuccess: (_res, vars) => {
+      queryClient.invalidateQueries({ queryKey: ["internals-pricelists"] });
+      queryClient.invalidateQueries({ queryKey: ["internals-matrix"] });
+      toast.success(`Incoterm updated to ${vars.incoterm}.`);
+    },
+    onError: (err: unknown) => {
+      const msg = err instanceof Error ? err.message : "Error updating Incoterm";
+      toast.error(msg);
+    },
+  });
+
   const updateLogisticsTransitMutation = useMutation({
     mutationFn: (data: { id: string; transitTimeWeeks: number | null }) =>
       updateInternalsLogisticsTransitTime({ data }),
@@ -3430,11 +3444,48 @@ function InternalsPriceListPage() {
                                     {sup.site || sup.country}
                                   </span>
                                 )}
-                                <span
-                                  className={`inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase border ${incClass}`}
-                                >
-                                  {inc}
-                                </span>
+                                {sup.id ? (
+                                  <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                      <button
+                                        type="button"
+                                        title="Click to change supplier Incoterm"
+                                        className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase border cursor-pointer hover:opacity-85 ${incClass}`}
+                                      >
+                                        {inc}
+                                        <ChevronDown className="w-2.5 h-2.5 opacity-70" />
+                                      </button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="center" className="min-w-[110px]">
+                                      <DropdownMenuLabel className="text-[10px] uppercase text-muted-foreground">
+                                        Incoterm
+                                      </DropdownMenuLabel>
+                                      {(["EXW", "FCA", "CPT", "DAP", "DDP"] as const).map((code) => (
+                                        <DropdownMenuItem
+                                          key={code}
+                                          className="text-xs font-mono font-bold cursor-pointer justify-between"
+                                          onClick={() => {
+                                            if (sup.id && code !== inc) {
+                                              updatePricelistIncotermMutation.mutate({
+                                                id: sup.id,
+                                                incoterm: code,
+                                              });
+                                            }
+                                          }}
+                                        >
+                                          <span>{code}</span>
+                                          {code === inc && <Check className="w-3 h-3 text-primary" />}
+                                        </DropdownMenuItem>
+                                      ))}
+                                    </DropdownMenuContent>
+                                  </DropdownMenu>
+                                ) : (
+                                  <span
+                                    className={`inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase border ${incClass}`}
+                                  >
+                                    {inc}
+                                  </span>
+                                )}
                               </div>
                               {sup.id && (
                                 <div className="flex items-center justify-center w-full">
@@ -3822,20 +3873,66 @@ function InternalsPriceListPage() {
                                   </span>
                                 )}
 
-                                <span
-                                  className={`inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase border ${isDap
-                                    ? "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border-blue-200 dark:border-blue-800"
-                                    : isExw
-                                      ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
-                                      : isCpt
-                                        ? "bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300 border-violet-200 dark:border-violet-800"
-                                        : isFca
-                                          ? "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-800"
-                                          : "bg-muted text-muted-foreground border-border"
-                                    }`}
-                                >
-                                  {incoterm}
-                                </span>
+                                {sup.id ? (
+                                  <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                      <button
+                                        type="button"
+                                        title="Click to change supplier Incoterm"
+                                        className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase border cursor-pointer hover:opacity-85 ${isDap
+                                          ? "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border-blue-200 dark:border-blue-800"
+                                          : isExw
+                                            ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
+                                            : isCpt
+                                              ? "bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300 border-violet-200 dark:border-violet-800"
+                                              : isFca
+                                                ? "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-800"
+                                                : "bg-muted text-muted-foreground border-border"
+                                          }`}
+                                      >
+                                        {incoterm}
+                                        <ChevronDown className="w-2.5 h-2.5 opacity-70" />
+                                      </button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="center" className="min-w-[110px]">
+                                      <DropdownMenuLabel className="text-[10px] uppercase text-muted-foreground">
+                                        Incoterm
+                                      </DropdownMenuLabel>
+                                      {(["EXW", "FCA", "CPT", "DAP", "DDP"] as const).map((code) => (
+                                        <DropdownMenuItem
+                                          key={code}
+                                          className="text-xs font-mono font-bold cursor-pointer justify-between"
+                                          onClick={() => {
+                                            if (sup.id && code !== incoterm) {
+                                              updatePricelistIncotermMutation.mutate({
+                                                id: sup.id,
+                                                incoterm: code,
+                                              });
+                                            }
+                                          }}
+                                        >
+                                          <span>{code}</span>
+                                          {code === incoterm && <Check className="w-3 h-3 text-primary" />}
+                                        </DropdownMenuItem>
+                                      ))}
+                                    </DropdownMenuContent>
+                                  </DropdownMenu>
+                                ) : (
+                                  <span
+                                    className={`inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase border ${isDap
+                                      ? "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border-blue-200 dark:border-blue-800"
+                                      : isExw
+                                        ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
+                                        : isCpt
+                                          ? "bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300 border-violet-200 dark:border-violet-800"
+                                          : isFca
+                                            ? "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-800"
+                                            : "bg-muted text-muted-foreground border-border"
+                                      }`}
+                                  >
+                                    {incoterm}
+                                  </span>
+                                )}
                               </div>
 
                               {/* Buyer-defined Production Lead Time (weeks) */}
@@ -5167,6 +5264,11 @@ function InternalsPriceListPage() {
                     {diffSummary.newLines > 0 && (
                       <Badge className="bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30 text-[11px] font-mono">
                         +{diffSummary.newLines} new lines
+                      </Badge>
+                    )}
+                    {diffSummary.incotermChanged && (
+                      <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[11px] font-mono">
+                        Incoterm: {diffSummary.currentIncoterm} → {diffSummary.newIncoterm}
                       </Badge>
                     )}
                     {diffSummary.unchangedLines > 0 && (
