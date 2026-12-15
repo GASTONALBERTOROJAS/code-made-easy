@@ -1797,6 +1797,7 @@ function ConversionPage() {
   const [newRfqTowerTransportCost, setNewRfqTowerTransportCost] = useState(18500);
   const [manuViewMode, setManuViewMode] = useState<"cards" | "table">("cards");
   const [manuSearchTerm, setManuSearchTerm] = useState<string>("");
+  const [manuRegionFilter, setManuRegionFilter] = useState<"ALL" | "Europe" | "APAC" | "Americas">("ALL");
   const [isRequestingLogistics, setIsRequestingLogistics] = useState(false);
 
   const [projectTco, setProjectTco] = useState<ProjectTcoRecord | null>(null);
@@ -9169,19 +9170,36 @@ function ConversionPage() {
                   const projectCountry = selectedProject?.installationCountry || selectedProject?.country || (selectedProject as any)?.location || "Spain";
                   const projectRegion = getProjectRegion(projectCountry);
 
-                  // 1. Regional and text filtering (always automatically filtered by project region)
-                  const regionalMfrs = manufacturers.filter((m) => {
-                    if (!m.active) return false;
-                    const mfrRegion = m.region || getProjectRegion(m.country || "Spain");
-                    if (mfrRegion !== projectRegion) return false;
-                    if (manuSearchTerm.trim()) {
-                      const term = manuSearchTerm.toLowerCase();
-                      const matchName = m.name?.toLowerCase().includes(term);
-                      const matchCountry = m.country?.toLowerCase().includes(term);
-                      if (!matchName && !matchCountry) return false;
-                    }
-                    return true;
-                  });
+                  // 1. Optional region and text filtering (defaults to ALL regions; prioritizes project region first)
+                  const activeMfrs = manufacturers.filter((m) => m.active);
+                  const regionCounts = {
+                    ALL: activeMfrs.length,
+                    Europe: activeMfrs.filter((m) => (m.region || getProjectRegion(m.country || "Spain")) === "Europe").length,
+                    APAC: activeMfrs.filter((m) => (m.region || getProjectRegion(m.country || "Spain")) === "APAC").length,
+                    Americas: activeMfrs.filter((m) => (m.region || getProjectRegion(m.country || "Spain")) === "Americas").length,
+                  };
+                  const regionalMfrs = activeMfrs
+                    .filter((m) => {
+                      const mfrRegion = m.region || getProjectRegion(m.country || "Spain");
+                      if (manuRegionFilter !== "ALL" && mfrRegion !== manuRegionFilter) return false;
+                      if (manuSearchTerm.trim()) {
+                        const term = manuSearchTerm.toLowerCase();
+                        const matchName = m.name?.toLowerCase().includes(term);
+                        const matchCountry = m.country?.toLowerCase().includes(term);
+                        const matchRegion = mfrRegion.toLowerCase().includes(term);
+                        if (!matchName && !matchCountry && !matchRegion) return false;
+                      }
+                      return true;
+                    })
+                    .sort((a, b) => {
+                      const regA = a.region || getProjectRegion(a.country || "Spain");
+                      const regB = b.region || getProjectRegion(b.country || "Spain");
+                      const aIsProj = regA === projectRegion ? 0 : 1;
+                      const bIsProj = regB === projectRegion ? 0 : 1;
+                      if (aIsProj !== bIsProj) return aIsProj - bIsProj;
+                      if (regA !== regB) return regA.localeCompare(regB);
+                      return a.name.localeCompare(b.name);
+                    });
 
                   // Helper function to resolve dynamic monthly capacity in WTGs
                   const getManufacturerCapacityWtg = (mfr: Manufacturer): number => {
@@ -9219,6 +9237,23 @@ function ConversionPage() {
 
                         {/* REGIONAL FILTER PILLS & VIEW TOGGLE */}
                         <div className="flex flex-wrap items-center gap-2.5">
+                          <div className="inline-flex items-center rounded-lg bg-muted/60 p-0.5 border border-border text-[11px]">
+                            {(["ALL", "Europe", "APAC", "Americas"] as const).map((reg) => (
+                              <button
+                                key={reg}
+                                type="button"
+                                onClick={() => setManuRegionFilter(reg)}
+                                className={`px-2 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                                  manuRegionFilter === reg
+                                    ? "bg-primary text-primary-foreground shadow-2xs"
+                                    : "text-muted-foreground hover:text-foreground"
+                                }`}
+                              >
+                                {reg === "ALL" ? `All (${regionCounts.ALL})` : `${reg} (${regionCounts[reg]})`}
+                              </button>
+                            ))}
+                          </div>
+
                           {/* Search Input */}
                           <div className="relative w-48">
                             <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -9335,8 +9370,8 @@ function ConversionPage() {
                           </div>
                         </div>
                         <div className="text-[11px] text-muted-foreground flex items-center gap-4">
-                          <span>Qualified Fabricators in Scope: <strong className="text-foreground font-mono">{filteredMfrs.length}</strong></span>
-                          <span>Allocated to RFQ: <strong className="text-emerald-400 font-mono">{filteredMfrs.filter((m) => newRfqManufacturers.includes(m.name)).length}</strong></span>
+                          <span>Qualified Fabricators Shown: <strong className="text-foreground font-mono">{filteredMfrs.length}</strong></span>
+                          <span>Allocated to RFQ: <strong className="text-emerald-400 font-mono">{newRfqManufacturers.length}</strong></span>
                         </div>
                       </div>
 
