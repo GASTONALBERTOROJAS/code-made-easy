@@ -146,25 +146,25 @@ import {
 export const Route = createFileRoute("/internals/pricelists")({
   loader: async () => {
     const [pricelistsData, marketIndices, matrixData, suppliersData, towerBomData, pvoData, logisticsContractsData, componentDefs] = await Promise.all([
-      getInternalsPricelists(),
-      getInternalsMarketIndices(),
-      getInternalsComparisonMatrix({ data: { category: "Supply Cable (LV)", destinationRegion: "DE", roundFilter: "Latest / Final", groupBy: "tower" } }),
-      getInternalsSuppliers(),
-      getInternalsTowerBom({ data: {} }),
-      getInternalsPvoSimulation({ data: { category: "Supply Cable (LV)" } }),
-      getInternalsLogisticsContracts(),
+      getInternalsPricelists().catch(() => ({ pricelists: [], categories: [] })),
+      getInternalsMarketIndices().catch(() => []),
+      getInternalsComparisonMatrix({ data: { category: "Supply Cable (LV)", destinationRegion: "DE", roundFilter: "Latest / Final", groupBy: "tower" } }).catch(() => undefined),
+      getInternalsSuppliers().catch(() => []),
+      getInternalsTowerBom({ data: {} }).catch(() => []),
+      getInternalsPvoSimulation({ data: { category: "Supply Cable (LV)" } }).catch(() => undefined),
+      getInternalsLogisticsContracts().catch(() => []),
       getInternalsCategories().catch(() => [...INTERNALS_COMPONENTS]),
     ]);
     return {
-      pricelists: pricelistsData.pricelists,
-      categories: pricelistsData.categories,
-      marketIndices,
+      pricelists: Array.isArray(pricelistsData?.pricelists) ? pricelistsData.pricelists : [],
+      categories: Array.isArray(pricelistsData?.categories) ? pricelistsData.categories : [],
+      marketIndices: Array.isArray(marketIndices) ? marketIndices : [],
       matrix: matrixData,
-      suppliers: suppliersData,
-      towerBom: towerBomData,
+      suppliers: Array.isArray(suppliersData) ? suppliersData : [],
+      towerBom: Array.isArray(towerBomData) ? towerBomData : [],
       pvo: pvoData,
-      logisticsContracts: logisticsContractsData,
-      componentDefs,
+      logisticsContracts: Array.isArray(logisticsContractsData) ? logisticsContractsData : [],
+      componentDefs: Array.isArray(componentDefs) && componentDefs.length > 0 ? componentDefs : [...INTERNALS_COMPONENTS],
     };
   },
   component: InternalsPriceListPage,
@@ -234,8 +234,9 @@ function InternalsPriceListPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const loaderData = Route.useLoaderData();
+  const safeInitialIndices = Array.isArray(loaderData?.marketIndices) ? loaderData.marketIndices : [];
   const allComponents: InternalsComponentDef[] =
-    loaderData.componentDefs && loaderData.componentDefs.length > 0
+    Array.isArray(loaderData?.componentDefs) && loaderData.componentDefs.length > 0
       ? loaderData.componentDefs
       : [...INTERNALS_COMPONENTS];
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -271,16 +272,16 @@ function InternalsPriceListPage() {
 
   // Copper Rate State (Live Hedging Simulation)
   const [copperRateInput, setCopperRateInput] = useState<string>(
-    loaderData.marketIndices.find((m) => m.id === "copper_lme")?.rate.toString() || "1245.55"
+    safeInitialIndices.find((m) => m.id === "copper_lme")?.rate.toString() || "1245.55"
   );
   const [isEditingCopper, setIsEditingCopper] = useState(false);
 
   // Multi-Currency FX State (EUR/USD & EUR/CNY — e.g. Finework Anchor Cages)
   const [eurUsdInput, setEurUsdInput] = useState<string>(
-    loaderData.marketIndices.find((m) => m.id === "eur_usd")?.rate.toString() || "1.16"
+    safeInitialIndices.find((m) => m.id === "eur_usd")?.rate.toString() || "1.16"
   );
   const [eurCnyInput, setEurCnyInput] = useState<string>(
-    loaderData.marketIndices.find((m) => m.id === "eur_rmb")?.rate.toString() || "7.90"
+    safeInitialIndices.find((m) => m.id === "eur_rmb")?.rate.toString() || "7.90"
   );
   const [isSavingFx, setIsSavingFx] = useState(false);
   const [isSyncingFx, setIsSyncingFx] = useState(false);
@@ -394,17 +395,20 @@ function InternalsPriceListPage() {
   const { data: pricelistsData, refetch: refetchPricelists } = useQuery({
     queryKey: ["internals-pricelists", activeCategory],
     queryFn: () => getInternalsPricelists(),
-    initialData: { pricelists: loaderData.pricelists, categories: loaderData.categories },
+    initialData: loaderData?.pricelists
+      ? { pricelists: loaderData.pricelists, categories: loaderData.categories || [] }
+      : undefined,
   });
 
-  const { data: marketIndices, refetch: refetchIndices } = useQuery({
+  const { data: marketIndices = safeInitialIndices, refetch: refetchIndices } = useQuery({
     queryKey: ["internals-market-indices"],
     queryFn: () => getInternalsMarketIndices(),
-    initialData: loaderData.marketIndices,
+    initialData: safeInitialIndices,
   });
 
   const currentCopper = useMemo(() => {
-    const idx = marketIndices.find((m) => m.id === "copper_lme");
+    const list = Array.isArray(marketIndices) ? marketIndices : [];
+    const idx = list.find((m) => m.id === "copper_lme");
     return idx ? idx.rate : 1245.55;
   }, [marketIndices]);
 
@@ -423,7 +427,7 @@ function InternalsPriceListPage() {
           anchorCageRegion: activeCategory === "Anchor Cage" ? anchorCageRegion : undefined,
         },
       }),
-    initialData: loaderData.matrix,
+    initialData: loaderData?.matrix,
   });
 
   const { data: pvoData, isFetching: isPvoLoading, refetch: refetchPvo } = useQuery({
@@ -439,7 +443,7 @@ function InternalsPriceListPage() {
           },
         },
       }),
-    initialData: loaderData.pvo,
+    initialData: loaderData?.pvo,
   });
 
   const { data: detailsData, isFetching: isDetailsLoading, refetch: refetchDetails } = useQuery({
@@ -454,13 +458,13 @@ function InternalsPriceListPage() {
   const { data: towerBomData } = useQuery({
     queryKey: ["internals-tower-bom"],
     queryFn: () => getInternalsTowerBom({ data: {} }),
-    initialData: loaderData.towerBom,
+    initialData: loaderData?.towerBom,
   });
 
   const { data: dbSuppliers } = useQuery({
     queryKey: ["internals-suppliers-all"],
     queryFn: () => getInternalsSuppliers(),
-    initialData: loaderData.suppliers,
+    initialData: loaderData?.suppliers,
   });
 
   const { data: logisticsContracts = [] } = useQuery({
@@ -2236,7 +2240,7 @@ function InternalsPriceListPage() {
       ];
 
       distinctTowers.forEach((tower, idx) => {
-        const existingRow = matrixData?.rows.find((r) => r.towerModel === tower);
+        const existingRow = matrixData?.rows?.find((r) => r.towerModel === tower);
         const subK26 = existingRow?.subItems?.find((s) => s.componentName.includes("26/38"))?.quantity || (tower.includes("140") || tower.includes("164") ? 72 : tower.includes("125") ? 60 : 48);
         const subK50 = existingRow?.subItems?.find((s) => s.componentName.includes("50/75"))?.quantity || (tower.includes("140") || tower.includes("164") ? 36 : tower.includes("125") ? 30 : 24);
         const subRubber = subK50;
@@ -2335,7 +2339,7 @@ function InternalsPriceListPage() {
     if (activeCategory === "Service Lift") {
       const wb = XLSX.utils.book_new();
       const normLabel =
-        SERVICE_LIFT_NORMS.find((n) => n.key === serviceLiftNorm)?.label || "EN 81-44";
+        (SERVICE_LIFT_NORMS || []).find((n) => n.key === serviceLiftNorm)?.label || "EN 81-44";
       const addonLabels =
         serviceLiftAddons.length > 0
           ? SERVICE_LIFT_ADDONS.filter((a) => serviceLiftAddons.includes(a.key))
@@ -4662,12 +4666,13 @@ function InternalsPriceListPage() {
                             const supplierOffers = logisticsSuppliers.map((sup) => {
                               const contract = contractsForDest.find((c) => c.supplierName === sup.name);
                               if (!contract) return { sup, contract: null, tier: null, cost: null, costEur: null, isForeign: false, rawCurrency: "EUR", rawFx: 1.0 };
+                              const contractTiers = Array.isArray(contract.tiers) ? contract.tiers : [];
                               const matchingTier =
-                                contract.tiers.find(
+                                contractTiers.find(
                                   (t) =>
                                     logisticsSelectedQty >= t.minQuantity &&
                                     (t.maxQuantity === null || logisticsSelectedQty <= t.maxQuantity)
-                                ) || contract.tiers[contract.tiers.length - 1];
+                                ) || contractTiers[contractTiers.length - 1];
 
                               const costOriginal = matchingTier?.costPerSet ?? null;
                               const rawCurrency = (contract.currency || "EUR").toUpperCase();
@@ -4808,7 +4813,7 @@ function InternalsPriceListPage() {
                     // Distinct tiers sorted by minQuantity
                     const tierMap = new Map<string, { min: number; max: number | null; label: string }>();
                     supContracts.forEach((c) => {
-                      c.tiers.forEach((t) => {
+                      (c.tiers || []).forEach((t) => {
                         const key = `${t.minQuantity}-${t.maxQuantity ?? "plus"}`;
                         if (!tierMap.has(key)) {
                           tierMap.set(key, {
@@ -4884,7 +4889,7 @@ function InternalsPriceListPage() {
                                       </span>
                                     </td>
                                     {destColumns.map((col) => {
-                                      const matchingTier = col.contract.tiers.find(
+                                      const matchingTier = (col.contract.tiers || []).find(
                                         (t) => t.minQuantity === tier.min && t.maxQuantity === tier.max
                                       );
                                       const cost = matchingTier ? matchingTier.costPerSet : null;

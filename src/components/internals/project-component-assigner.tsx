@@ -942,8 +942,9 @@ export function ProjectComponentAssigner({
                                             ? row.effectiveDoorVariantCode || "pending TCO variant"
                                             : row.isServiceLift
                                               ? `this tower (${
-                                                  SERVICE_LIFT_NORMS.find((n) => n.key === row.effectiveLiftNorm)
-                                                    ?.shortLabel || row.effectiveLiftNorm
+                                                  (SERVICE_LIFT_NORMS || []).find(
+                                                    (n) => n.key === row.effectiveLiftNorm
+                                                  )?.shortLabel || row.effectiveLiftNorm
                                                 })`
                                               : "this tower"
                                       } (${opt.incoterm} · ${opt.pricelist.year})`}
