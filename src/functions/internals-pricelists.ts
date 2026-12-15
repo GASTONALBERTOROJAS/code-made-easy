@@ -2059,6 +2059,7 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
         quantity: number | null;
         hollowPrice: number;
         unitPriceExw: number | null;
+        liftPrices: ServiceLiftPriceConfig | null;
       }> = [];
 
       if (activeExistingPl) {
@@ -2071,6 +2072,7 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
             quantity: dbInternalsPricelistItems.quantity,
             hollowPrice: dbInternalsPricelistItems.hollowPrice,
             unitPriceExw: dbInternalsPricelistItems.unitPriceExw,
+            liftPrices: dbInternalsPricelistItems.liftPrices,
           })
           .from(dbInternalsPricelistItems)
           .where(eq(dbInternalsPricelistItems.pricelistId, activeExistingPl.id))
@@ -2143,6 +2145,90 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
         // Safe fallback when category alias changed componentName (e.g. "LV-Cables" vs "Supply Cable (LV)")
         if (!matched && (towerCounts.get(normTower) || 0) === 1) {
           matched = mapByTowerOnly.get(normTower);
+        }
+
+        // Service Lift multi-column diff: validate all 4 base norms and 3 add-ons individually
+        if (item.liftPrices && typeof item.liftPrices === "object") {
+          const liftFields: ReadonlyArray<{
+            key:
+              | "baseStandard"
+              | "baseEn8144"
+              | "baseUs"
+              | "baseNzAu"
+              | "signalingAndSound"
+              | "emergencyPullCord"
+              | "callFunction";
+            label: string;
+          }> = [
+            { key: "baseEn8144", label: "Base Lift EN81-44" },
+            { key: "baseStandard", label: "Base Lift Standard" },
+            { key: "baseUs", label: "Base Lift US" },
+            { key: "baseNzAu", label: "Base Lift NZ/AU" },
+            { key: "signalingAndSound", label: "Option: Signaling & Sound" },
+            { key: "emergencyPullCord", label: "Option: Emergency Pull Cord" },
+            { key: "callFunction", label: "Option: Call Function" },
+          ];
+
+          const prevLp = matched?.liftPrices ?? null;
+          const displayTower = item.fullTowerName || item.towerModel;
+
+          for (const field of liftFields) {
+            const rawNew = item.liftPrices[field.key];
+            const rawPrev = prevLp ? prevLp[field.key] : null;
+            const hasNew = rawNew !== null && rawNew !== undefined && rawNew > 0;
+            const hasPrev = rawPrev !== null && rawPrev !== undefined && rawPrev > 0;
+
+            if (!hasNew && !hasPrev) continue;
+
+            const newVal = hasNew ? Number(Number(rawNew).toFixed(2)) : 0;
+            const prevVal = hasPrev ? Number(Number(rawPrev).toFixed(2)) : null;
+
+            if (matched && prevVal !== null) {
+              const diff = Number((newVal - prevVal).toFixed(2));
+              const pctChange = prevVal > 0 ? Number(((diff / prevVal) * 100).toFixed(2)) : 0;
+              let status: "unchanged" | "increased" | "decreased" = "unchanged";
+              if (diff > 0.009) {
+                status = "increased";
+                increasedCount++;
+                netVariance += diff;
+              } else if (diff < -0.009) {
+                status = "decreased";
+                decreasedCount++;
+                netVariance += diff;
+              } else {
+                unchangedLines++;
+              }
+
+              diffItems.push({
+                towerModel: displayTower,
+                componentName: field.label,
+                sapCode: null,
+                currentQuantity: 1,
+                newQuantity: hasNew ? 1 : 0,
+                currentPrice: prevVal,
+                newPrice: newVal,
+                diff,
+                pctChange,
+                status,
+              });
+            } else if (hasNew) {
+              newLines++;
+              netVariance += newVal;
+              diffItems.push({
+                towerModel: displayTower,
+                componentName: field.label,
+                sapCode: null,
+                currentQuantity: null,
+                newQuantity: 1,
+                currentPrice: null,
+                newPrice: newVal,
+                diff: newVal,
+                pctChange: 0,
+                status: "new",
+              });
+            }
+          }
+          continue;
         }
 
         const newPrice = Number((item.hollowPrice ?? item.unitPriceExw ?? 0).toFixed(2));
