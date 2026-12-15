@@ -258,20 +258,17 @@ const serviceLiftAddonPricesSchema = z
     emergencyPullCord: z.number().nullable(),
     callFunction: z.number().nullable(),
   })
-  .optional()
   .nullable();
 
 const serviceLiftPricesSchema = z
   .object({
     baseStandard: z.number().nullable(),
     baseEn8144: z.number().nullable(),
-    baseUs: z.number().nullable().optional(),
-    baseNzAu: z.number().nullable().optional(),
+    countryBases: z.record(z.string(), z.number().nullable()).optional().nullable(),
     signalingAndSound: z.number().nullable(),
     emergencyPullCord: z.number().nullable(),
     callFunction: z.number().nullable(),
-    usAddons: serviceLiftAddonPricesSchema,
-    nzAuAddons: serviceLiftAddonPricesSchema,
+    countryAddons: z.record(z.string(), serviceLiftAddonPricesSchema).optional().nullable(),
   })
   .optional()
   .nullable();
@@ -1843,8 +1840,9 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
           rawItem.liftPrices && typeof rawItem.liftPrices === "object"
             ? (rawItem.liftPrices.baseEn8144 ??
               rawItem.liftPrices.baseStandard ??
-              rawItem.liftPrices.baseUs ??
-              rawItem.liftPrices.baseNzAu ??
+              rawItem.liftPrices.countryBases?.["United States"] ??
+              rawItem.liftPrices.countryBases?.["Australia"] ??
+              rawItem.liftPrices.countryBases?.["New Zealand"] ??
               rawItem.hollowPrice)
             : rawItem.hollowPrice;
         const item = {
@@ -2171,34 +2169,28 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
           matched = mapByTowerOnly.get(normTower);
         }
 
-        // Service Lift multi-column diff: validate all 4 base norms and 3 add-ons individually
+        // Service Lift multi-column diff: validate all base norms, normalized countries, and add-ons individually
         if (item.liftPrices && typeof item.liftPrices === "object") {
-          const liftFields: ReadonlyArray<{
-            key:
-              | "baseStandard"
-              | "baseEn8144"
-              | "baseUs"
-              | "baseNzAu"
-              | "signalingAndSound"
-              | "emergencyPullCord"
-              | "callFunction";
-            label: string;
-          }> = [
-            { key: "baseEn8144", label: "Base Lift EN81-44" },
-            { key: "baseStandard", label: "Base Lift Standard" },
-            { key: "baseUs", label: "Base Lift US" },
-            { key: "baseNzAu", label: "Base Lift NZ/AU" },
-            { key: "signalingAndSound", label: "Option: Signaling & Sound" },
-            { key: "emergencyPullCord", label: "Option: Emergency Pull Cord" },
-            { key: "callFunction", label: "Option: Call Function" },
-          ];
-
           const prevLp = matched?.liftPrices ?? null;
           const displayTower = item.fullTowerName || item.towerModel;
 
+          const liftFields: ReadonlyArray<{
+            label: string;
+            getVal: (lp: ServiceLiftPriceConfig | null | undefined) => number | null | undefined;
+          }> = [
+            { label: "Base Lift EN81-44", getVal: (lp) => lp?.baseEn8144 },
+            { label: "Base Lift Standard", getVal: (lp) => lp?.baseStandard },
+            { label: "Base Lift United States", getVal: (lp) => lp?.countryBases?.["United States"] },
+            { label: "Base Lift Australia", getVal: (lp) => lp?.countryBases?.["Australia"] },
+            { label: "Base Lift New Zealand", getVal: (lp) => lp?.countryBases?.["New Zealand"] },
+            { label: "Option: Signaling & Sound", getVal: (lp) => lp?.signalingAndSound },
+            { label: "Option: Emergency Pull Cord", getVal: (lp) => lp?.emergencyPullCord },
+            { label: "Option: Call Function", getVal: (lp) => lp?.callFunction },
+          ];
+
           for (const field of liftFields) {
-            const rawNew = item.liftPrices[field.key];
-            const rawPrev = prevLp ? prevLp[field.key] : null;
+            const rawNew = field.getVal(item.liftPrices);
+            const rawPrev = field.getVal(prevLp);
             const hasNew = rawNew !== null && rawNew !== undefined && rawNew > 0;
             const hasPrev = rawPrev !== null && rawPrev !== undefined && rawPrev > 0;
 

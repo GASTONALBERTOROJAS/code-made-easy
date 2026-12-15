@@ -1022,8 +1022,9 @@ function InternalsPriceListPage() {
             const effectiveBase =
               sl.liftPrices.baseEn8144 ??
               sl.liftPrices.baseStandard ??
-              sl.liftPrices.baseUs ??
-              sl.liftPrices.baseNzAu ??
+              sl.liftPrices.countryBases?.["United States"] ??
+              sl.liftPrices.countryBases?.["Australia"] ??
+              sl.liftPrices.countryBases?.["New Zealand"] ??
               0;
             parsedItems.push({
               towerModel: sl.towerModel,
@@ -1541,7 +1542,7 @@ function InternalsPriceListPage() {
     ws["!cols"] = templateData.columnWidths;
     const range = XLSX.utils.decode_range(ws["!ref"] || "A1");
     for (let r = 3; r <= range.e.r; r++) {
-      for (let c = 2; c <= 8; c++) {
+      for (let c = 2; c <= 9; c++) {
         const addr = XLSX.utils.encode_cell({ r, c });
         const cell = ws[addr];
         if (cell && typeof cell.v === "number") {
@@ -2364,8 +2365,9 @@ function InternalsPriceListPage() {
           rowObj[`${sup.name} - Configured Total (EUR)`] = calc.isOffered ? calc.totalPrice : null;
           rowObj[`${sup.name} - Base Standard (EUR)`] = lp?.baseStandard ?? null;
           rowObj[`${sup.name} - Base EN81-44 (EUR)`] = lp?.baseEn8144 ?? null;
-          rowObj[`${sup.name} - Base US (EUR)`] = lp?.baseUs ?? null;
-          rowObj[`${sup.name} - Base NZ/AU (EUR)`] = lp?.baseNzAu ?? null;
+          rowObj[`${sup.name} - Base United States (EUR)`] = lp?.countryBases?.["United States"] ?? null;
+          rowObj[`${sup.name} - Base Australia (EUR)`] = lp?.countryBases?.["Australia"] ?? null;
+          rowObj[`${sup.name} - Base New Zealand (EUR)`] = lp?.countryBases?.["New Zealand"] ?? null;
           rowObj[`${sup.name} - Signaling & Sound (EUR)`] = lp?.signalingAndSound ?? null;
           rowObj[`${sup.name} - Emergency Pull Cord (EUR)`] = lp?.emergencyPullCord ?? null;
           rowObj[`${sup.name} - Call Function (EUR)`] = lp?.callFunction ?? null;
@@ -2385,8 +2387,9 @@ function InternalsPriceListPage() {
           { wch: 26 },
           { wch: 22 },
           { wch: 22 },
-          { wch: 20 },
-          { wch: 20 },
+          { wch: 26 },
+          { wch: 24 },
+          { wch: 26 },
           { wch: 24 },
           { wch: 26 },
           { wch: 24 },
@@ -2418,7 +2421,7 @@ function InternalsPriceListPage() {
         wsSup["!cols"] = supTemplate.columnWidths;
         const supRange = XLSX.utils.decode_range(wsSup["!ref"] || "A1");
         for (let r = 3; r <= supRange.e.r; r++) {
-          for (let c = 2; c <= 8; c++) {
+          for (let c = 2; c <= 9; c++) {
             const addr = XLSX.utils.encode_cell({ r, c });
             const cell = wsSup[addr];
             if (cell && typeof cell.v === "number") {

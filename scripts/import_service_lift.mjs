@@ -353,38 +353,48 @@ try {
 
       if (!iecMatch && !usMatch && !nzAuMatch) continue;
 
+      const usAddonObj = usMatch
+        ? {
+            signalingAndSound: usMatch.signalingAndSound ?? null,
+            emergencyPullCord: usMatch.emergencyPullCord ?? null,
+            callFunction: usMatch.callFunction ?? null,
+          }
+        : null;
+      const nzAuAddonObj = nzAuMatch
+        ? {
+            signalingAndSound: nzAuMatch.signalingAndSound ?? null,
+            emergencyPullCord: nzAuMatch.emergencyPullCord ?? null,
+            callFunction: nzAuMatch.callFunction ?? null,
+          }
+        : null;
+
       const liftPrices = {
         baseStandard: iecMatch?.baseStandard ?? null,
         baseEn8144: iecMatch?.baseEn8144 ?? null,
-        baseUs: usMatch?.regionalPrice ?? null,
-        baseNzAu: nzAuMatch?.regionalPrice ?? null,
+        countryBases: {
+          "United States": usMatch?.regionalPrice ?? null,
+          Australia: nzAuMatch?.regionalPrice ?? null,
+          "New Zealand": nzAuMatch?.regionalPrice ?? null,
+        },
         signalingAndSound: iecMatch?.signalingAndSound ?? null,
         emergencyPullCord: iecMatch?.emergencyPullCord ?? null,
         callFunction: iecMatch?.callFunction ?? null,
-        usAddons: usMatch
-          ? {
-              signalingAndSound: usMatch.signalingAndSound ?? null,
-              emergencyPullCord: usMatch.emergencyPullCord ?? null,
-              callFunction: usMatch.callFunction ?? null,
-            }
-          : null,
-        nzAuAddons: nzAuMatch
-          ? {
-              signalingAndSound: nzAuMatch.signalingAndSound ?? null,
-              emergencyPullCord: nzAuMatch.emergencyPullCord ?? null,
-              callFunction: nzAuMatch.callFunction ?? null,
-            }
-          : null,
+        countryAddons: {
+          "United States": usAddonObj,
+          Australia: nzAuAddonObj,
+          "New Zealand": nzAuAddonObj,
+        },
       };
 
-      if (liftPrices.baseUs !== null) withUsCount++;
-      if (liftPrices.baseNzAu !== null) withNzAuCount++;
+      if (liftPrices.countryBases["United States"] !== null) withUsCount++;
+      if (liftPrices.countryBases["New Zealand"] !== null) withNzAuCount++;
 
       const defaultBase =
         liftPrices.baseEn8144 ??
         liftPrices.baseStandard ??
-        liftPrices.baseUs ??
-        liftPrices.baseNzAu ??
+        liftPrices.countryBases["United States"] ??
+        liftPrices.countryBases["Australia"] ??
+        liftPrices.countryBases["New Zealand"] ??
         0;
 
       await client.query(

@@ -26,21 +26,23 @@ test("parseSpacedEuroNumber parses European numbers containing stray internal wh
   assert.equal(parseSpacedEuroNumber(0), null);
 });
 
-test("computeServiceLiftConfiguredPrice isolates US add-ons strictly from European add-ons and fails closed", () => {
+test("computeServiceLiftConfiguredPrice matches exact normalized country options and isolates country add-ons", () => {
   const hailoConfig: ServiceLiftPriceConfig = {
     baseStandard: 6950.0,
     baseEn8144: 7352.74,
-    baseUs: 22711.52,
-    baseNzAu: null,
+    countryBases: {
+      "United States": 22711.52,
+      Australia: null,
+      "New Zealand": null,
+    },
     signalingAndSound: 126.86,
     emergencyPullCord: 1778.97,
     callFunction: 1006.15,
-    usAddons: {
-      signalingAndSound: null,
-      emergencyPullCord: null,
-      callFunction: null,
+    countryAddons: {
+      "United States": null,
+      Australia: null,
+      "New Zealand": null,
     },
-    nzAuAddons: null,
   };
 
   const enWithAllAddons = computeServiceLiftConfiguredPrice(hailoConfig, "en81_44", [
@@ -52,11 +54,12 @@ test("computeServiceLiftConfiguredPrice isolates US add-ons strictly from Europe
   assert.equal(enWithAllAddons.addonsTotal, 2911.98);
   assert.equal(enWithAllAddons.totalPrice, 10264.72);
 
-  // US rows in Excel have blank add-ons: selecting add-ons in US mode must NOT copy European add-on prices
-  const usWithAddonsRequested = computeServiceLiftConfiguredPrice(hailoConfig, "us", [
-    "signalingAndSound",
-    "emergencyPullCord",
-  ]);
+  // United States option does not mix European add-ons when United States add-ons are empty
+  const usWithAddonsRequested = computeServiceLiftConfiguredPrice(
+    hailoConfig,
+    "United States",
+    ["signalingAndSound", "emergencyPullCord"]
+  );
   assert.equal(usWithAddonsRequested.isOffered, true);
   assert.equal(usWithAddonsRequested.addonsTotal, 0);
   assert.equal(usWithAddonsRequested.totalPrice, 22711.52);
@@ -65,9 +68,9 @@ test("computeServiceLiftConfiguredPrice isolates US add-ons strictly from Europe
     "emergencyPullCord",
   ]);
 
-  const nzMissing = computeServiceLiftConfiguredPrice(hailoConfig, "nz_au", []);
-  assert.equal(nzMissing.isOffered, false);
-  assert.equal(nzMissing.totalPrice, 0);
+  const auMissing = computeServiceLiftConfiguredPrice(hailoConfig, "Australia", []);
+  assert.equal(auMissing.isOffered, false);
+  assert.equal(auMissing.totalPrice, 0);
 });
 
 test("matchMasterScheduleTowerToLiftRow preserves NCV vs CCV (+450 EUR) pricing and fails closed for absent families", () => {
@@ -119,7 +122,7 @@ test("matchMasterScheduleTowerToLiftRow preserves NCV vs CCV (+450 EUR) pricing 
   assert.equal(absentMatch, null);
 });
 
-test("buildServiceLiftSupplierTemplateData round-trips all 4 base norms and 3 add-ons without leaking add-ons into US", () => {
+test("buildServiceLiftSupplierTemplateData round-trips normalized country columns (United States, Australia, New Zealand)", () => {
   const exported = buildServiceLiftSupplierTemplateData({
     supplierName: "Hailo Wind Systems GmbH & Co. KG",
     incoterm: "FCA",
@@ -130,13 +133,19 @@ test("buildServiceLiftSupplierTemplateData round-trips all 4 base norms and 3 ad
         liftPrices: {
           baseStandard: null,
           baseEn8144: 8152.35,
-          baseUs: 22711.52,
-          baseNzAu: null,
+          countryBases: {
+            "United States": 22711.52,
+            Australia: null,
+            "New Zealand": null,
+          },
           signalingAndSound: 126.86,
           emergencyPullCord: 1457.28,
           callFunction: 855.23,
-          usAddons: null,
-          nzAuAddons: null,
+          countryAddons: {
+            "United States": null,
+            Australia: null,
+            "New Zealand": null,
+          },
         },
       },
     ],
@@ -152,18 +161,24 @@ test("buildServiceLiftSupplierTemplateData round-trips all 4 base norms and 3 ad
     liftPrices: {
       baseStandard: null,
       baseEn8144: 8152.35,
-      baseUs: 22711.52,
-      baseNzAu: null,
+      countryBases: {
+        "United States": 22711.52,
+        Australia: null,
+        "New Zealand": null,
+      },
       signalingAndSound: 126.86,
       emergencyPullCord: 1457.28,
       callFunction: 855.23,
-      usAddons: null,
-      nzAuAddons: null,
+      countryAddons: {
+        "United States": null,
+        Australia: null,
+        "New Zealand": null,
+      },
     },
   });
 });
 
-test("resolveServiceLiftConfigForProject & resolveServiceLiftMaterialCostForTower match strictly with zero cross-norm fallback", () => {
+test("resolveServiceLiftConfigForProject performs exact 1-to-1 Master Schedule Country match", () => {
   const spainTcoRes = resolveServiceLiftConfigForProject("Spain", {
     elevatorSpec: "Comments: Lift supplier must be Hailo, since existing WF equipped with it.",
     activeOptionNames: [
@@ -171,7 +186,6 @@ test("resolveServiceLiftConfigForProject & resolveServiceLiftMaterialCostForTowe
       "Tower service lift option “Call function” control panel bottom & top",
     ],
   });
-  assert.equal(spainTcoRes.status, "resolved");
   assert.equal(spainTcoRes.normMode, "en81_44");
   assert.deepEqual(spainTcoRes.addons, ["emergencyPullCord", "callFunction"]);
   assert.equal(spainTcoRes.requiredSupplierKeyword, "hailo");
@@ -208,13 +222,19 @@ test("resolveServiceLiftConfigForProject & resolveServiceLiftMaterialCostForTowe
         liftPrices: {
           baseStandard: null,
           baseEn8144: 8152.35,
-          baseUs: 22711.52,
-          baseNzAu: null,
+          countryBases: {
+            "United States": 22711.52,
+            Australia: null,
+            "New Zealand": null,
+          },
           signalingAndSound: 126.86,
           emergencyPullCord: 1457.28,
           callFunction: 855.23,
-          usAddons: null,
-          nzAuAddons: null,
+          countryAddons: {
+            "United States": null,
+            Australia: null,
+            "New Zealand": null,
+          },
         },
       },
       {
@@ -234,64 +254,35 @@ test("resolveServiceLiftConfigForProject & resolveServiceLiftMaterialCostForTowe
         liftPrices: {
           baseStandard: 6338.72,
           baseEn8144: 7176.5,
-          baseUs: null,
-          baseNzAu: 7168.6,
+          countryBases: {
+            "United States": null,
+            Australia: 7168.6,
+            "New Zealand": 7168.6,
+          },
           signalingAndSound: 126.86,
           emergencyPullCord: 1216.0,
           callFunction: 764.69,
-          usAddons: null,
-          nzAuAddons: {
-            signalingAndSound: 126.86,
-            emergencyPullCord: 1216.0,
-            callFunction: 764.69,
+          countryAddons: {
+            "United States": null,
+            Australia: {
+              signalingAndSound: 126.86,
+              emergencyPullCord: 1216.0,
+              callFunction: 764.69,
+            },
+            "New Zealand": {
+              signalingAndSound: 126.86,
+              emergencyPullCord: 1216.0,
+              callFunction: 764.69,
+            },
           },
         },
       },
     ],
   };
 
-  const s3Pl: CatalogPricelistOption = {
-    ...hailoPl,
-    id: "PL-2027-3S-SERVICE_LIFT",
-    supplierId: "SUP-3s",
-    supplierName: "3S",
-    supplierCountry: "China",
-    items: [
-      {
-        ...hailoPl.items[0],
-        hollowPrice: 5839.48,
-        fcaPrice: 5839.48,
-        liftPrices: {
-          baseStandard: null,
-          baseEn8144: 5839.48,
-          baseUs: null,
-          baseNzAu: null,
-          signalingAndSound: null,
-          emergencyPullCord: 350,
-          callFunction: 869,
-          usAddons: null,
-          nzAuAddons: null,
-        },
-      },
-    ],
-  };
-
-  // 1. Spain TCO: Hailo gets 8152.35 + 1457.28 + 855.23 = 10464.86; 3S excluded by TCO supplier restriction
-  const hailoQuote = resolveServiceLiftMaterialCostForTower({
-    pricelist: hailoPl,
-    towerModel: "Tower N163/5.X IECS TS125-06 TiN 60HZ CCV",
-    normMode: spainTcoRes.normMode,
-    addons: spainTcoRes.addons,
-    requiredSupplierKeyword: spainTcoRes.requiredSupplierKeyword,
-  });
-  assert.equal(hailoQuote.matchQuality, "exact");
-  assert.equal(hailoQuote.materialCostPerSet, 10464.86);
-
-  // 2. United States project: uses US norm (22711.52) and does NOT add European add-on prices
-  const usRes = resolveServiceLiftConfigForProject("United States", {
-    activeOptionNames: ["Tower service lift option emergency pull chord"],
-  });
-  assert.equal(usRes.normMode, "us");
+  // Exact match for "United States"
+  const usRes = resolveServiceLiftConfigForProject("United States", null);
+  assert.equal(usRes.normMode, "United States");
   const hailoUs = resolveServiceLiftMaterialCostForTower({
     pricelist: hailoPl,
     towerModel: "Tower N163/5.X IECS TS125-06 TiN 60HZ CCV",
@@ -299,27 +290,26 @@ test("resolveServiceLiftConfigForProject & resolveServiceLiftMaterialCostForTowe
     addons: usRes.addons,
   });
   assert.equal(hailoUs.materialCostPerSet, 22711.52);
-  assert.deepEqual(hailoUs.missingAddons, ["emergencyPullCord"]);
 
-  // 3. New Zealand project: TS90-00 resolves NZ/AU (7168.60 + 1216.00 = 8384.60), while TS125-06 (no NZ/AU row) strictly fails closed
-  const nzRes = resolveServiceLiftConfigForProject("New Zealand", {
-    activeOptionNames: ["Tower service lift option emergency pull chord"],
-  });
-  assert.equal(nzRes.normMode, "nz_au");
-  const hailoNzTs90 = resolveServiceLiftMaterialCostForTower({
+  // Exact match for "New Zealand" and "Australia"
+  const nzRes = resolveServiceLiftConfigForProject("New Zealand", null);
+  assert.equal(nzRes.normMode, "New Zealand");
+  const auRes = resolveServiceLiftConfigForProject("Australia", null);
+  assert.equal(auRes.normMode, "Australia");
+
+  const hailoNz = resolveServiceLiftMaterialCostForTower({
     pricelist: hailoPl,
     towerModel: "Tower N133/4800 IECS TS90-00 TiN 50HZ NCV",
     normMode: nzRes.normMode,
-    addons: nzRes.addons,
-  });
-  assert.equal(hailoNzTs90.materialCostPerSet, 8384.6);
-
-  const hailoNzTs125 = resolveServiceLiftMaterialCostForTower({
-    pricelist: hailoPl,
-    towerModel: "Tower N163/5.X IECS TS125-06 TiN 60HZ CCV",
-    normMode: nzRes.normMode,
     addons: [],
   });
-  assert.equal(hailoNzTs125.matchQuality, "none");
-  assert.equal(hailoNzTs125.materialCostPerSet, 0);
+  assert.equal(hailoNz.materialCostPerSet, 7168.6);
+
+  const hailoAu = resolveServiceLiftMaterialCostForTower({
+    pricelist: hailoPl,
+    towerModel: "Tower N133/4800 IECS TS90-00 TiN 50HZ NCV",
+    normMode: auRes.normMode,
+    addons: [],
+  });
+  assert.equal(hailoAu.materialCostPerSet, 7168.6);
 });

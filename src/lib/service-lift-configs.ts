@@ -4,17 +4,27 @@ import {
   type MasterScheduleTowerEntry,
 } from "./internals-country-matrix";
 
-export type ServiceLiftNormMode = "en81_44" | "standard" | "us" | "nz_au";
+export const SERVICE_LIFT_COUNTRIES = [
+  "United States",
+  "Australia",
+  "New Zealand",
+] as const;
+
+export type ServiceLiftCountryOption = (typeof SERVICE_LIFT_COUNTRIES)[number];
+
+export type ServiceLiftNormMode = "en81_44" | "standard" | ServiceLiftCountryOption;
 
 export const SERVICE_LIFT_NORMS: ReadonlyArray<{
   key: ServiceLiftNormMode;
   label: string;
   shortLabel: string;
+  isCountryOption?: boolean;
 }> = [
   { key: "en81_44", label: "EN 81-44", shortLabel: "EN 81-44" },
   { key: "standard", label: "Standard (Non-EN81-44)", shortLabel: "Standard" },
-  { key: "us", label: "US (UL / ASME)", shortLabel: "US" },
-  { key: "nz_au", label: "NZ / AU", shortLabel: "NZ/AU" },
+  { key: "United States", label: "United States", shortLabel: "United States", isCountryOption: true },
+  { key: "Australia", label: "Australia", shortLabel: "Australia", isCountryOption: true },
+  { key: "New Zealand", label: "New Zealand", shortLabel: "New Zealand", isCountryOption: true },
 ];
 
 export type ServiceLiftAddonKey =
@@ -31,13 +41,11 @@ export interface ServiceLiftAddonPrices {
 export interface ServiceLiftPriceConfig {
   baseStandard: number | null;
   baseEn8144: number | null;
-  baseUs?: number | null;
-  baseNzAu?: number | null;
+  countryBases?: Record<string, number | null> | null;
   signalingAndSound: number | null;
   emergencyPullCord: number | null;
   callFunction: number | null;
-  usAddons?: ServiceLiftAddonPrices | null;
-  nzAuAddons?: ServiceLiftAddonPrices | null;
+  countryAddons?: Record<string, ServiceLiftAddonPrices | null> | null;
 }
 
 export const SERVICE_LIFT_ADDONS: ReadonlyArray<{
@@ -89,23 +97,16 @@ export function getServiceLiftBaseForNorm(
   normMode: ServiceLiftNormMode
 ): number | null {
   if (!config) return null;
-  switch (normMode) {
-    case "en81_44":
-      return config.baseEn8144 ?? null;
-    case "standard":
-      return config.baseStandard ?? null;
-    case "us":
-      return config.baseUs ?? null;
-    case "nz_au":
-      return config.baseNzAu ?? null;
-  }
+  if (normMode === "en81_44") return config.baseEn8144 ?? null;
+  if (normMode === "standard") return config.baseStandard ?? null;
+  return config.countryBases?.[normMode] ?? null;
 }
 
 /**
- * Computes the effective Service Lift price for a given norm ("en81_44" | "standard" | "us" | "nz_au")
- * and selected project add-ons.
- * Fail-closed: if the supplier does NOT offer the base lift for the selected norm on that tower,
- * returns isOffered = false and totalPrice = 0 (never quotes standalone add-ons as a complete lift).
+ * Computes the effective Service Lift price for a given norm or normalized country
+ * ("en81_44" | "standard" | "United States" | "Australia" | "New Zealand") and selected project add-ons.
+ * Fail-closed: if the supplier does NOT offer the base lift for the selected option on that tower,
+ * returns isOffered = false and totalPrice = 0.
  */
 export function computeServiceLiftConfiguredPrice(
   config: ServiceLiftPriceConfig | null | undefined,
@@ -139,13 +140,10 @@ export function computeServiceLiftConfiguredPrice(
   const includedAddons: Array<{ key: ServiceLiftAddonKey; price: number }> = [];
   const missingAddons: ServiceLiftAddonKey[] = [];
 
-  // Strict row-level isolation: US and NZ/AU norms only use add-ons explicitly quoted on their own Excel rows
   const addonSource: ServiceLiftAddonPrices | null =
-    normMode === "us"
-      ? (config.usAddons ?? null)
-      : normMode === "nz_au"
-        ? (config.nzAuAddons ?? null)
-        : config;
+    normMode === "en81_44" || normMode === "standard"
+      ? config
+      : (config.countryAddons?.[normMode] ?? null);
 
   for (const key of selectedAddons) {
     const addonVal = addonSource ? addonSource[key] : null;
@@ -184,31 +182,9 @@ export interface ServiceLiftProjectResolution {
   summaryLabel: string;
 }
 
-export function isUsServiceLiftCountry(country: string | null | undefined): boolean {
-  const norm = (country || "").trim().toLowerCase();
-  return (
-    norm === "us" ||
-    norm === "usa" ||
-    norm === "united states" ||
-    norm === "united states of america"
-  );
-}
-
-export function isNzAuServiceLiftCountry(country: string | null | undefined): boolean {
-  const norm = (country || "").trim().toLowerCase();
-  return (
-    norm === "au" ||
-    norm === "aus" ||
-    norm === "australia" ||
-    norm === "nz" ||
-    norm === "nzl" ||
-    norm === "new zealand"
-  );
-}
-
 /**
- * Resolves the required Service Lift norm, optional add-ons, and mandatory supplier
- * for a project by combining Master Schedule Country + Project TCO specifications.
+ * Resolves the required Service Lift option by exact 1-to-1 Master Schedule Country match
+ * ("United States" | "Australia" | "New Zealand", otherwise "en81_44") plus TCO specifications.
  */
 export function resolveServiceLiftConfigForProject(
   projectCountry: string | null | undefined,
@@ -221,7 +197,7 @@ export function resolveServiceLiftConfigForProject(
   if (/installed by the customer|supplied by procurement na/i.test(elevatorRaw)) {
     return {
       status: "customer_scope",
-      normMode: "us",
+      normMode: "United States",
       addons: [],
       requiredSupplierKeyword: null,
       hasTcoData: true,
@@ -240,13 +216,14 @@ export function resolveServiceLiftConfigForProject(
     };
   }
 
-  // 1. Determine base norm strictly from Country + explicit TCO compliance (no cross-norm fallback)
-  let normMode: ServiceLiftNormMode = "en81_44";
-  if (isUsServiceLiftCountry(projectCountry) || /\bcsa\b/i.test(elevatorRaw)) {
-    normMode = "us";
-  } else if (isNzAuServiceLiftCountry(projectCountry)) {
-    normMode = "nz_au";
-  }
+  // 1. Direct exact country name match against Master Schedule Country
+  const trimmedCountry = (projectCountry || "").trim();
+  const exactCountryMatch = SERVICE_LIFT_COUNTRIES.find((c) => c === trimmedCountry);
+  const normMode: ServiceLiftNormMode = exactCountryMatch
+    ? exactCountryMatch
+    : /\bcsa\b/i.test(elevatorRaw)
+      ? "United States"
+      : "en81_44";
 
   // 2. Extract active project add-ons from TCO activeOptions
   const addonSet = new Set<ServiceLiftAddonKey>();
@@ -265,7 +242,7 @@ export function resolveServiceLiftConfigForProject(
   }
   const addons = SERVICE_LIFT_ADDONS.map((a) => a.key).filter((k) => addonSet.has(k));
 
-  // 3. Determine mandatory supplier if specified in TCO (unless TCO explicitly says indifferent)
+  // 3. Determine mandatory supplier if specified in TCO
   let requiredSupplierKeyword: "hailo" | "3s" | null = null;
   if (elevatorRaw && !/indifferent/i.test(elevatorRaw)) {
     const hasHailo = /\bhailo\b/i.test(elevatorRaw);
@@ -329,7 +306,7 @@ export interface ServiceLiftExcelParseResult {
 
 /**
  * Parses VEGA's clean single-supplier Service Lift Excel template
- * (Full Tower | Incoterm | Base Lift Standard | Base Lift EN81-44 | Base Lift US | Base Lift NZ/AU | Signaling & Sound | Emergency Pull Cord | Call Function).
+ * (Full Tower | Incoterm | Base Lift Standard | Base Lift EN81-44 | Base Lift United States | Base Lift Australia | Base Lift New Zealand | Add-ons).
  */
 export function parseServiceLiftSupplierTemplateRows(
   rows: unknown[][],
@@ -345,10 +322,13 @@ export function parseServiceLiftSupplierTemplateRows(
     );
     const stdIdx = lowerCells.findIndex((c) => c.includes("base lift standard"));
     const enIdx = lowerCells.findIndex((c) => c.includes("base lift en81-44") || c.includes("base lift en 81-44"));
-    const usIdx = lowerCells.findIndex((c) => c.includes("base lift us"));
-    const nzAuIdx = lowerCells.findIndex((c) => c.includes("base lift nz/au") || c.includes("base lift nz"));
+    const usIdx = lowerCells.findIndex(
+      (c) => c.includes("base lift united states") || c.includes("base lift us")
+    );
+    const auIdx = lowerCells.findIndex((c) => c.includes("base lift australia"));
+    const nzIdx = lowerCells.findIndex((c) => c.includes("base lift new zealand"));
 
-    if (towerIdx >= 0 && (stdIdx >= 0 || enIdx >= 0 || usIdx >= 0 || nzAuIdx >= 0)) {
+    if (towerIdx >= 0 && (stdIdx >= 0 || enIdx >= 0 || usIdx >= 0 || auIdx >= 0 || nzIdx >= 0)) {
       const towerIsFull = lowerCells[towerIdx].includes("full");
       const incIdx = lowerCells.findIndex((c) => c.includes("incoterm"));
       const sigIdx = lowerCells.findIndex((c) => c.includes("signaling") || c.includes("signalig"));
@@ -362,35 +342,46 @@ export function parseServiceLiftSupplierTemplateRows(
         if (!rawTower || rawTower.toLowerCase().includes("total")) continue;
 
         const baseUsVal = usIdx >= 0 ? parseSpacedEuroNumber(dRow[usIdx]) : null;
-        const baseNzAuVal = nzAuIdx >= 0 ? parseSpacedEuroNumber(dRow[nzAuIdx]) : null;
+        const baseAuVal = auIdx >= 0 ? parseSpacedEuroNumber(dRow[auIdx]) : null;
+        const baseNzVal = nzIdx >= 0 ? parseSpacedEuroNumber(dRow[nzIdx]) : null;
         const sigVal = sigIdx >= 0 ? parseSpacedEuroNumber(dRow[sigIdx]) : null;
         const pullVal = pullIdx >= 0 ? parseSpacedEuroNumber(dRow[pullIdx]) : null;
         const callVal = callIdx >= 0 ? parseSpacedEuroNumber(dRow[callIdx]) : null;
 
-        const liftPrices: ServiceLiftPriceConfig = {
-          baseStandard: stdIdx >= 0 ? parseSpacedEuroNumber(dRow[stdIdx]) : null,
-          baseEn8144: enIdx >= 0 ? parseSpacedEuroNumber(dRow[enIdx]) : null,
-          baseUs: baseUsVal,
-          baseNzAu: baseNzAuVal,
+        const countryBases: Record<string, number | null> = {
+          "United States": baseUsVal,
+          Australia: baseAuVal,
+          "New Zealand": baseNzVal,
+        };
+
+        const rowAddonGroup: ServiceLiftAddonPrices = {
           signalingAndSound: sigVal,
           emergencyPullCord: pullVal,
           callFunction: callVal,
-          usAddons: null,
-          nzAuAddons:
-            baseNzAuVal !== null
-              ? {
-                  signalingAndSound: sigVal,
-                  emergencyPullCord: pullVal,
-                  callFunction: callVal,
-                }
-              : null,
+        };
+
+        const countryAddons: Record<string, ServiceLiftAddonPrices | null> = {
+          "United States": null,
+          Australia: baseAuVal !== null ? rowAddonGroup : null,
+          "New Zealand": baseNzVal !== null ? rowAddonGroup : null,
+        };
+
+        const liftPrices: ServiceLiftPriceConfig = {
+          baseStandard: stdIdx >= 0 ? parseSpacedEuroNumber(dRow[stdIdx]) : null,
+          baseEn8144: enIdx >= 0 ? parseSpacedEuroNumber(dRow[enIdx]) : null,
+          countryBases,
+          signalingAndSound: sigVal,
+          emergencyPullCord: pullVal,
+          callFunction: callVal,
+          countryAddons,
         };
 
         const hasAny =
           liftPrices.baseStandard !== null ||
           liftPrices.baseEn8144 !== null ||
-          liftPrices.baseUs !== null ||
-          liftPrices.baseNzAu !== null ||
+          baseUsVal !== null ||
+          baseAuVal !== null ||
+          baseNzVal !== null ||
           liftPrices.signalingAndSound !== null ||
           liftPrices.emergencyPullCord !== null ||
           liftPrices.callFunction !== null;
@@ -446,7 +437,6 @@ export function matchMasterScheduleTowerToLiftRow(
   const msFam = parseTowerFamily(msShortClean);
   if (!msFam) return null;
 
-  // 1. Direct normalized Full Tower match (verifying Col B family agrees with Col A to guard against Excel typos)
   const exactFull = sourceRows.find((r) => {
     if (normalizeFullTowerForComparison(r.fullName) !== msNormFull) return false;
     const rClean = r.shortTower.replace(/\s+(?:US|NZ\/AU)$/i, "").trim().toUpperCase();
@@ -455,14 +445,12 @@ export function matchMasterScheduleTowerToLiftRow(
   });
   if (exactFull) return exactFull;
 
-  // 2. Match by shortTower / family, scoring frequency (50/60Hz), climate (NCV/CCV), and revision closeness
   const candidates = sourceRows
     .map((row, idx) => {
       const rowShortClean = row.shortTower.replace(/\s+(?:US|NZ\/AU)$/i, "").trim().toUpperCase();
       const rowFam = parseTowerFamily(rowShortClean);
       if (!rowFam || rowFam.baseFamily !== msFam.baseFamily) return null;
 
-      // Prefer frequency/climate parsed from Full Name when present (guards against scrambled Col F/G in US rows)
       const nameHas60 = /\b60\s*HZ\b/i.test(row.fullName);
       const nameHas50 = /\b50\s*HZ\b/i.test(row.fullName);
       const rowIs60 = nameHas60 ? true : nameHas50 ? false : (row.frequency.includes("60") || /\bUS$/i.test(row.shortTower));
@@ -480,11 +468,14 @@ export function matchMasterScheduleTowerToLiftRow(
       const climPenalty = rowIsCcv === msIsCcv ? 0 : 4;
       const subPenalty =
         msFam.subVariant && rowFam.subVariant !== msFam.subVariant ? 6 : 0;
+      const hasAnyCountryBase = Boolean(
+        row.liftPrices.countryBases &&
+          Object.values(row.liftPrices.countryBases).some((v) => v !== null && v !== undefined)
+      );
       const baseOfferPenalty =
         row.liftPrices.baseEn8144 !== null ||
         row.liftPrices.baseStandard !== null ||
-        (row.liftPrices.baseUs ?? null) !== null ||
-        (row.liftPrices.baseNzAu ?? null) !== null
+        hasAnyCountryBase
           ? 0
           : 20;
 
@@ -532,15 +523,16 @@ export function buildServiceLiftSupplierTemplateData(params: {
     `Generated: ${dateStr}`,
   ];
   const hintRow: Array<string | number | null> = [
-    "Edit Base Lift prices (Standard / EN81-44 / US / NZ-AU) and optional project add-ons in EUR. Leave blank where an option or tower is not offered. Upload back via Import Excel.",
+    "Edit Base Lift prices (Standard, EN81-44, United States, Australia, New Zealand) and optional project add-ons in EUR. Leave blank where not offered. Upload back via Import Excel.",
   ];
   const headerRow: Array<string | number | null> = [
     "Full Tower",
     "Incoterm",
     "Base Lift Standard (EUR)",
     "Base Lift EN81-44 (EUR)",
-    "Base Lift US (EUR)",
-    "Base Lift NZ/AU (EUR)",
+    "Base Lift United States (EUR)",
+    "Base Lift Australia (EUR)",
+    "Base Lift New Zealand (EUR)",
     "Option: Signaling & Sound (EUR)",
     "Option: Emergency Pull Cord (EUR)",
     "Option: Call Function Bottom & Top (EUR)",
@@ -553,8 +545,9 @@ export function buildServiceLiftSupplierTemplateData(params: {
       normalizeIncotermCode(r.incoterm || defaultInc),
       lp?.baseStandard ?? null,
       lp?.baseEn8144 ?? null,
-      lp?.baseUs ?? null,
-      lp?.baseNzAu ?? null,
+      lp?.countryBases?.["United States"] ?? null,
+      lp?.countryBases?.["Australia"] ?? null,
+      lp?.countryBases?.["New Zealand"] ?? null,
       lp?.signalingAndSound ?? null,
       lp?.emergencyPullCord ?? null,
       lp?.callFunction ?? null,
@@ -565,8 +558,9 @@ export function buildServiceLiftSupplierTemplateData(params: {
     ["Column", "How to edit before re-uploading to VEGA"],
     ["Full Tower (Col A)", "Canonical Master Schedule tower name (includes 50Hz/60Hz and NCV/CCV climate variant)."],
     ["Incoterm (Col B)", "Standard ICC Incoterm (e.g. FCA, EXW, DAP)."],
-    ["Base Lift Standard / EN81-44 / US / NZ-AU (Cols C–F)", "Base Service Lift price in EUR by regional standard without optional add-ons. Leave empty if not offered."],
-    ["Project Add-ons — EN81-44 / NZ-AU (Cols G–I)", "Additional unit price in EUR for Signaling & Sound, Emergency Pull Cord, and Call Function (not applied to US lifts unless quoted on US rows)."],
+    ["Base Lift Standard / EN81-44 (Cols C–D)", "General base Service Lift prices in EUR without optional add-ons."],
+    ["Base Lift United States / Australia / New Zealand (Cols E–G)", "Country-specific base Service Lift prices in EUR matching exact Master Schedule country names."],
+    ["Project Add-ons (Cols H–J)", "Additional unit price in EUR for Signaling & Sound, Emergency Pull Cord, and Call Function (Bottom & Top)."],
   ];
 
   const columnWidths: Array<{ wch: number }> = [
@@ -574,8 +568,9 @@ export function buildServiceLiftSupplierTemplateData(params: {
     { wch: 11 },
     { wch: 24 },
     { wch: 24 },
-    { wch: 22 },
-    { wch: 22 },
+    { wch: 28 },
+    { wch: 24 },
+    { wch: 26 },
     { wch: 28 },
     { wch: 30 },
     { wch: 34 },
