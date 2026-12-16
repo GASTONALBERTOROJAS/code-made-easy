@@ -1,5 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import catalogJson from "@/lib/tco/tco_project_catalog.json";
+import {
+  extractNormalizedTcoServiceLiftOptions,
+  normalizeTcoServiceLiftSupplier,
+  type CanonicalServiceLiftOptionLabel,
+  type CanonicalServiceLiftSupplier,
+} from "@/lib/service-lift-configs";
 
 export interface TcoSpecs {
   documentName: string;
@@ -76,6 +82,8 @@ export interface ProjectTcoRecord {
   scopeSplits?: Record<string, string>;
   environmental?: TcoEnvironmental;
   towerBasics?: TcoTowerBasics;
+  serviceLiftOptions?: CanonicalServiceLiftOptionLabel[];
+  serviceLiftSupplier?: CanonicalServiceLiftSupplier;
   fullTcoId?: string;
 }
 
@@ -107,7 +115,23 @@ export interface TcoCatalogStats {
   matchRatePercentage: number;
 }
 
-const catalog: Record<string, ProjectTcoRecord> = catalogJson as unknown as Record<string, ProjectTcoRecord>;
+const rawCatalog: Record<string, ProjectTcoRecord> = catalogJson as unknown as Record<string, ProjectTcoRecord>;
+
+const catalog: Record<string, ProjectTcoRecord> = Object.fromEntries(
+  Object.entries(rawCatalog).map(([key, record]) => {
+    const activeNames = (record.activeOptions || [])
+      .filter((opt) => String(opt?.status || "YES").trim().toUpperCase() === "YES")
+      .map((opt) => opt.name);
+    return [
+      key,
+      {
+        ...record,
+        serviceLiftOptions: extractNormalizedTcoServiceLiftOptions(activeNames),
+        serviceLiftSupplier: normalizeTcoServiceLiftSupplier(record.specs?.elevator),
+      },
+    ];
+  })
+);
 
 export function loadCatalog(): Record<string, ProjectTcoRecord> {
   return catalog;
@@ -197,6 +221,8 @@ export function lookupTcoRecord(projectName?: string | null, projectKey?: string
       environmentalProtection: "Bat Detection Interface & Shadow Flicker Module"
     },
     activeOptions: [],
+    serviceLiftOptions: ["None"],
+    serviceLiftSupplier: "Indifferent",
     restrictions: [],
     scopeSplits: {
       anchorCage: "Standard Foundation Interface"

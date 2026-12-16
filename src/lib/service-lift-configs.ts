@@ -32,6 +32,28 @@ export type ServiceLiftAddonKey =
   | "emergencyPullCord"
   | "callFunction";
 
+export type CanonicalServiceLiftOptionLabel =
+  | "Signaling & Sound"
+  | "Emergency Pull Cord"
+  | "Call Function (Bottom & Top)"
+  | "None";
+
+export type CanonicalServiceLiftSupplier =
+  | "Hailo"
+  | "3S"
+  | "Indifferent"
+  | "Customer Scope"
+  | "Concrete (Out of Scope)";
+
+export const SERVICE_LIFT_OPTION_LABEL_TO_KEY: Record<
+  Exclude<CanonicalServiceLiftOptionLabel, "None">,
+  ServiceLiftAddonKey
+> = {
+  "Signaling & Sound": "signalingAndSound",
+  "Emergency Pull Cord": "emergencyPullCord",
+  "Call Function (Bottom & Top)": "callFunction",
+};
+
 export interface ServiceLiftAddonPrices {
   signalingAndSound: number | null;
   emergencyPullCord: number | null;
@@ -50,13 +72,82 @@ export interface ServiceLiftPriceConfig {
 
 export const SERVICE_LIFT_ADDONS: ReadonlyArray<{
   key: ServiceLiftAddonKey;
-  label: string;
+  label: Exclude<CanonicalServiceLiftOptionLabel, "None">;
   shortLabel: string;
 }> = [
   { key: "signalingAndSound", label: "Signaling & Sound", shortLabel: "Signaling" },
   { key: "emergencyPullCord", label: "Emergency Pull Cord", shortLabel: "Pull Cord" },
   { key: "callFunction", label: "Call Function (Bottom & Top)", shortLabel: "Call Panel" },
 ];
+
+/**
+ * Normalizes any raw Service Lift option text extracted from a TCO Word document or Excel
+ * into the canonical label shared 1-to-1 with the Service Lift Price List.
+ */
+export function normalizeTcoServiceLiftOption(
+  rawOptionName: string | null | undefined
+): Exclude<CanonicalServiceLiftOptionLabel, "None"> | null {
+  const opt = (rawOptionName || "").trim().toLowerCase();
+  if (!opt) return null;
+  if (opt === "signaling & sound" || opt === "signal & sound" || opt === "signalling & sound") {
+    return "Signaling & Sound";
+  }
+  if (opt === "emergency pull cord" || opt === "emergency pull chord") {
+    return "Emergency Pull Cord";
+  }
+  if (
+    opt === "call function (bottom & top)" ||
+    opt === 'call function" control panel bottom & top' ||
+    opt === "call function control panel bottom & top"
+  ) {
+    return "Call Function (Bottom & Top)";
+  }
+  // TCO full option lines (e.g. "Tower service lift option signaling & sound")
+  if (!opt.includes("lift") && !opt.includes("elevator")) return null;
+  if (/signal/i.test(opt)) return "Signaling & Sound";
+  if (/emergency\s+pull\s+ch?ord/i.test(opt)) return "Emergency Pull Cord";
+  if (/call\s+function/i.test(opt)) return "Call Function (Bottom & Top)";
+  return null;
+}
+
+/**
+ * Extracts and deduplicates canonical Service Lift option labels from TCO activeOptions.
+ * Returns ["None"] when no Service Lift add-on is marked YES in the TCO.
+ */
+export function extractNormalizedTcoServiceLiftOptions(
+  activeOptionNames?: ReadonlyArray<string> | null
+): CanonicalServiceLiftOptionLabel[] {
+  const found = new Set<Exclude<CanonicalServiceLiftOptionLabel, "None">>();
+  for (const raw of activeOptionNames || []) {
+    const canonical = normalizeTcoServiceLiftOption(raw);
+    if (canonical) found.add(canonical);
+  }
+  if (found.size === 0) return ["None"];
+  return SERVICE_LIFT_ADDONS.map((a) => a.label).filter((lbl) => found.has(lbl));
+}
+
+/**
+ * Normalizes the TCO elevator supplier text into a canonical supplier scope value.
+ */
+export function normalizeTcoServiceLiftSupplier(
+  elevatorSpec?: string | null
+): CanonicalServiceLiftSupplier {
+  const raw = (elevatorSpec || "").trim();
+  if (!raw) return "Indifferent";
+  if (/installed by the customer|supplied by procurement na/i.test(raw)) {
+    return "Customer Scope";
+  }
+  if (/jaso\s*\(concrete tower/i.test(raw)) {
+    return "Concrete (Out of Scope)";
+  }
+  if (!/indifferent/i.test(raw)) {
+    const hasHailo = /\bhailo\b/i.test(raw);
+    const has3s = /\b3s\b/i.test(raw);
+    if (hasHailo && !has3s) return "Hailo";
+    if (has3s && !hasHailo) return "3S";
+  }
+  return "Indifferent";
+}
 
 /**
  * Parses numbers including European decimals with stray internal whitespace (e.g. "1 .778,97", "7.168,60 €").
@@ -171,12 +262,16 @@ export function computeServiceLiftConfiguredPrice(
 export interface ServiceLiftTcoProjectInput {
   elevatorSpec?: string | null;
   activeOptionNames?: ReadonlyArray<string> | null;
+  serviceLiftOptions?: ReadonlyArray<CanonicalServiceLiftOptionLabel> | null;
+  serviceLiftSupplier?: CanonicalServiceLiftSupplier | null;
 }
 
 export interface ServiceLiftProjectResolution {
   status: "resolved" | "customer_scope" | "out_of_scope_concrete";
   normMode: ServiceLiftNormMode;
   addons: ServiceLiftAddonKey[];
+  normalizedOptions: CanonicalServiceLiftOptionLabel[];
+  normalizedSupplier: CanonicalServiceLiftSupplier;
   requiredSupplierKeyword: "hailo" | "3s" | null;
   hasTcoData: boolean;
   summaryLabel: string;
@@ -184,32 +279,46 @@ export interface ServiceLiftProjectResolution {
 
 /**
  * Resolves the required Service Lift option by exact 1-to-1 Master Schedule Country match
- * ("United States" | "Australia" | "New Zealand", otherwise "en81_44") plus TCO specifications.
+ * ("United States" | "Australia" | "New Zealand", otherwise "en81_44") plus normalized TCO options.
  */
 export function resolveServiceLiftConfigForProject(
   projectCountry: string | null | undefined,
   tco: ServiceLiftTcoProjectInput | null | undefined
 ): ServiceLiftProjectResolution {
   const elevatorRaw = (tco?.elevatorSpec || "").trim();
-  const optionNames = (tco?.activeOptionNames || []).filter(Boolean);
-  const hasTcoData = Boolean(elevatorRaw) || optionNames.length > 0;
+  const normalizedSupplier: CanonicalServiceLiftSupplier =
+    tco?.serviceLiftSupplier ?? normalizeTcoServiceLiftSupplier(elevatorRaw);
+  const normalizedOptions: CanonicalServiceLiftOptionLabel[] =
+    tco?.serviceLiftOptions && tco.serviceLiftOptions.length > 0
+      ? [...tco.serviceLiftOptions]
+      : extractNormalizedTcoServiceLiftOptions(tco?.activeOptionNames);
 
-  if (/installed by the customer|supplied by procurement na/i.test(elevatorRaw)) {
+  const hasTcoData =
+    Boolean(elevatorRaw) ||
+    Boolean(tco?.serviceLiftSupplier) ||
+    Boolean(tco?.serviceLiftOptions && tco.serviceLiftOptions.length > 0) ||
+    Boolean(tco?.activeOptionNames && tco.activeOptionNames.length > 0);
+
+  if (normalizedSupplier === "Customer Scope") {
     return {
       status: "customer_scope",
       normMode: "United States",
       addons: [],
+      normalizedOptions: ["None"],
+      normalizedSupplier,
       requiredSupplierKeyword: null,
       hasTcoData: true,
       summaryLabel: "Customer / NA Scope (TCO)",
     };
   }
 
-  if (/jaso\s*\(concrete tower/i.test(elevatorRaw)) {
+  if (normalizedSupplier === "Concrete (Out of Scope)") {
     return {
       status: "out_of_scope_concrete",
       normMode: "en81_44",
       addons: [],
+      normalizedOptions: ["None"],
+      normalizedSupplier,
       requiredSupplierKeyword: null,
       hasTcoData: true,
       summaryLabel: "Concrete tower lift (Out of scope)",
@@ -225,34 +334,19 @@ export function resolveServiceLiftConfigForProject(
       ? "United States"
       : "en81_44";
 
-  // 2. Extract active project add-ons from TCO activeOptions
-  const addonSet = new Set<ServiceLiftAddonKey>();
-  for (const rawOpt of optionNames) {
-    const opt = rawOpt.toLowerCase();
-    if (!opt.includes("lift") && !opt.includes("elevator")) continue;
-    if (/signaling|signalling/.test(opt)) {
-      addonSet.add("signalingAndSound");
-    }
-    if (/emergency\s+pull\s+ch?ord/.test(opt)) {
-      addonSet.add("emergencyPullCord");
-    }
-    if (/call\s+function/.test(opt)) {
-      addonSet.add("callFunction");
+  // 2. Direct 1-to-1 mapping from canonical TCO option labels to Service Lift Price List keys
+  const addons: ServiceLiftAddonKey[] = [];
+  for (const label of normalizedOptions) {
+    if (label === "None") continue;
+    const key = SERVICE_LIFT_OPTION_LABEL_TO_KEY[label];
+    if (key && !addons.includes(key)) {
+      addons.push(key);
     }
   }
-  const addons = SERVICE_LIFT_ADDONS.map((a) => a.key).filter((k) => addonSet.has(k));
 
-  // 3. Determine mandatory supplier if specified in TCO
-  let requiredSupplierKeyword: "hailo" | "3s" | null = null;
-  if (elevatorRaw && !/indifferent/i.test(elevatorRaw)) {
-    const hasHailo = /\bhailo\b/i.test(elevatorRaw);
-    const has3s = /\b3s\b/i.test(elevatorRaw);
-    if (hasHailo && !has3s) {
-      requiredSupplierKeyword = "hailo";
-    } else if (has3s && !hasHailo) {
-      requiredSupplierKeyword = "3s";
-    }
-  }
+  // 3. Direct 1-to-1 supplier restriction from canonical TCO supplier
+  const requiredSupplierKeyword: "hailo" | "3s" | null =
+    normalizedSupplier === "Hailo" ? "hailo" : normalizedSupplier === "3S" ? "3s" : null;
 
   const normLabel = SERVICE_LIFT_NORMS.find((n) => n.key === normMode)?.shortLabel || "EN 81-44";
   const parts: string[] = [normLabel];
@@ -261,13 +355,15 @@ export function resolveServiceLiftConfigForProject(
     parts.push(shortAddons.join(" "));
   }
   if (requiredSupplierKeyword) {
-    parts.push(`Only ${requiredSupplierKeyword === "hailo" ? "Hailo" : "3S"}`);
+    parts.push(`Only ${normalizedSupplier}`);
   }
 
   return {
     status: "resolved",
     normMode,
     addons,
+    normalizedOptions,
+    normalizedSupplier,
     requiredSupplierKeyword,
     hasTcoData,
     summaryLabel: parts.join(" · "),

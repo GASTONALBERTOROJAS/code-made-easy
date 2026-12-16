@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import {
   buildServiceLiftSupplierTemplateData,
   computeServiceLiftConfiguredPrice,
+  extractNormalizedTcoServiceLiftOptions,
   matchMasterScheduleTowerToLiftRow,
+  normalizeTcoServiceLiftOption,
+  normalizeTcoServiceLiftSupplier,
   parseServiceLiftSupplierTemplateRows,
   parseSpacedEuroNumber,
   resolveServiceLiftConfigForProject,
@@ -312,4 +315,48 @@ test("resolveServiceLiftConfigForProject performs exact 1-to-1 Master Schedule C
     addons: [],
   });
   assert.equal(hailoAu.materialCostPerSet, 7168.6);
+});
+
+test("TCO Service Lift option and supplier normalizers produce exact 1-to-1 canonical labels", () => {
+  assert.equal(
+    normalizeTcoServiceLiftOption("Tower service lift option signaling & sound"),
+    "Signaling & Sound"
+  );
+  assert.equal(normalizeTcoServiceLiftOption("signal & sound"), "Signaling & Sound");
+  assert.equal(
+    normalizeTcoServiceLiftOption("Tower service lift option emergency pull chord"),
+    "Emergency Pull Cord"
+  );
+  assert.equal(normalizeTcoServiceLiftOption("emergency pull cord"), "Emergency Pull Cord");
+  assert.equal(
+    normalizeTcoServiceLiftOption('Tower service lift option “Call function” control panel bottom & top'),
+    "Call Function (Bottom & Top)"
+  );
+  assert.equal(
+    normalizeTcoServiceLiftOption('call function" control panel bottom & top'),
+    "Call Function (Bottom & Top)"
+  );
+  assert.equal(normalizeTcoServiceLiftOption("Fire detection system (tower & nacelle)"), null);
+
+  assert.deepEqual(extractNormalizedTcoServiceLiftOptions([]), ["None"]);
+  assert.deepEqual(
+    extractNormalizedTcoServiceLiftOptions([
+      "Tower service lift option “Call function” control panel bottom",
+      "Tower service lift option “Call function” control panel top",
+      "Tower service lift option signaling & sound",
+    ]),
+    ["Signaling & Sound", "Call Function (Bottom & Top)"]
+  );
+
+  assert.equal(normalizeTcoServiceLiftSupplier("Lift supplier Hailo"), "Hailo");
+  assert.equal(normalizeTcoServiceLiftSupplier("Lift supplier 3S"), "3S");
+  assert.equal(normalizeTcoServiceLiftSupplier("Lift supplier indifferent"), "Indifferent");
+  assert.equal(
+    normalizeTcoServiceLiftSupplier("Service lift will be supplied by Procurement NA, sent to the site, and installed by the customer."),
+    "Customer Scope"
+  );
+  assert.equal(
+    normalizeTcoServiceLiftSupplier("Lift supplier Jaso (concrete tower, except BR)"),
+    "Concrete (Out of Scope)"
+  );
 });

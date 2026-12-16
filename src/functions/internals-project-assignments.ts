@@ -19,7 +19,11 @@ import type {
   FxRatesConfig,
   SavedComponentAssignment,
 } from "@/lib/internals-assignment-engine";
-import type { ServiceLiftTcoProjectInput } from "@/lib/service-lift-configs";
+import {
+  extractNormalizedTcoServiceLiftOptions,
+  normalizeTcoServiceLiftSupplier,
+  type ServiceLiftTcoProjectInput,
+} from "@/lib/service-lift-configs";
 
 let componentAssignmentsTableEnsured = false;
 
@@ -246,15 +250,18 @@ export const getInternalsAssignmentCatalog = createServerFn({ method: "GET" }).h
       }
 
       const elevatorSpec = (entry?.specs?.elevator || "").trim();
-      const liftActiveOptions = (entry?.activeOptions || [])
+      const yesOptionNames = (entry?.activeOptions || [])
         .filter((opt) => String(opt?.status || "YES").trim().toUpperCase() === "YES")
         .map((opt) => String(opt?.name || "").trim())
-        .filter((name) => /lift|elevator/i.test(name));
+        .filter(Boolean);
+      const serviceLiftOptions = extractNormalizedTcoServiceLiftOptions(yesOptionNames);
+      const serviceLiftSupplier = normalizeTcoServiceLiftSupplier(elevatorSpec);
 
-      if (elevatorSpec || liftActiveOptions.length > 0) {
+      if (elevatorSpec || serviceLiftOptions.some((o) => o !== "None")) {
         const liftPayload: ServiceLiftTcoProjectInput = {
           elevatorSpec: elevatorSpec || null,
-          activeOptionNames: liftActiveOptions,
+          serviceLiftOptions,
+          serviceLiftSupplier,
         };
         if (pKey) tcoLiftByProjectKey[pKey] = liftPayload;
         if (pName) tcoLiftByProjectName[pName] = liftPayload;
