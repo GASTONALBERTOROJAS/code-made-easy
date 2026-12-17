@@ -1530,8 +1530,8 @@ function ConversionPage() {
       logisticsCostPlatform: 3400,
       logisticsCostLift: 5200,
       complete: true,
-      country: p.country || p.installationCountry || "Spain",
-      installationCountry: p.installationCountry || p.country || "Spain",
+      country: p.installationCountry || p.location || p.masterScheduleData?.country || p.country || "",
+      installationCountry: p.installationCountry || p.location || p.masterScheduleData?.country || p.country || "",
       portOfDestination: p.destinationPort || p.portOfDestination || "",
       handlingFeeRate: Number(p.handlingFeeRate) || 0.02,
       towerTransportCost: Number(p.towerTransportCost) || 0,
@@ -4742,7 +4742,7 @@ function ConversionPage() {
   };
 
   const handleOpenNewPortDialog = (prefillName = "") => {
-    const projCountry = selectedProject?.installationCountry || selectedProject?.country || "Spain";
+    const projCountry = selectedProject?.installationCountry || selectedProject?.country || "";
     let defaultRegion: DischargePort["region"] = "Europe";
     if (projCountry === "Canada" || projCountry === "United States") defaultRegion = "North America";
     else if (projCountry === "Brazil") defaultRegion = "South America";
@@ -8744,7 +8744,7 @@ function ConversionPage() {
               <div className="flex items-center gap-2">
                 <Badge variant="outline" className="text-xs bg-background/80 py-1 px-2.5 flex items-center gap-1.5 font-mono">
                   <Globe className="h-3 w-3 text-primary" />
-                  <span>Site: {selectedProject.installationCountry || selectedProject.country || "Spain"}</span>
+                  <span>Site: {selectedProject.installationCountry || selectedProject.country || "—"}</span>
                 </Badge>
               </div>
             )}
