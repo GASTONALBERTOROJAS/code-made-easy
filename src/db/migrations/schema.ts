@@ -1072,9 +1072,12 @@ export const dbContractOverrideNotifications = schema03Entrega.table("db_contrac
   id: text("id").primaryKey(),
   projectId: text("project_id").notNull(),
   projectName: text("project_name"),
+  rfqId: text("rfq_id"),
+  manufacturerName: text("manufacturer_name"),
   componentType: text("component_type").notNull(), // 'steel' | 'flanges' | 'door_frames' | 'internals'
   originalContractId: text("original_contract_id"),
   overriddenContractId: text("overridden_contract_id").notNull(),
+  changeSummary: text("change_summary"),
   status: text("status").default("pending"), // 'pending' | 'approved' | 'rejected'
   changedBy: text("changed_by").default("Conversion User"),
   reason: text("reason"),

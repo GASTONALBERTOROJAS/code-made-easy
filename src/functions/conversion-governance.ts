@@ -3,28 +3,72 @@ import { db } from "@/db";
 import {
   dbContractOverrideNotifications,
   dbConversionProjects,
-  dbConversionRfqs
 } from "@/db/migrations/schema";
-import { eq, desc } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
+import {
+  ensureOverrideDetailColumns,
+  finalizeRfqOverridesAndNotifyInApp,
+  listOverrideNotifications,
+} from "@/server/conversion-override-service";
+import type {
+  OverrideComponentType,
+  OverrideNotificationSummary,
+} from "@/lib/rfq-override-helpers";
 
 // ============================================================
 // TYPES & SCHEMAS
 // ============================================================
-export interface ContractOverrideNotification {
-  id: string;
-  projectId: string;
-  projectName?: string | null;
-  componentType: "steel" | "flanges" | "door_frames" | "internals";
-  originalContractId?: string | null;
-  overriddenContractId: string;
-  status: "pending" | "approved" | "rejected";
-  changedBy?: string | null;
-  reason?: string | null;
-  createdAt?: string | null;
-  reviewedAt?: string | null;
-  reviewedBy?: string | null;
-}
+export type ContractOverrideNotification = OverrideNotificationSummary;
+
+const overrideComponentEnum = z.enum([
+  "steel",
+  "flanges",
+  "door_frames",
+  "internals",
+]);
+
+const recordOverrideSchema = z.object({
+  projectId: z.string().min(1),
+  projectName: z.string().optional(),
+  rfqId: z.string().optional(),
+  manufacturerName: z.string().optional(),
+  componentType: overrideComponentEnum,
+  originalContractId: z.string().optional(),
+  overriddenContractId: z.string().min(1),
+  changeSummary: z.string().optional(),
+  reason: z.string().optional(),
+  changedBy: z.string().optional(),
+});
+
+const finalizeRfqOverridesSchema = z.object({
+  rfqId: z.string().min(1),
+  projectId: z.string().min(1),
+  projectName: z.string().min(1),
+  manufacturerName: z.string(),
+  changedBy: z.string().min(1),
+  changedByRole: z.string().optional(),
+  overrides: z.array(
+    z.object({
+      componentType: overrideComponentEnum,
+      originalSummary: z.string().min(1),
+      finalSummary: z.string().min(1),
+      reason: z.string().min(1),
+      changeSummary: z.string().nullable().optional(),
+    }),
+  ),
+});
+
+const getOverridesForRoleSchema = z.object({
+  roleId: z.string().nullable().optional(),
+  isAdmin: z.boolean().optional(),
+});
+
+const reviewOverrideSchema = z.object({
+  notificationId: z.string().min(1),
+  action: z.enum(["approved", "rejected"]),
+  reviewedBy: z.string().min(1),
+});
 
 export interface PaintingSystemOption {
   code: string;
@@ -71,25 +115,7 @@ export const PAINTING_SYSTEMS_CATALOG: PaintingSystemOption[] = [
 export const getOverrideNotifications = createServerFn({ method: "GET" }).handler(
   async (): Promise<ContractOverrideNotification[]> => {
     try {
-      const records = await db
-        .select()
-        .from(dbContractOverrideNotifications)
-        .orderBy(desc(dbContractOverrideNotifications.createdAt));
-
-      return records.map(r => ({
-        id: r.id,
-        projectId: r.projectId,
-        projectName: r.projectName,
-        componentType: (r.componentType as any) || "steel",
-        originalContractId: r.originalContractId,
-        overriddenContractId: r.overriddenContractId,
-        status: (r.status as any) || "pending",
-        changedBy: r.changedBy,
-        reason: r.reason,
-        createdAt: r.createdAt ? new Date(r.createdAt).toISOString() : null,
-        reviewedAt: r.reviewedAt ? new Date(r.reviewedAt).toISOString() : null,
-        reviewedBy: r.reviewedBy
-      }));
+      return await listOverrideNotifications();
     } catch (error) {
       console.error("Error fetching contract override notifications:", error);
       return [];
@@ -97,34 +123,103 @@ export const getOverrideNotifications = createServerFn({ method: "GET" }).handle
   }
 );
 
+export const getOverrideNotificationsForRole = createServerFn({ method: "GET" })
+  .inputValidator((d: { roleId?: string | null; isAdmin?: boolean }) =>
+    getOverridesForRoleSchema.parse(d),
+  )
+  .handler(async ({ data }): Promise<ContractOverrideNotification[]> => {
+    try {
+      return await listOverrideNotifications({
+        roleId: data.roleId ?? null,
+        isAdmin: Boolean(data.isAdmin),
+      });
+    } catch (error) {
+      console.error("Error fetching role override notifications:", error);
+      return [];
+    }
+  });
+
 export const recordContractOverride = createServerFn({ method: "POST" })
   .inputValidator(
     (d: {
       projectId: string;
       projectName?: string;
-      componentType: "steel" | "flanges" | "door_frames" | "internals";
+      rfqId?: string;
+      manufacturerName?: string;
+      componentType: OverrideComponentType;
       originalContractId?: string;
       overriddenContractId: string;
+      changeSummary?: string;
       reason?: string;
       changedBy?: string;
-    }) => d
+    }) => recordOverrideSchema.parse(d),
   )
   .handler(async ({ data }) => {
+    await ensureOverrideDetailColumns();
     const id = `OVR-${data.componentType.toUpperCase()}-${Date.now()}`;
+    const now = new Date();
     await db.insert(dbContractOverrideNotifications).values({
       id,
       projectId: data.projectId,
       projectName: data.projectName || data.projectId,
+      rfqId: data.rfqId || null,
+      manufacturerName: data.manufacturerName || null,
       componentType: data.componentType,
       originalContractId: data.originalContractId || null,
       overriddenContractId: data.overriddenContractId,
+      changeSummary: data.changeSummary || null,
       status: "pending",
       changedBy: data.changedBy || "Conversion User",
       reason: data.reason || "Manual user override in Conversion module",
-      createdAt: new Date()
+      createdAt: now,
     });
 
-    return { success: true, id };
+    const notification: ContractOverrideNotification = {
+      id,
+      projectId: data.projectId,
+      projectName: data.projectName || data.projectId,
+      rfqId: data.rfqId || null,
+      manufacturerName: data.manufacturerName || null,
+      componentType: data.componentType,
+      originalContractId: data.originalContractId || null,
+      overriddenContractId: data.overriddenContractId,
+      changeSummary: data.changeSummary || null,
+      status: "pending",
+      changedBy: data.changedBy || "Conversion User",
+      reason: data.reason || "Manual user override in Conversion module",
+      createdAt: now.toISOString(),
+      reviewedAt: null,
+      reviewedBy: null,
+    };
+
+    return { success: true, id, notification };
+  });
+
+export const finalizeRfqOverrides = createServerFn({ method: "POST" })
+  .inputValidator(
+    (d: {
+      rfqId: string;
+      projectId: string;
+      projectName: string;
+      manufacturerName: string;
+      changedBy: string;
+      changedByRole?: string;
+      overrides: Array<{
+        componentType: OverrideComponentType;
+        originalSummary: string;
+        finalSummary: string;
+        reason: string;
+        changeSummary?: string | null;
+      }>;
+    }) => finalizeRfqOverridesSchema.parse(d),
+  )
+  .handler(async ({ data }) => {
+    const res = await finalizeRfqOverridesAndNotifyInApp(data);
+    return {
+      success: true,
+      createdOverrides: res.createdOverrides,
+      notifiedUsersCount: res.notifiedUsersCount,
+    };
   });
 
 export const reviewContractOverride = createServerFn({ method: "POST" })
@@ -133,7 +228,7 @@ export const reviewContractOverride = createServerFn({ method: "POST" })
       notificationId: string;
       action: "approved" | "rejected";
       reviewedBy: string;
-    }) => d
+    }) => reviewOverrideSchema.parse(d),
   )
   .handler(async ({ data }) => {
     await db

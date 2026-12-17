@@ -7,12 +7,24 @@ import {
   markUserNotificationRead,
   markAllUserNotificationsRead,
 } from "@/functions/notifications";
+import {
+  getOverrideNotificationsForRole,
+  reviewContractOverride,
+  type ContractOverrideNotification,
+} from "@/functions/conversion-governance";
+import {
+  isOverrideNotificationContent,
+  stripOverrideNotificationPrefix,
+} from "@/lib/rfq-override-helpers";
 
 interface NotificationsContextType {
   notifications: Notification[];
   unreadCount: number;
+  roleOverrides: ContractOverrideNotification[];
+  pendingOverridesCount: number;
   markAsRead: (id: string) => void;
   markAllAsRead: () => void;
+  reviewOverride: (id: string, action: "approved" | "rejected") => Promise<void>;
   refreshNotifications: () => Promise<void>;
   triggerMockAlert: (type: "gap" | "price_rise") => void;
   addNotification: (n: {
@@ -29,35 +41,88 @@ const NotificationsContext = createContext<NotificationsContextType | undefined>
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const { currentUser } = useRole();
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [roleOverrides, setRoleOverrides] = useState<ContractOverrideNotification[]>([]);
 
   const refreshNotifications = useCallback(async () => {
     try {
-      const rows = await getUserNotifications({ data: { userId: currentUser.id } });
-      const mapped: Notification[] = rows.map((r) => ({
-        id: r.id,
-        type: "mention",
-        severity: "INFO",
-        message: `${r.authorName} mentioned you in ${r.projectName}`,
-        context: [
-          `Project: ${r.projectName} (${r.projectKey})`,
-          `Comment: "${r.commentContent}"`,
-          `From: ${r.authorName} (${r.authorRole})`,
-        ],
-        relatedProjectId: r.projectKey,
-        isRead: r.isRead,
-        timestamp: r.createdAt || new Date().toISOString(),
-      }));
+      const [rows, overrides] = await Promise.all([
+        getUserNotifications({ data: { userId: currentUser.id } }),
+        getOverrideNotificationsForRole({
+          data: {
+            roleId: currentUser.roleId,
+            isAdmin: Boolean(currentUser.isAdmin),
+          },
+        }).catch(() => [] as ContractOverrideNotification[]),
+      ]);
+      const mapped: Notification[] = rows.map((r) => {
+        const isOverride = isOverrideNotificationContent(r.commentContent);
+        if (isOverride) {
+          return {
+            id: r.id,
+            type: "rfq_override",
+            severity: "HIGH",
+            message: stripOverrideNotificationPrefix(r.commentContent),
+            context: [
+              `Project: ${r.projectName} · RFQ: ${r.projectKey}`,
+              `Modified by: ${r.authorName} (${r.authorRole})`,
+            ],
+            relatedProjectId: r.projectKey,
+            isRead: r.isRead,
+            timestamp: r.createdAt || new Date().toISOString(),
+          };
+        }
+        return {
+          id: r.id,
+          type: "mention",
+          severity: "INFO",
+          message: `${r.authorName} mentioned you in ${r.projectName}`,
+          context: [
+            `Project: ${r.projectName} (${r.projectKey})`,
+            `Comment: "${r.commentContent}"`,
+            `From: ${r.authorName} (${r.authorRole})`,
+          ],
+          relatedProjectId: r.projectKey,
+          isRead: r.isRead,
+          timestamp: r.createdAt || new Date().toISOString(),
+        };
+      });
       setNotifications(mapped);
+      setRoleOverrides(overrides);
     } catch {
       // Keep current notifications if offline/loading
     }
-  }, [currentUser.id]);
+  }, [currentUser.id, currentUser.roleId, currentUser.isAdmin]);
 
   useEffect(() => {
     void refreshNotifications();
   }, [refreshNotifications]);
 
+  const pendingOverridesCount = roleOverrides.filter((o) => o.status === "pending").length;
   const unreadCount = notifications.filter((n) => !n.isRead).length;
+
+  const reviewOverride = async (id: string, action: "approved" | "rejected") => {
+    const reviewer = currentUser.name || currentUser.email || "Reviewer";
+    const reviewedAt = new Date().toISOString();
+    setRoleOverrides((prev) =>
+      prev.map((o) =>
+        o.id === id ? { ...o, status: action, reviewedBy: reviewer, reviewedAt } : o,
+      ),
+    );
+    try {
+      await reviewContractOverride({
+        data: { notificationId: id, action, reviewedBy: reviewer },
+      });
+      toast.success(
+        action === "approved"
+          ? "RFQ override acknowledged."
+          : "RFQ override flagged for follow-up.",
+      );
+    } catch (err) {
+      console.error("Failed to review contract override:", err);
+      toast.error("Could not save override review.");
+      void refreshNotifications();
+    }
+  };
 
   const markAsRead = (id: string) => {
     setNotifications((prev) =>
@@ -134,7 +199,18 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
 
   return (
     <NotificationsContext.Provider
-      value={{ notifications, unreadCount, markAsRead, markAllAsRead, refreshNotifications, triggerMockAlert, addNotification }}
+      value={{
+        notifications,
+        unreadCount,
+        roleOverrides,
+        pendingOverridesCount,
+        markAsRead,
+        markAllAsRead,
+        reviewOverride,
+        refreshNotifications,
+        triggerMockAlert,
+        addNotification,
+      }}
     >
       {children}
     </NotificationsContext.Provider>

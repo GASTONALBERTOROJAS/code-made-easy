@@ -60,11 +60,15 @@ import {
 import { useRole } from "@/lib/role";
 import {
   getOverrideNotifications,
-  recordContractOverride,
+  finalizeRfqOverrides,
   reviewContractOverride,
   requestTowerLogisticsQuote,
   PAINTING_SYSTEMS_CATALOG,
 } from "@/functions/conversion-governance";
+import {
+  formatContractSnapshotSummary,
+  type OverrideComponentType,
+} from "@/lib/rfq-override-helpers";
 import {
   getProjectTco,
   getTcoCatalogStats,
@@ -1832,6 +1836,9 @@ function ConversionPage() {
     reason: "",
     onConfirm: () => {},
   });
+  const [pendingRfqOverrides, setPendingRfqOverrides] = useState<
+    Partial<Record<OverrideComponentType, { originalSummary: string; reason: string }>>
+  >({});
 
   const totalBomSum = useMemo(() => {
     return newRfqBOM.reduce((sum, item) => sum + (Number(item.totalPrice) || 0), 0);
@@ -4072,6 +4079,87 @@ function ConversionPage() {
             toast.success(`${newId} scope updated successfully.`);
           }
         }
+        const overrideEntries: Array<{
+          componentType: OverrideComponentType;
+          originalSummary: string;
+          finalSummary: string;
+          reason: string;
+          changeSummary: string;
+        }> = [];
+        if (pendingRfqOverrides.steel) {
+          const finalSummary = formatContractSnapshotSummary({
+            provider: mfrSteel.map((a) => a.supplierName).filter(Boolean).join(", ") || mfrConfig.steelProvider || newRfqProvider,
+            contract: mfrSteel.map((a) => a.contractId).filter(Boolean).join(", ") || mfrConfig.steelContract || newRfqContract,
+            incoterm: mfrConfig.steelIncoterm || newRfqSteelIncoterm,
+          });
+          overrideEntries.push({
+            componentType: "steel",
+            originalSummary: pendingRfqOverrides.steel.originalSummary,
+            finalSummary,
+            reason: pendingRfqOverrides.steel.reason,
+            changeSummary: `${pendingRfqOverrides.steel.originalSummary} → ${finalSummary}`,
+          });
+        }
+        if (pendingRfqOverrides.flanges) {
+          const finalSummary = formatContractSnapshotSummary({
+            provider: mfrFlanges.map((a) => a.supplierName).filter(Boolean).join(", ") || mfrConfig.flangesProvider || newRfqFlangesProvider,
+            contract: mfrFlanges.map((a) => a.contractId).filter(Boolean).join(", ") || mfrConfig.flangesContract || newRfqFlangesContract,
+            incoterm: mfrConfig.flangesIncoterm || newRfqFlangesIncoterm,
+          });
+          overrideEntries.push({
+            componentType: "flanges",
+            originalSummary: pendingRfqOverrides.flanges.originalSummary,
+            finalSummary,
+            reason: pendingRfqOverrides.flanges.reason,
+            changeSummary: `${pendingRfqOverrides.flanges.originalSummary} → ${finalSummary}`,
+          });
+        }
+        if (pendingRfqOverrides.door_frames) {
+          const finalSummary = formatContractSnapshotSummary({
+            provider: mfrDoorFrames.map((a) => a.supplierName).filter(Boolean).join(", ") || mfrConfig.doorFramesProvider || newRfqDoorFramesProvider,
+            contract: mfrDoorFrames.map((a) => a.contractId).filter(Boolean).join(", ") || mfrConfig.doorFramesContract || newRfqDoorFramesContract,
+            incoterm: mfrConfig.doorFramesIncoterm || newRfqDoorFramesIncoterm,
+          });
+          overrideEntries.push({
+            componentType: "door_frames",
+            originalSummary: pendingRfqOverrides.door_frames.originalSummary,
+            finalSummary,
+            reason: pendingRfqOverrides.door_frames.reason,
+            changeSummary: `${pendingRfqOverrides.door_frames.originalSummary} → ${finalSummary}`,
+          });
+        }
+        if (pendingRfqOverrides.internals) {
+          const finalSummary = formatContractSnapshotSummary({
+            provider: mfrInternals.map((a) => a.supplierName).filter(Boolean).join(", ") || mfrConfig.internalsProvider || newRfqInternalsProvider,
+            contract: mfrInternals.map((a) => a.contractId).filter(Boolean).join(", ") || mfrConfig.internalsContract || newRfqInternalsContract,
+          });
+          overrideEntries.push({
+            componentType: "internals",
+            originalSummary: pendingRfqOverrides.internals.originalSummary,
+            finalSummary,
+            reason: pendingRfqOverrides.internals.reason,
+            changeSummary: `${pendingRfqOverrides.internals.originalSummary} → ${finalSummary}`,
+          });
+        }
+        if (overrideEntries.length > 0) {
+          finalizeRfqOverrides({
+            data: {
+              rfqId: newId,
+              projectId: newRfqProjectName,
+              projectName: newRfqProjectName,
+              manufacturerName: baseManuName,
+              changedBy: currentUser?.name || currentUser?.email || "Conversion User",
+              changedByRole: currentUser?.roleTitle || "Conversion",
+              overrides: overrideEntries,
+            },
+          })
+            .then((res) => {
+              if (res?.createdOverrides?.length > 0) {
+                setOverrideNotifications((prev) => [...res.createdOverrides, ...prev]);
+              }
+            })
+            .catch(console.error);
+        }
         newCreatedRfqs.push(newRfq);
       } catch (err) {
         console.error("Failed to save RFQ:", err);
@@ -4097,6 +4185,7 @@ function ConversionPage() {
     // Reset form states
     setActiveDraftId(null);
     setEditingPendingRfqId(null);
+    setPendingRfqOverrides({});
     setNewRfqProjectName("");
     setNewRfqManufacturers([]);
     setNewRfqProvider("");
@@ -9853,17 +9942,18 @@ function ConversionPage() {
                                 onConfirm: (reason) => {
                                   setIsSteelLocked(false);
                                   updateActiveTmContracts({ isSteelLocked: false });
-                                  recordContractOverride({
-                                    data: {
-                                      projectId: newRfqProjectName,
-                                      projectName: newRfqProjectName,
-                                      componentType: "steel",
-                                      originalContractId: newRfqContract || "CTR-DEFAULT-STEEL",
-                                      overriddenContractId: "OVERRIDE-UNLOCKED",
+                                  const originalSummary = formatContractSnapshotSummary({
+                                    provider: newRfqProvider,
+                                    contract: newRfqContract || "CTR-DEFAULT-STEEL",
+                                    incoterm: newRfqSteelIncoterm,
+                                  });
+                                  setPendingRfqOverrides((prev) => ({
+                                    ...prev,
+                                    steel: {
+                                      originalSummary: prev.steel?.originalSummary || originalSummary,
                                       reason,
-                                      changedBy: "procurement@nordex-online.com",
                                     },
-                                  }).catch(console.error);
+                                  }));
                                 },
                               });
                             } else {
@@ -10364,17 +10454,18 @@ function ConversionPage() {
                                 onConfirm: (reason) => {
                                   setIsSteelLocked(false);
                                   updateActiveTmContracts({ isSteelLocked: false });
-                                  recordContractOverride({
-                                    data: {
-                                      projectId: newRfqProjectName,
-                                      projectName: newRfqProjectName,
-                                      componentType: "steel",
-                                      originalContractId: newRfqContract || "CTR-DEFAULT-STEEL",
-                                      overriddenContractId: "OVERRIDE-UNLOCKED",
+                                  const originalSummary = formatContractSnapshotSummary({
+                                    provider: newRfqProvider,
+                                    contract: newRfqContract || "CTR-DEFAULT-STEEL",
+                                    incoterm: newRfqSteelIncoterm,
+                                  });
+                                  setPendingRfqOverrides((prev) => ({
+                                    ...prev,
+                                    steel: {
+                                      originalSummary: prev.steel?.originalSummary || originalSummary,
                                       reason,
-                                      changedBy: "procurement@nordex-online.com",
                                     },
-                                  }).catch(console.error);
+                                  }));
                                   addSteelAllocation();
                                 },
                               });
@@ -10452,17 +10543,18 @@ function ConversionPage() {
                                 onConfirm: (reason) => {
                                   setIsFlangesLocked(false);
                                   updateActiveTmContracts({ isFlangesLocked: false });
-                                  recordContractOverride({
-                                    data: {
-                                      projectId: newRfqProjectName,
-                                      projectName: newRfqProjectName,
-                                      componentType: "flanges",
-                                      originalContractId: newRfqFlangesContract || "CTR-DEFAULT-FLANGE",
-                                      overriddenContractId: "OVERRIDE-UNLOCKED",
+                                  const originalSummary = formatContractSnapshotSummary({
+                                    provider: newRfqFlangesProvider,
+                                    contract: newRfqFlangesContract || "CTR-DEFAULT-FLANGE",
+                                    incoterm: newRfqFlangesIncoterm,
+                                  });
+                                  setPendingRfqOverrides((prev) => ({
+                                    ...prev,
+                                    flanges: {
+                                      originalSummary: prev.flanges?.originalSummary || originalSummary,
                                       reason,
-                                      changedBy: "procurement@nordex-online.com",
                                     },
-                                  }).catch(console.error);
+                                  }));
                                 },
                               });
                             } else {
@@ -10984,17 +11076,18 @@ function ConversionPage() {
                                 onConfirm: (reason) => {
                                   setIsFlangesLocked(false);
                                   updateActiveTmContracts({ isFlangesLocked: false });
-                                  recordContractOverride({
-                                    data: {
-                                      projectId: newRfqProjectName,
-                                      projectName: newRfqProjectName,
-                                      componentType: "flanges",
-                                      originalContractId: newRfqFlangesContract || "CTR-DEFAULT-FLANGE",
-                                      overriddenContractId: "OVERRIDE-UNLOCKED",
+                                  const originalSummary = formatContractSnapshotSummary({
+                                    provider: newRfqFlangesProvider,
+                                    contract: newRfqFlangesContract || "CTR-DEFAULT-FLANGE",
+                                    incoterm: newRfqFlangesIncoterm,
+                                  });
+                                  setPendingRfqOverrides((prev) => ({
+                                    ...prev,
+                                    flanges: {
+                                      originalSummary: prev.flanges?.originalSummary || originalSummary,
                                       reason,
-                                      changedBy: "procurement@nordex-online.com",
                                     },
-                                  }).catch(console.error);
+                                  }));
                                   addFlangesAllocation();
                                 },
                               });
@@ -11072,23 +11165,18 @@ function ConversionPage() {
                                 onConfirm: (reason) => {
                                   setIsDoorFramesLocked(false);
                                   updateActiveTmContracts({ isDoorFramesLocked: false });
-                                  recordContractOverride({
-                                    data: {
-                                      projectId: newRfqProjectName,
-                                      projectName: newRfqProjectName,
-                                      componentType: "door_frames",
-                                      originalContractId: newRfqDoorFramesContract || "CTR-DEFAULT-DF",
-                                      overriddenContractId: "OVERRIDE-UNLOCKED",
+                                  const originalSummary = formatContractSnapshotSummary({
+                                    provider: newRfqDoorFramesProvider,
+                                    contract: newRfqDoorFramesContract || "CTR-DEFAULT-DF",
+                                    incoterm: newRfqDoorFramesIncoterm,
+                                  });
+                                  setPendingRfqOverrides((prev) => ({
+                                    ...prev,
+                                    door_frames: {
+                                      originalSummary: prev.door_frames?.originalSummary || originalSummary,
                                       reason,
-                                      changedBy: "procurement@nordex-online.com",
                                     },
-                                  })
-                                    .then((res: any) => {
-                                      if (res?.notification) {
-                                        setOverrideNotifications((prev) => [res.notification, ...prev]);
-                                      }
-                                    })
-                                    .catch(console.error);
+                                  }));
                                 },
                               });
                             } else {
@@ -11610,17 +11698,18 @@ function ConversionPage() {
                                 onConfirm: (reason) => {
                                   setIsDoorFramesLocked(false);
                                   updateActiveTmContracts({ isDoorFramesLocked: false });
-                                  recordContractOverride({
-                                    data: {
-                                      projectId: newRfqProjectName,
-                                      projectName: newRfqProjectName,
-                                      componentType: "door_frames",
-                                      originalContractId: newRfqDoorFramesContract || "CTR-DEFAULT-DF",
-                                      overriddenContractId: "OVERRIDE-UNLOCKED",
+                                  const originalSummary = formatContractSnapshotSummary({
+                                    provider: newRfqDoorFramesProvider,
+                                    contract: newRfqDoorFramesContract || "CTR-DEFAULT-DF",
+                                    incoterm: newRfqDoorFramesIncoterm,
+                                  });
+                                  setPendingRfqOverrides((prev) => ({
+                                    ...prev,
+                                    door_frames: {
+                                      originalSummary: prev.door_frames?.originalSummary || originalSummary,
                                       reason,
-                                      changedBy: "procurement@nordex-online.com",
                                     },
-                                  }).catch(console.error);
+                                  }));
                                   addDoorFramesAllocation();
                                 },
                               });
@@ -11689,24 +11778,17 @@ function ConversionPage() {
                                   onConfirm: (reason) => {
                                     setIsInternalsLocked(false);
                                     updateActiveTmContracts({ isInternalsLocked: false });
-                                    recordContractOverride({
-                                      data: {
-                                        projectId: newRfqProjectName,
-                                        projectName: newRfqProjectName,
-                                        componentType: "internals",
-                                        originalContractId:
-                                          newRfqInternalsAllocations[0]?.contractId || "CTR-DEFAULT-INT",
-                                        overriddenContractId: "OVERRIDE-UNLOCKED",
+                                    const originalSummary = formatContractSnapshotSummary({
+                                      provider: newRfqInternalsAllocations[0]?.supplierName || newRfqInternalsProvider,
+                                      contract: newRfqInternalsAllocations[0]?.contractId || newRfqInternalsContract || "CTR-DEFAULT-INT",
+                                    });
+                                    setPendingRfqOverrides((prev) => ({
+                                      ...prev,
+                                      internals: {
+                                        originalSummary: prev.internals?.originalSummary || originalSummary,
                                         reason,
-                                        changedBy: "procurement@nordex-online.com",
                                       },
-                                    })
-                                      .then((res: any) => {
-                                        if (res?.notification) {
-                                          setOverrideNotifications((prev) => [res.notification, ...prev]);
-                                        }
-                                      })
-                                      .catch(console.error);
+                                    }));
                                   },
                                 });
                               } else {
@@ -14480,8 +14562,13 @@ function ConversionPage() {
                             </TableCell>
                             <TableCell className="py-2.5">
                               <div className="font-semibold text-foreground">{notif.projectName || notif.projectId}</div>
+                              {(notif.rfqId || notif.manufacturerName) && (
+                                <div className="text-[10px] text-primary font-mono">
+                                  {[notif.rfqId, notif.manufacturerName].filter(Boolean).join(" · ")}
+                                </div>
+                              )}
                               <div className="text-[10px] text-muted-foreground font-mono">
-                                {new Date(notif.createdAt).toLocaleString()}
+                                {notif.createdAt ? new Date(notif.createdAt).toLocaleString() : "—"}
                               </div>
                             </TableCell>
                             <TableCell className="py-2.5">
@@ -14493,10 +14580,10 @@ function ConversionPage() {
                                   {formatContractRef(notif.originalContractId, compNorm)}
                                 </span>
                                 <span
-                                  title={notif.newContractId || "Custom"}
+                                  title={notif.overriddenContractId || notif.newContractId || "Custom"}
                                   className="font-mono text-primary font-semibold truncate max-w-[230px]"
                                 >
-                                  ➔ {formatContractRef(notif.newContractId || "Custom", compNorm)}
+                                  ➔ {formatContractRef(notif.overriddenContractId || notif.newContractId || "Custom", compNorm)}
                                 </span>
                               </div>
                             </TableCell>
@@ -14504,8 +14591,24 @@ function ConversionPage() {
                               <div className="italic text-foreground/90" title={notif.reason}>
                                 &ldquo;{notif.reason || "No justification provided"}&rdquo;
                               </div>
-                              <div className="text-[10px] text-muted-foreground mt-0.5">
-                                Modified by: <span className="font-medium text-foreground">{notif.userEmail || "procurement"}</span>
+                              <div className="text-[10px] text-muted-foreground mt-0.5 flex items-center gap-2 flex-wrap">
+                                <span>
+                                  Modified by: <span className="font-medium text-foreground">{notif.changedBy || notif.userEmail || "Conversion"}</span>
+                                </span>
+                                {notif.status && (
+                                  <Badge
+                                    variant="outline"
+                                    className={`text-[9px] uppercase ${
+                                      notif.status === "approved"
+                                        ? "border-emerald-500/40 text-emerald-600 dark:text-emerald-400"
+                                        : notif.status === "rejected"
+                                          ? "border-destructive/40 text-destructive"
+                                          : "border-amber-500/40 text-amber-600 dark:text-amber-400"
+                                    }`}
+                                  >
+                                    {notif.status}
+                                  </Badge>
+                                )}
                               </div>
                             </TableCell>
                           </TableRow>

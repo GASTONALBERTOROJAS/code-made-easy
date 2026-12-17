@@ -6,7 +6,8 @@ import { NotificationCenter } from "./notification-center";
 
 export function NotificationBell() {
   const [isOpen, setIsOpen] = useState(false);
-  const { unreadCount } = useNotifications();
+  const { unreadCount, pendingOverridesCount } = useNotifications();
+  const totalBadgeCount = unreadCount + pendingOverridesCount;
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Close when clicking outside
@@ -29,9 +30,9 @@ export function NotificationBell() {
         onClick={() => setIsOpen(!isOpen)}
       >
         <Bell className="h-[18px] w-[18px]" strokeWidth={1.75} />
-        {unreadCount > 0 && (
+        {totalBadgeCount > 0 && (
           <span className="absolute top-1.5 right-1.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-primary text-[9px] font-bold text-primary-foreground ring-2 ring-background">
-            {unreadCount > 9 ? "9+" : unreadCount}
+            {totalBadgeCount > 9 ? "9+" : totalBadgeCount}
           </span>
         )}
       </Button>
