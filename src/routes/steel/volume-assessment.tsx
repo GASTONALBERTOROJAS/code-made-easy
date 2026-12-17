@@ -50,6 +50,7 @@ import {
   upsertSteelVolumeCra,
   deleteSteelVolumeCra,
   syncSteelCraConsumption,
+  syncSteelCraLedgerFromContracts,
   type SteelVolumeAssessmentResponse,
   type EnrichedSteelVolumeCra,
   type ImportSteelVolumeSnapshotInput,
@@ -140,6 +141,7 @@ function SteelVolumeAssessmentPage() {
   const [craModalOpen, setCraModalOpen] = useState(false);
   const [savingCra, setSavingCra] = useState(false);
   const [syncingCras, setSyncingCras] = useState(false);
+  const [syncingLedgerFromContracts, setSyncingLedgerFromContracts] = useState(false);
   const [craForm, setCraForm] = useState<CraFormState>({
     craRegion: "CN",
     contractName: "",
@@ -331,6 +333,32 @@ function SteelVolumeAssessmentPage() {
       toast.error("Failed to save CRA: " + (err instanceof Error ? err.message : String(err)));
     } finally {
       setSavingCra(false);
+    }
+  };
+
+  const handleSyncLedgerFromContracts = async () => {
+    if (!payload.activeSnapshot) return;
+    setSyncingLedgerFromContracts(true);
+    try {
+      const res = await syncSteelCraLedgerFromContracts({
+        data: { snapshotId: payload.activeSnapshot.id },
+      });
+      const fresh = await getSteelVolumeAssessment({
+        data: { snapshotId: payload.activeSnapshot.id },
+      });
+      setPayload(fresh);
+      toast.success(
+        `CRA Ledger aligned with ${res.syncedCount} Steel contract(s)${
+          res.removedLegacyCount > 0 ? ` (${res.removedLegacyCount} legacy row(s) replaced)` : ""
+        }.`,
+      );
+    } catch (err: unknown) {
+      toast.error(
+        "Failed to sync CRA Ledger from Steel Contracts: " +
+          (err instanceof Error ? err.message : String(err)),
+      );
+    } finally {
+      setSyncingLedgerFromContracts(false);
     }
   };
 
@@ -1379,6 +1407,17 @@ function SteelVolumeAssessmentPage() {
                   <Button
                     size="sm"
                     variant="outline"
+                    disabled={syncingLedgerFromContracts}
+                    onClick={() => void handleSyncLedgerFromContracts()}
+                    className="h-8 text-xs gap-1.5"
+                    title="Align CRA Contracts Ledger rows with all uploaded Steel Contracts (Total, Consumed, Remaining, SPOT)"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${syncingLedgerFromContracts ? "animate-spin" : ""}`} />
+                    {syncingLedgerFromContracts ? "Syncing Contracts..." : "Sync from Steel Contracts"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
                     disabled={syncingCras}
                     onClick={() => void handleSyncCraConsumption()}
                     className="h-8 text-xs gap-1.5"
@@ -1403,14 +1442,11 @@ function SteelVolumeAssessmentPage() {
                     <tr className="bg-muted/60 text-[10.5px] uppercase text-muted-foreground border-b border-border">
                       <th className="px-3 py-2 text-left">CRA Region</th>
                       <th className="px-3 py-2 text-left">Contract</th>
-                      <th className="px-3 py-2 text-right">CRA Vol (MT)</th>
-                      <th className="px-3 py-2 text-right">SPOT Alloc (MT)</th>
-                      <th className="px-3 py-2 text-right">Before (MT)</th>
-                      <th className="px-3 py-2 text-right">Current Month</th>
-                      <th className="px-3 py-2 text-right">Total Consumed</th>
-                      <th className="px-3 py-2 text-right">To Be Consumed</th>
-                      <th className="px-3 py-2 text-left">Last Shipment</th>
-                      <th className="px-3 py-2 text-left">EXW Covered</th>
+                      <th className="px-3 py-2 text-right">Total Contract Vol (MT)</th>
+                      <th className="px-3 py-2 text-right">Consumed Vol (MT)</th>
+                      <th className="px-3 py-2 text-right">Remaining Vol (MT)</th>
+                      <th className="px-3 py-2 text-right">SPOT Vol (MT)</th>
+                      <th className="px-3 py-2 text-left">Valid Until / Last Ship.</th>
                       <th className="px-3 py-2 text-right">Actions</th>
                     </tr>
                   </thead>
@@ -1431,7 +1467,7 @@ function SteelVolumeAssessmentPage() {
                             {linked && (
                               <div className="text-[10px] text-emerald-700 dark:text-emerald-400 flex items-center gap-1 font-normal">
                                 <Link2 className="w-2.5 h-2.5" />
-                                Linked: {linked.contractName}
+                                {linked.supplierName}
                                 {c.autoTrackedContractMt > 0 && (
                                   <span className="ml-1 font-mono text-blue-700 dark:text-blue-400">
                                     (Auto: {fmtMt(c.autoTrackedContractMt)} MT)
@@ -1443,26 +1479,20 @@ function SteelVolumeAssessmentPage() {
                           <td className="px-3 py-2 text-right font-mono font-semibold">
                             {fmtMt(c.volumeForYearMt)}
                           </td>
-                          <td className="px-3 py-2 text-right font-mono text-amber-700 dark:text-amber-400">
-                            {c.spotAllocationMt > 0 ? fmtMt(c.spotAllocationMt) : "—"}
-                          </td>
-                          <td className="px-3 py-2 text-right font-mono text-muted-foreground">
-                            {fmtMt(c.consumedBeforeMt)}
-                          </td>
-                          <td className="px-3 py-2 text-right font-mono text-muted-foreground">
-                            {fmtMt(c.consumedCurrentMonthMt)}
-                          </td>
-                          <td className="px-3 py-2 text-right font-mono">
+                          <td
+                            className="px-3 py-2 text-right font-mono"
+                            title={`Before: ${fmtMt(c.consumedBeforeMt)} MT + Current/Auto: ${fmtMt(c.consumedCurrentMonthMt)} MT`}
+                          >
                             {fmtMt(c.totalConsumedMt)}
                           </td>
                           <td className="px-3 py-2 text-right font-mono font-bold text-primary">
                             {fmtMt(c.remainingMt)}
                           </td>
-                          <td className="px-3 py-2 font-mono text-[11px] text-muted-foreground">
-                            {c.lastShipmentDate || "—"}
+                          <td className="px-3 py-2 text-right font-mono text-amber-700 dark:text-amber-400">
+                            {c.spotAllocationMt > 0 ? fmtMt(c.spotAllocationMt) : "—"}
                           </td>
                           <td className="px-3 py-2 font-mono text-[11px] text-muted-foreground">
-                            {c.projectExwCoveredDate || "—"}
+                            {c.lastShipmentDate || "—"}
                           </td>
                           <td className="px-3 py-2 text-right">
                             <div className="inline-flex items-center gap-1">
@@ -1490,6 +1520,28 @@ function SteelVolumeAssessmentPage() {
                       );
                     })}
                   </tbody>
+                  {payload.cras.length > 0 && (
+                    <tfoot>
+                      <tr className="bg-muted/50 border-t border-border font-bold text-foreground">
+                        <td className="px-3 py-2.5" colSpan={2}>
+                          TOTAL ({payload.cras.length} Contracts)
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono">
+                          {fmtMt(payload.cras.reduce((s, c) => s + (Number(c.volumeForYearMt) || 0), 0))}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono">
+                          {fmtMt(payload.cras.reduce((s, c) => s + (Number(c.totalConsumedMt) || 0), 0))}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono text-primary">
+                          {fmtMt(payload.cras.reduce((s, c) => s + (Number(c.remainingMt) || 0), 0))}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono text-amber-700 dark:text-amber-400">
+                          {fmtMt(payload.cras.reduce((s, c) => s + (Number(c.spotAllocationMt) || 0), 0))}
+                        </td>
+                        <td colSpan={2} />
+                      </tr>
+                    </tfoot>
+                  )}
                 </table>
               </div>
             </Card>

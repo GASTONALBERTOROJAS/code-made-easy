@@ -14,6 +14,10 @@ import {
   loadMtfPlateWeightsMap,
   resolveMtfPlateWeight,
 } from "@/server/steel-mtf-weights";
+import {
+  syncCraLedgerWithSteelContracts,
+  type SyncCraLedgerFromContractsResult,
+} from "@/server/steel-cra-ledger-sync";
 
 export type SteelVolumeSnapshotRecord = typeof dbSteelVolumeSnapshots.$inferSelect;
 export type SteelVolumeLineRecord = typeof dbSteelVolumeLines.$inferSelect;
@@ -359,6 +363,12 @@ export const syncSteelCraConsumption = createServerFn({ method: "POST" })
     }
 
     return { updatedCount };
+  });
+
+export const syncSteelCraLedgerFromContracts = createServerFn({ method: "POST" })
+  .inputValidator((d: SyncSteelCraConsumptionInput) => syncCraConsumptionSchema.parse(d))
+  .handler(async ({ data }): Promise<SyncCraLedgerFromContractsResult> => {
+    return await syncCraLedgerWithSteelContracts(data.snapshotId);
   });
 
 const deleteCraSchema = z.object({
