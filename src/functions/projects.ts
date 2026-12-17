@@ -3,22 +3,29 @@ import { db } from "../db";
 import { dbMasterSchedule03Entrega as dbMasterSchedule, dbProjectCbamCosts } from "../db/migrations/schema";
 import { isNotNull, desc, and, eq } from "drizzle-orm";
 import { calculateDomesticExportClassification } from "../lib/classification";
+import {
+  loadMtfPlateWeightsMap,
+  resolveMtfPlateWeight,
+} from "../server/steel-mtf-weights";
 
 export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handler(async () => {
-  const data = await db
-    .select({
-      ms: dbMasterSchedule,
-      cbam: dbProjectCbamCosts
-    })
-    .from(dbMasterSchedule)
-    .leftJoin(dbProjectCbamCosts, eq(dbMasterSchedule.projectKey, dbProjectCbamCosts.projectKey))
-    .where(
-      and(
-        isNotNull(dbMasterSchedule.projectName),
-        eq(dbMasterSchedule.itemCode, "04_3_0") // STRICTLY ONLY EXWORKS
+  const [data, mtfMap] = await Promise.all([
+    db
+      .select({
+        ms: dbMasterSchedule,
+        cbam: dbProjectCbamCosts
+      })
+      .from(dbMasterSchedule)
+      .leftJoin(dbProjectCbamCosts, eq(dbMasterSchedule.projectKey, dbProjectCbamCosts.projectKey))
+      .where(
+        and(
+          isNotNull(dbMasterSchedule.projectName),
+          eq(dbMasterSchedule.itemCode, "04_3_0") // STRICTLY ONLY EXWORKS
+        )
       )
-    )
-    .orderBy(desc(dbMasterSchedule.msIndex)); // Sort by msIndex descending to get latest first
+      .orderBy(desc(dbMasterSchedule.msIndex)), // Sort by msIndex descending to get latest first
+    loadMtfPlateWeightsMap(),
+  ]);
 
   // Deduplicate by projectName and aggregate factories
   const uniqueProjectsMap = new Map();
@@ -65,6 +72,24 @@ export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handl
 
     const calculatedWTG: number = Number(Array.from(group.factories.values()).reduce((sum: any, count: any) => Number(sum) + Number(count), 0));
     const aggregatedTowers: Array<{ model: string; count: number }> = Array.from(group.towers.entries()).map((entry: any) => ({ model: String(entry[0]), count: Number(entry[1]) }));
+    const effectiveNumTowers = calculatedWTG > 0 ? calculatedWTG : (Number(row.wtgTotal) || 0);
+
+    // Compute real net steel plates tonnage from MTF Drawings (fail-closed to 0 if missing; never invent 250t)
+    let mtfSteelNetT = 0;
+    if (aggregatedTowers.length > 0) {
+      for (const t of aggregatedTowers) {
+        const hit = resolveMtfPlateWeight(t.model, mtfMap);
+        if (hit && hit.platesNetMt > 0) {
+          mtfSteelNetT += hit.platesNetMt * t.count;
+        }
+      }
+    } else if (row.fullTower && effectiveNumTowers > 0) {
+      const hit = resolveMtfPlateWeight(row.fullTower, mtfMap);
+      if (hit && hit.platesNetMt > 0) {
+        mtfSteelNetT = hit.platesNetMt * effectiveNumTowers;
+      }
+    }
+    const roundedSteelNetT = Math.round(mtfSteelNetT);
 
     return {
       id: row.projectKey || "UNK",
@@ -75,7 +100,7 @@ export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handl
       destination: row.country || "Unknown",
       towerType: row.fullTower || "Generic", // Keeping for backwards compatibility
       towers: aggregatedTowers,
-      numTowers: calculatedWTG > 0 ? calculatedWTG : (Number(row.wtgTotal) || 0),
+      numTowers: effectiveNumTowers,
       status: ((row.projectStatus?.toLowerCase().replace(/[-\s]+/g, '_') === "sig") ? "approved" : (row.projectStatus?.toLowerCase().replace(/[-\s]+/g, '_') as any)) || "cao",
       deliveryDate: "2026-12-01",
       contractAssignments: [] as any[],
@@ -83,14 +108,14 @@ export const getMasterScheduleProjects = createServerFn({ method: "GET" }).handl
       supplier1Count: supplier1[1] as number,
       supplier2Name: supplier2[0] as string,
       supplier2Count: supplier2[1] as number,
-      steelRequiredT: (calculatedWTG > 0 ? calculatedWTG : (Number(row.wtgTotal) || 0)) * 250,
-      flangesRequiredT: (calculatedWTG > 0 ? calculatedWTG : (Number(row.wtgTotal) || 0)) * 25,
-      flangesRequiredSets: (calculatedWTG > 0 ? calculatedWTG : (Number(row.wtgTotal) || 0)),
-      doorFramesRequiredSets: (calculatedWTG > 0 ? calculatedWTG : (Number(row.wtgTotal) || 0)),
+      steelRequiredT: roundedSteelNetT,
+      flangesRequiredT: effectiveNumTowers * 25,
+      flangesRequiredSets: effectiveNumTowers,
+      doorFramesRequiredSets: effectiveNumTowers,
       plateSpecs: { thickness: 40, weight: 12000, length: 15 },
       exworksSchedule: [{
         month: String(row.orderIntakeDate || row.acInstallationStart || "2026-06-01").slice(0, 7),
-        tonnage: (calculatedWTG > 0 ? calculatedWTG : (Number(row.wtgTotal) || 0)) * 250
+        tonnage: roundedSteelNetT
       }],
       spotRequired: false,
       volumeShortfall: false,
