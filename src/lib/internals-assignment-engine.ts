@@ -5,6 +5,11 @@ import {
   type ServiceLiftNormMode,
   type ServiceLiftPriceConfig,
 } from "./service-lift-configs";
+import {
+  computeFireSystemConfiguredPrice,
+  type FireSystemPriceConfig,
+  type FireSystemSelection,
+} from "./fire-detection-configs";
 
 export interface CatalogPricelistItemSummary {
   towerModel: string;
@@ -24,6 +29,7 @@ export interface CatalogPricelistItemSummary {
   unitPriceCny?: number | null;
   weightKg?: number | null;
   liftPrices?: ServiceLiftPriceConfig | null;
+  fireSystemPrices?: FireSystemPriceConfig | null;
 }
 
 export interface CatalogAnchorCageFetEntry {
@@ -932,5 +938,60 @@ export function resolveLogisticsAgreementForLot(params: {
     tierLabel: formatTierLabel(tier),
     costPerSet: costEur,
     currency: tier.currency || bestMatch.currency || "EUR",
+  };
+}
+
+export function resolveFireSystemMaterialCostForTower(
+  pricelist: CatalogPricelistOption | null | undefined,
+  towerModel: string | null | undefined,
+  selection: FireSystemSelection,
+): {
+  found: boolean;
+  materialCostPerSet: number;
+  breakdown: Array<{ code: "A" | "B"; label: string; sapNo: string | null; priceEur: number }>;
+  missingReason?: string;
+} {
+  if (selection === "none") {
+    return { found: true, materialCostPerSet: 0, breakdown: [] };
+  }
+  if (!pricelist || !towerModel) {
+    return {
+      found: false,
+      materialCostPerSet: 0,
+      breakdown: [],
+      missingReason: "Missing Fire Detection pricelist or tower model.",
+    };
+  }
+
+  const targetNorm = normalizeFullTowerForComparison(towerModel);
+  const matched = pricelist.items.find((it) => {
+    const itFull = normalizeFullTowerForComparison(it.fullTowerName || it.towerModel);
+    const itShort = normalizeFullTowerForComparison(it.towerModel);
+    return itFull === targetNorm || itShort === targetNorm;
+  });
+
+  if (!matched || !matched.fireSystemPrices) {
+    return {
+      found: false,
+      materialCostPerSet: 0,
+      breakdown: [],
+      missingReason: `No Fire Detection / Extinction quote found for ${towerModel}.`,
+    };
+  }
+
+  const calc = computeFireSystemConfiguredPrice(matched.fireSystemPrices, selection);
+  if (!calc.available || calc.totalEur === null) {
+    return {
+      found: false,
+      materialCostPerSet: 0,
+      breakdown: [],
+      missingReason: calc.missingReason,
+    };
+  }
+
+  return {
+    found: true,
+    materialCostPerSet: calc.totalEur,
+    breakdown: calc.breakdown,
   };
 }

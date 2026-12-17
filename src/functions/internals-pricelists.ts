@@ -14,6 +14,7 @@ import {
   dbInternalsAnchorCageFetMap,
 } from "@/db/migrations/schema";
 import { INTERNALS_CATEGORIES } from "@/lib/types";
+import type { FireSystemPriceConfig } from "@/lib/fire-detection-configs";
 import {
   CANONICAL_MATRIX_COUNTRIES,
   normalizeIncotermCode,
@@ -142,6 +143,7 @@ export interface ComparisonSupplierQuote {
   totalWeightKg?: number | null;
   countryPrices?: CountryPricesMap | null;
   liftPrices?: ServiceLiftPriceConfig | null;
+  fireSystemPrices?: FireSystemPriceConfig | null;
   availability?: "available" | "not_available";
 }
 
@@ -273,6 +275,16 @@ const serviceLiftPricesSchema = z
   .optional()
   .nullable();
 
+const fireSystemPricesSchema = z
+  .object({
+    detectionSapNo: z.string().nullable(),
+    detectionPriceEur: z.number().nullable(),
+    extinctionSapNo: z.string().nullable(),
+    extinctionPriceEur: z.number().nullable(),
+  })
+  .optional()
+  .nullable();
+
 export const importPricelistItemsSchema = z.object({
   pricelistId: z.string().optional(),
   supplierId: z.string().optional(),
@@ -305,6 +317,7 @@ export const importPricelistItemsSchema = z.object({
         .optional()
         .nullable(),
       liftPrices: serviceLiftPricesSchema,
+      fireSystemPrices: fireSystemPricesSchema,
       productionTimeMinWeeks: z.number().int().min(0).max(104).optional().nullable(),
       productionTimeMaxWeeks: z.number().int().min(0).max(104).optional().nullable(),
     })
@@ -341,6 +354,7 @@ export const previewPricelistDiffSchema = z.object({
         .optional()
         .nullable(),
       liftPrices: serviceLiftPricesSchema,
+      fireSystemPrices: fireSystemPricesSchema,
       productionTimeMinWeeks: z.number().int().min(0).max(104).optional().nullable(),
       productionTimeMaxWeeks: z.number().int().min(0).max(104).optional().nullable(),
     })
@@ -381,6 +395,20 @@ export interface PricelistDiffSummary {
 // --- SERVER FUNCTIONS ---
 
 // 1. Get All Pricelists
+export const getMasterScheduleTowerNames = createServerFn({ method: "GET" }).handler(
+  async (): Promise<string[]> => {
+    const rows = await db
+      .selectDistinct({ fullTower: dbMasterSchedule03Entrega.fullTower })
+      .from(dbMasterSchedule03Entrega)
+      .where(isNotNull(dbMasterSchedule03Entrega.fullTower))
+      .orderBy(asc(dbMasterSchedule03Entrega.fullTower));
+
+    return rows
+      .map((r) => (r.fullTower || "").trim())
+      .filter((t) => t.length > 0);
+  },
+);
+
 export const getInternalsPricelists = createServerFn({ method: "GET" })
   .handler(async (): Promise<{ pricelists: PricelistHeader[]; categories: string[] }> => {
     try {
@@ -1081,6 +1109,7 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
                 totalWeightKg: sumWeightKg > 0 ? Math.round(sumWeightKg * 10) / 10 : null,
                 countryPrices: normalizedCountryPrices,
                 liftPrices: firstMatched.liftPrices ?? null,
+                fireSystemPrices: firstMatched.fireSystemPrices ?? null,
                 availability: isExplicitNotAvail ? "not_available" : "available",
               };
             }
@@ -1143,7 +1172,7 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
         }
 
         const hasAnyLiftMatrix = rows.some((r) =>
-          Object.values(r.quotes).some((q) => Boolean(q.liftPrices))
+          Object.values(r.quotes).some((q) => Boolean(q.liftPrices) || Boolean(q.fireSystemPrices))
         );
         rows.sort((a, b) => {
           const useFull = availableCountries.length > 0 || hasAnyLiftMatrix;
@@ -1933,6 +1962,7 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
               comments: item.comments ?? undefined,
               ...(item.countryPrices !== undefined ? { countryPrices: item.countryPrices } : {}),
               ...(item.liftPrices !== undefined ? { liftPrices: item.liftPrices } : {}),
+              ...(item.fireSystemPrices !== undefined ? { fireSystemPrices: item.fireSystemPrices } : {}),
               ...(item.productionTimeMinWeeks !== undefined
                 ? { productionTimeMinWeeks: item.productionTimeMinWeeks }
                 : {}),
@@ -1968,6 +1998,7 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
             comments: item.comments ?? null,
             countryPrices: item.countryPrices ?? null,
             liftPrices: item.liftPrices ?? null,
+            fireSystemPrices: item.fireSystemPrices ?? null,
             productionTimeMinWeeks: item.productionTimeMinWeeks ?? null,
             productionTimeMaxWeeks: item.productionTimeMaxWeeks ?? null,
           });
@@ -2082,6 +2113,7 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
         hollowPrice: number;
         unitPriceExw: number | null;
         liftPrices: ServiceLiftPriceConfig | null;
+        fireSystemPrices: FireSystemPriceConfig | null;
       }> = [];
 
       if (activeExistingPl) {
@@ -2095,6 +2127,7 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
             hollowPrice: dbInternalsPricelistItems.hollowPrice,
             unitPriceExw: dbInternalsPricelistItems.unitPriceExw,
             liftPrices: dbInternalsPricelistItems.liftPrices,
+            fireSystemPrices: dbInternalsPricelistItems.fireSystemPrices,
           })
           .from(dbInternalsPricelistItems)
           .where(eq(dbInternalsPricelistItems.pricelistId, activeExistingPl.id))
@@ -2167,6 +2200,85 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
         // Safe fallback when category alias changed componentName (e.g. "LV-Cables" vs "Supply Cable (LV)")
         if (!matched && (towerCounts.get(normTower) || 0) === 1) {
           matched = mapByTowerOnly.get(normTower);
+        }
+
+        // Fire Detection & Extinction dual-cable diff: validate Detection (A) and Extinction (B) individually
+        if (item.fireSystemPrices && typeof item.fireSystemPrices === "object") {
+          const prevFp = matched?.fireSystemPrices ?? null;
+          const displayTower = item.fullTowerName || item.towerModel;
+          const fireFields: ReadonlyArray<{
+            label: string;
+            getPrice: (fp: FireSystemPriceConfig | null | undefined) => number | null | undefined;
+            getSap: (fp: FireSystemPriceConfig | null | undefined) => string | null | undefined;
+          }> = [
+            {
+              label: "A — Fire Detection System",
+              getPrice: (fp) => fp?.detectionPriceEur,
+              getSap: (fp) => fp?.detectionSapNo,
+            },
+            {
+              label: "B — Fire Extinction System",
+              getPrice: (fp) => fp?.extinctionPriceEur,
+              getSap: (fp) => fp?.extinctionSapNo,
+            },
+          ];
+
+          for (const field of fireFields) {
+            const rawNew = field.getPrice(item.fireSystemPrices);
+            const rawPrev = field.getPrice(prevFp);
+            const hasNew = rawNew !== null && rawNew !== undefined && rawNew > 0;
+            const hasPrev = rawPrev !== null && rawPrev !== undefined && rawPrev > 0;
+            if (!hasNew && !hasPrev) continue;
+
+            const newVal = hasNew ? Number(Number(rawNew).toFixed(2)) : 0;
+            const prevVal = hasPrev ? Number(Number(rawPrev).toFixed(2)) : null;
+            const sapCode = field.getSap(item.fireSystemPrices) ?? field.getSap(prevFp) ?? null;
+
+            if (matched && prevVal !== null) {
+              const diff = Number((newVal - prevVal).toFixed(2));
+              const pctChange = prevVal > 0 ? Number(((diff / prevVal) * 100).toFixed(2)) : 0;
+              let status: "unchanged" | "increased" | "decreased" = "unchanged";
+              if (diff > 0.009) {
+                status = "increased";
+                increasedCount++;
+                netVariance += diff;
+              } else if (diff < -0.009) {
+                status = "decreased";
+                decreasedCount++;
+                netVariance += diff;
+              } else {
+                unchangedLines++;
+              }
+
+              diffItems.push({
+                towerModel: displayTower,
+                componentName: field.label,
+                sapCode,
+                currentQuantity: 1,
+                newQuantity: hasNew ? 1 : 0,
+                currentPrice: prevVal,
+                newPrice: newVal,
+                diff,
+                pctChange,
+                status,
+              });
+            } else {
+              newLines++;
+              diffItems.push({
+                towerModel: displayTower,
+                componentName: field.label,
+                sapCode,
+                currentQuantity: null,
+                newQuantity: hasNew ? 1 : 0,
+                currentPrice: null,
+                newPrice: newVal,
+                diff: newVal,
+                pctChange: 0,
+                status: "new",
+              });
+            }
+          }
+          continue;
         }
 
         // Service Lift multi-column diff: validate all base norms, normalized countries, and add-ons individually

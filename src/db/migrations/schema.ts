@@ -649,6 +649,12 @@ export const dbInternalsPricelistItems = schema03Entrega.table("db_internals_pri
 		emergencyPullCord: number | null;
 		callFunction: number | null;
 	}>(),
+	fireSystemPrices: jsonb("fire_system_prices").$type<{
+		detectionSapNo: string | null;
+		detectionPriceEur: number | null;
+		extinctionSapNo: string | null;
+		extinctionPriceEur: number | null;
+	}>(),
 	productionTimeMinWeeks: integer("production_time_min_weeks"),
 	productionTimeMaxWeeks: integer("production_time_max_weeks"),
 	createdAt: timestamp("created_at").defaultNow(),

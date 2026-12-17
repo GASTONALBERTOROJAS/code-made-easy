@@ -84,6 +84,7 @@ import {
 import { toast } from "sonner";
 import {
   getInternalsPricelists,
+  getMasterScheduleTowerNames,
   getInternalsPricelistDetails,
   getInternalsMarketIndices,
   updateInternalsMarketIndex,
@@ -136,6 +137,16 @@ import {
   type ServiceLiftAddonKey,
   type ServiceLiftNormMode,
 } from "@/lib/service-lift-configs";
+import {
+  FIRE_SYSTEM_OPTIONS,
+  buildFireDetectionTemplateData,
+  computeFireSystemConfiguredPrice,
+  isFireDetectionCategory,
+  isFireDetectionSheet,
+  parseFireDetectionSheet,
+  type FireSystemPriceConfig,
+  type FireSystemSelection,
+} from "@/lib/fire-detection-configs";
 import {
   INTERNALS_COMPONENTS,
   INTERNALS_CATEGORIES,
@@ -290,6 +301,7 @@ function InternalsPriceListPage() {
   const [anchorCageRegion, setAnchorCageRegion] = useState<"INT" | "NAT">("INT");
   const [serviceLiftNorm, setServiceLiftNorm] = useState<ServiceLiftNormMode>("en81_44");
   const [serviceLiftAddons, setServiceLiftAddons] = useState<ServiceLiftAddonKey[]>([]);
+  const [fireSystemSelection, setFireSystemSelection] = useState<FireSystemSelection>("both");
 
   const handleSaveFxRates = async () => {
     const usd = Number(eurUsdInput);
@@ -1011,14 +1023,38 @@ function InternalsPriceListPage() {
           activeCategory === "Service Lift" && !isClampMatrix
             ? parseServiceLiftSupplierTemplateRows(rows, selectedSup?.incoterm || "FCA")
             : null;
+        const isFireSheet =
+          isFireDetectionCategory(activeCategory) && !isClampMatrix && isFireDetectionSheet(rows);
         const multiCountryParse =
           !isClampMatrix &&
+          !isFireSheet &&
           !(towerDoorParse && towerDoorParse.isTowerDoorFormat) &&
           !(serviceLiftParse && serviceLiftParse.isServiceLiftFormat)
             ? parseMultiCountryPricelistRows(rows)
             : null;
 
-        if (serviceLiftParse && serviceLiftParse.isServiceLiftFormat) {
+        if (isFireSheet) {
+          const fireRows = parseFireDetectionSheet(rows, selectedSup?.incoterm || "EXW");
+          setImportDetectedFormat(
+            `Fire Detection & Extinction System (${fireRows.length} Master Schedule towers · Detection A + Extinction B + SAP-No.)`
+          );
+          for (const fr of fireRows) {
+            parsedItems.push({
+              towerModel: fr.towerModel,
+              fullTowerName: fr.towerModel,
+              componentName: "Fire Detection System",
+              sapCode: fr.materialCode,
+              norm: "IEC",
+              cuContentKg: 0,
+              hollowPrice: fr.unitPrice,
+              unitPriceExw: fr.unitPrice,
+              quantity: 1,
+              manufacturingSite: selectedSup?.country || "Germany",
+              incoterm: fr.incoterm,
+              fireSystemPrices: fr.fireSystemPrices,
+            });
+          }
+        } else if (serviceLiftParse && serviceLiftParse.isServiceLiftFormat) {
           setImportDetectedFormat(
             `Service Lift Configurations (${serviceLiftParse.items.length} Master Schedule towers · Standard / EN81-44 + Add-ons)`
           );
@@ -1567,6 +1603,76 @@ function InternalsPriceListPage() {
     );
   };
 
+  const exportFireDetectionSupplierExcel = async (
+    supplierName: string,
+    incoterm: string | null | undefined,
+    fileSuffix: "PriceList" | "Template"
+  ) => {
+    const existingRows = matrixData?.rows || [];
+    const supLower = supplierName.trim().toLowerCase();
+    let templateRows: Array<{
+      towerModel: string;
+      incoterm: string;
+      fireSystemPrices: FireSystemPriceConfig | null;
+    }> = [];
+
+    if (existingRows.length > 0) {
+      templateRows = existingRows.map((r) => {
+        const matchingQuote = Object.values(r.quotes || {}).find(
+          (q) => q.supplierName.trim().toLowerCase() === supLower
+        );
+        return {
+          towerModel: r.fullTowerName || r.towerModel,
+          incoterm: matchingQuote?.incoterm || incoterm || "EXW",
+          fireSystemPrices: matchingQuote?.fireSystemPrices ?? null,
+        };
+      });
+    } else {
+      const msTowers = await getMasterScheduleTowerNames().catch(() => [] as string[]);
+      templateRows = msTowers.map((tower) => ({
+        towerModel: tower,
+        incoterm: incoterm || "EXW",
+        fireSystemPrices: null,
+      }));
+    }
+
+    const sheetRows = buildFireDetectionTemplateData({
+      supplierName,
+      defaultIncoterm: incoterm || "EXW",
+      rows: templateRows,
+    });
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet(sheetRows);
+    ws["!cols"] = [
+      { wch: 46 },
+      { wch: 12 },
+      { wch: 24 },
+      { wch: 26 },
+      { wch: 24 },
+      { wch: 26 },
+    ];
+    XLSX.utils.book_append_sheet(wb, ws, "Fire_Detection_Extinction");
+
+    const wsGuide = XLSX.utils.aoa_to_sheet([
+      ["VEGA Fire Detection & Extinction System Template Guide", ""],
+      ["Full Tower", "Exact Master Schedule tower name (do not rename)."],
+      ["Incoterm", "Standard ICC code (default: EXW)."],
+      ["SAP-No. (Fire Detection)", "SAP material number for Cable A (Fire Detection System)."],
+      ["Fire Detection System (EUR)", "Unit price in EUR for Cable A (leave blank if not offered)."],
+      ["SAP-No. (Fire Extinction)", "SAP material number for Cable B (Fire Extinction System)."],
+      ["Fire Extinction System (EUR)", "Unit price in EUR for Cable B (leave blank if not offered)."],
+    ]);
+    wsGuide["!cols"] = [{ wch: 30 }, { wch: 76 }];
+    XLSX.utils.book_append_sheet(wb, wsGuide, "Instructions");
+
+    const safeSupName = supplierName.replace(/[^a-zA-Z0-9]/g, "_");
+    XLSX.writeFile(wb, `${safeSupName}_Fire_Detection_Extinction_${fileSuffix}.xlsx`);
+    toast.success(
+      `Fire Detection & Extinction Excel downloaded for ${supplierName} (${templateRows.length} Master Schedule towers, EXW, A + B + SAP-No.).`
+    );
+  };
+
   const handleDownloadSupplierTemplate = () => {
     if (!importSelectedSupplierId) {
       toast.warning("Please select a supplier first.");
@@ -1585,6 +1691,11 @@ function InternalsPriceListPage() {
 
     if (activeCategory === "Service Lift") {
       exportServiceLiftSupplierExcel(sup.name, sup.incoterm || "FCA", "Template");
+      return;
+    }
+
+    if (isFireDetectionCategory(activeCategory)) {
+      void exportFireDetectionSupplierExcel(sup.name, sup.incoterm || "EXW", "Template");
       return;
     }
 
@@ -3357,6 +3468,40 @@ function InternalsPriceListPage() {
             </Card>
           )}
 
+          {isFireDetectionCategory(activeCategory) && (
+            <Card className="p-3 rounded-xl border border-border bg-muted/25 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Customer Scope Selection:
+                  </span>
+                  <div className="inline-flex flex-wrap items-center rounded-lg bg-background p-0.5 border border-border text-xs">
+                    {FIRE_SYSTEM_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setFireSystemSelection(opt.id)}
+                        className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                          fireSystemSelection === opt.id
+                            ? "bg-primary text-primary-foreground shadow-2xs"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {opt.shortLabel}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
+                <Sliders className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                <span>
+                  A = Fire Detection System · B = Fire Extinction System (EXW, individual SAP-No. per cable; Both sums A + B automatically).
+                </span>
+              </div>
+            </Card>
+          )}
+
           {/* Onboarding Empty State if 0 Pricelists */}
           {activeCategoryPricelists.length === 0 ? (
             <Card className="p-8 border-dashed border-2 text-center bg-card/40 my-2">
@@ -4074,6 +4219,9 @@ function InternalsPriceListPage() {
                         const isRowLiftMatrix =
                           activeCategory === "Service Lift" &&
                           Object.values(row.quotes || {}).some((q) => Boolean(q.liftPrices));
+                        const isRowFireMatrix =
+                          isFireDetectionCategory(activeCategory) &&
+                          Object.values(row.quotes || {}).some((q) => Boolean(q.fireSystemPrices));
 
                         const liftCalcByCol = new Map<
                           string,
@@ -4114,7 +4262,8 @@ function InternalsPriceListPage() {
                               {/* Tower / FET */}
                               <td className="p-3 text-foreground min-w-[260px]">
                                 {(matrixData?.availableCountries && matrixData.availableCountries.length > 0) ||
-                                isRowLiftMatrix ? (
+                                isRowLiftMatrix ||
+                                isRowFireMatrix ? (
                                   <div className="font-semibold text-[13px] leading-snug text-foreground">
                                     {row.fullTowerName || row.towerModel}
                                   </div>
@@ -4229,6 +4378,42 @@ function InternalsPriceListPage() {
                                 <td colSpan={matrixData?.suppliers.length || 1} className="p-3 text-center border-l text-[11px] text-blue-700 bg-blue-500/5 font-medium">
                                   Customer Scope (US foundation)
                                 </td>
+                              ) : isRowFireMatrix ? (
+                                matrixData?.suppliers.map((sup) => {
+                                  const colKey = sup.key || sup.name;
+                                  const q = row.quotes[colKey] || row.quotes[sup.name];
+                                  const fp = q?.fireSystemPrices ?? null;
+                                  const calc = computeFireSystemConfiguredPrice(fp, fireSystemSelection);
+                                  return (
+                                    <td key={colKey} className="p-3 text-center border-l">
+                                      {calc.available && calc.totalEur !== null ? (
+                                        <div className="space-y-1">
+                                          <div className="text-sm font-bold font-mono text-foreground">
+                                            {calc.totalEur.toLocaleString("en-US", {
+                                              minimumFractionDigits: 2,
+                                              maximumFractionDigits: 2,
+                                            })}{" "}
+                                            €
+                                          </div>
+                                          {calc.breakdown.length > 0 && (
+                                            <div className="space-y-0.5 text-[10px] font-mono text-muted-foreground">
+                                              {calc.breakdown.map((b) => (
+                                                <div key={b.code}>
+                                                  {b.code}: {b.priceEur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                                                  {b.sapNo ? ` · SAP ${b.sapNo}` : ""}
+                                                </div>
+                                              ))}
+                                            </div>
+                                          )}
+                                        </div>
+                                      ) : (
+                                        <span className="text-muted-foreground/70 italic text-[11px]">
+                                          — Not Offered —
+                                        </span>
+                                      )}
+                                    </td>
+                                  );
+                                })
                               ) : isRowLiftMatrix ? (
                                 matrixData?.suppliers.map((sup) => {
                                   const colKey = sup.key || sup.name;
