@@ -10,8 +10,7 @@ pr:
 
 variables:
   nodeVersion: "24.x"
-  # Replace with the Nordex private agent pool name confirmed by DevOps/Infra
-  agentPool: "REPLACE_WITH_NORDEX_AGENT_POOL"
+  agentPool: "pool-vega-mdp-vega-agent-sdc-001"
   azureServiceConnectionDev: "sc-vega-agent-noprod"
   webAppNameDev: "wa-vega-dev-sdc-001"
   artifactName: "vega-erp-drop"
