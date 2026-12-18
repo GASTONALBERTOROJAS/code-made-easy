@@ -69,6 +69,11 @@ import {
   formatContractSnapshotSummary,
   type OverrideComponentType,
 } from "@/lib/rfq-override-helpers";
+import { RfqScheduleComparison } from "@/components/conversion/rfq-schedule-comparison";
+import {
+  hasScheduleDeviation,
+  type SupplierScheduleProposal,
+} from "@/lib/schedule-proposal";
 import {
   getProjectTco,
   getTcoCatalogStats,
@@ -316,6 +321,7 @@ interface Rfq {
   extensionRequestReason?: string;
   extensionRequestStatus?: string;
   dispatchedToEmail?: string;
+  proposedSchedule?: SupplierScheduleProposal | null;
 }
 
 interface Project {
@@ -6407,6 +6413,20 @@ function ConversionPage() {
                     {selectedRfq.status === "Adjudicado" && (
                       <Badge className="bg-emerald-600 text-white">Awarded</Badge>
                     )}
+                    {selectedRfq.proposedSchedule && (
+                      <Badge
+                        variant="outline"
+                        className={
+                          hasScheduleDeviation(selectedRfq.proposedSchedule)
+                            ? "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300 text-[10px] font-mono"
+                            : "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 text-[10px] font-mono"
+                        }
+                      >
+                        {hasScheduleDeviation(selectedRfq.proposedSchedule)
+                          ? `Schedule ${selectedRfq.proposedSchedule.deltaWeeks > 0 ? `+${selectedRfq.proposedSchedule.deltaWeeks}w` : `${selectedRfq.proposedSchedule.deltaWeeks}w`}`
+                          : "Schedule OK"}
+                      </Badge>
+                    )}
                   </div>
                 </div>
                 <SheetDescription className="text-xs text-muted-foreground">
@@ -6515,6 +6535,12 @@ function ConversionPage() {
 
               {/* TAB 1: OVERVIEW & TIMELINE */}
               <TabsContent value="overview" className="flex-1 overflow-y-auto p-6 m-0 space-y-5">
+                {selectedRfq.proposedSchedule && (
+                  <RfqScheduleComparison
+                    proposal={selectedRfq.proposedSchedule}
+                    manufacturerName={selectedRfq.manufacturer}
+                  />
+                )}
                 {selectedRfq.prefillMatchTier && (
                   <div className={`p-3 rounded-xl border flex items-center justify-between text-xs ${
                     selectedRfq.prefillMatchTier === "cra"

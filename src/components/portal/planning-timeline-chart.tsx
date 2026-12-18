@@ -1,7 +1,29 @@
 import { useMemo } from "react";
-import { Calendar, Clock, Flag, Layers } from "lucide-react";
+import {
+  AlertTriangle,
+  Calendar,
+  CalendarClock,
+  CheckCircle2,
+  Clock,
+  Flag,
+  Layers,
+  Plus,
+  RotateCcw,
+  Trash2,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import type { PortalPlanningSchedule } from "@/functions/conversion-rfqs";
+import {
+  buildScheduleProposalFromEdits,
+  getIsoWeekFromIsoDate,
+  shiftIsoDateByWeeks,
+  shiftScheduleEntriesByWeeks,
+  validateScheduleProposal,
+  type ScheduleProposalWeekEntry,
+  type SupplierScheduleProposal,
+} from "@/lib/schedule-proposal";
 
 interface PlanningTimelineChartProps {
   schedule: PortalPlanningSchedule | null | undefined;
@@ -11,6 +33,9 @@ interface PlanningTimelineChartProps {
   towerModel?: string | null;
   activeTowerModel?: string | null;
   onSelectTowerModel?: (modelKeyOrName: string) => void;
+  editable?: boolean;
+  proposal?: SupplierScheduleProposal | null;
+  onProposalChange?: (next: SupplierScheduleProposal) => void;
 }
 
 function getIsoWeekNumber(date: Date): number {
@@ -45,6 +70,9 @@ export function PlanningTimelineChart({
   towerModel,
   activeTowerModel,
   onSelectTowerModel,
+  editable = false,
+  proposal = null,
+  onProposalChange,
 }: PlanningTimelineChartProps) {
   const ganttData = useMemo(() => {
     const weekly = schedule?.weeklySchedule || [];
@@ -225,6 +253,71 @@ export function PlanningTimelineChart({
           <span className="text-[11px] font-mono font-medium bg-muted/60 text-muted-foreground px-2.5 py-0.5 rounded-md border border-border/60">
             {Math.round(ganttData.totalPlannedSections)} sections
           </span>
+          {editable && onProposalChange && (() => {
+            const initialEntries: ScheduleProposalWeekEntry[] = (schedule?.weeklySchedule || [])
+              .filter((w) => Number(w.sections) > 0)
+              .map((w) => ({
+                date: w.date.slice(0, 10),
+                cw: w.cw || getIsoWeekFromIsoDate(w.date),
+                sections: Math.round(Number(w.sections) || 0),
+              }));
+            const totalReq = Math.round(ganttData.totalPlannedSections);
+            const isProposing = proposal?.status === "proposed";
+
+            return (
+              <div className="inline-flex items-center rounded-lg border border-border bg-muted/40 p-0.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onProposalChange(
+                      buildScheduleProposalFromEdits({
+                        status: "confirmed",
+                        initialWeeklySchedule: initialEntries,
+                        initialFirstExwDate: schedule?.firstExwDate ?? null,
+                        totalRequiredSections: totalReq,
+                        proposedWeeklySchedule: initialEntries,
+                        reason: "",
+                      }),
+                    )
+                  }
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                    !isProposing
+                      ? "bg-emerald-600 text-white shadow-2xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <CheckCircle2 className="w-3 h-3" />
+                  Confirm Nordex Dates
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onProposalChange(
+                      buildScheduleProposalFromEdits({
+                        status: "proposed",
+                        initialWeeklySchedule: initialEntries,
+                        initialFirstExwDate: schedule?.firstExwDate ?? null,
+                        totalRequiredSections: totalReq,
+                        proposedWeeklySchedule:
+                          proposal?.proposedWeeklySchedule?.length
+                            ? proposal.proposedWeeklySchedule
+                            : initialEntries,
+                        reason: proposal?.reason || "",
+                      }),
+                    )
+                  }
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                    isProposing
+                      ? "bg-amber-600 text-white shadow-2xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <CalendarClock className="w-3 h-3" />
+                  Propose Alternative Dates
+                </button>
+              </div>
+            );
+          })()}
         </div>
       </div>
 
@@ -421,6 +514,231 @@ export function PlanningTimelineChart({
           </div>
         </div>
       </div>
+
+      {/* Tower Manufacturer Alternative Schedule Proposal Editor */}
+      {proposal?.status === "proposed" && (() => {
+        const initialEntries: ScheduleProposalWeekEntry[] = (schedule?.weeklySchedule || [])
+          .filter((w) => Number(w.sections) > 0)
+          .map((w) => ({
+            date: w.date.slice(0, 10),
+            cw: w.cw || getIsoWeekFromIsoDate(w.date),
+            sections: Math.round(Number(w.sections) || 0),
+          }));
+        const totalReq = Math.round(ganttData.totalPlannedSections);
+        const rows = proposal.proposedWeeklySchedule || [];
+        const validation = validateScheduleProposal(proposal);
+
+        const emit = (nextRows: ScheduleProposalWeekEntry[], nextReason = proposal.reason) => {
+          if (!onProposalChange) return;
+          onProposalChange(
+            buildScheduleProposalFromEdits({
+              status: "proposed",
+              initialWeeklySchedule: initialEntries,
+              initialFirstExwDate: schedule?.firstExwDate ?? null,
+              totalRequiredSections: totalReq,
+              proposedWeeklySchedule: nextRows,
+              reason: nextReason,
+            }),
+          );
+        };
+
+        return (
+          <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CalendarClock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <div>
+                  <div className="text-xs font-bold text-foreground">
+                    Alternative Production Schedule Proposal
+                  </div>
+                  <div className="text-[11px] text-muted-foreground">
+                    Adjust your earliest feasible EXW weeks and section output. Nordex will compare your proposal directly against the initial Capa Planning schedule above.
+                  </div>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Badge
+                  variant="outline"
+                  className={`text-[10.5px] font-mono ${
+                    proposal.deltaWeeks === 0
+                      ? "border-emerald-500/40 text-emerald-700 dark:text-emerald-400"
+                      : proposal.deltaWeeks > 0
+                        ? "border-amber-500/50 text-amber-700 dark:text-amber-300"
+                        : "border-blue-500/50 text-blue-700 dark:text-blue-300"
+                  }`}
+                >
+                  1st EXW: {formatDateNice(proposal.proposedFirstExwDate)}{" "}
+                  {proposal.deltaWeeks !== 0
+                    ? `(${proposal.deltaWeeks > 0 ? `+${proposal.deltaWeeks}` : proposal.deltaWeeks} wks)`
+                    : "(On time)"}
+                </Badge>
+                <Badge
+                  variant="outline"
+                  className={`text-[10.5px] font-mono ${
+                    validation.valid
+                      ? "border-emerald-500/40 text-emerald-700 dark:text-emerald-400"
+                      : "border-destructive/50 text-destructive"
+                  }`}
+                >
+                  {proposal.proposedTotalSections} / {totalReq} sections
+                </Badge>
+              </div>
+            </div>
+
+            {editable && onProposalChange && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-muted-foreground mr-1">
+                  Quick shift all weeks:
+                </span>
+                {[-2, -1, 1, 2, 4].map((delta) => (
+                  <Button
+                    key={delta}
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 px-2 text-[11px] font-mono"
+                    onClick={() => emit(shiftScheduleEntriesByWeeks(rows, delta))}
+                  >
+                    {delta > 0 ? `+${delta}w` : `${delta}w`}
+                  </Button>
+                ))}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 px-2 text-[11px] gap-1 text-muted-foreground"
+                  onClick={() => emit(initialEntries, proposal.reason)}
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  Reset
+                </Button>
+              </div>
+            )}
+
+            <div className="rounded-lg border border-border bg-card overflow-hidden">
+              <table className="w-full text-xs border-collapse">
+                <thead>
+                  <tr className="bg-muted/50 text-[10.5px] uppercase text-muted-foreground border-b border-border">
+                    <th className="px-3 py-1.5 text-left">Proposed Week Date (EXW)</th>
+                    <th className="px-3 py-1.5 text-left">Calendar Week</th>
+                    <th className="px-3 py-1.5 text-right">Sections</th>
+                    {editable && onProposalChange && <th className="px-3 py-1.5 text-right w-14" />}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/50">
+                  {rows.map((row, idx) => (
+                    <tr key={`${row.date}-${idx}`}>
+                      <td className="px-3 py-1.5">
+                        {editable && onProposalChange ? (
+                          <Input
+                            type="date"
+                            value={row.date}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (!val) return;
+                              const next = rows.map((r, i) =>
+                                i === idx ? { ...r, date: val, cw: getIsoWeekFromIsoDate(val) } : r,
+                              );
+                              emit(next);
+                            }}
+                            className="h-7.5 w-40 font-mono text-xs"
+                          />
+                        ) : (
+                          <span className="font-mono">{formatDateNice(row.date)}</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-1.5 font-mono text-muted-foreground">
+                        CW {row.cw}
+                      </td>
+                      <td className="px-3 py-1.5 text-right">
+                        {editable && onProposalChange ? (
+                          <Input
+                            type="number"
+                            min={1}
+                            value={row.sections}
+                            onChange={(e) => {
+                              const sec = Math.max(1, parseInt(e.target.value, 10) || 1);
+                              const next = rows.map((r, i) =>
+                                i === idx ? { ...r, sections: sec } : r,
+                              );
+                              emit(next);
+                            }}
+                            className="h-7.5 w-20 ml-auto text-right font-mono text-xs"
+                          />
+                        ) : (
+                          <span className="font-mono font-semibold">{row.sections}</span>
+                        )}
+                      </td>
+                      {editable && onProposalChange && (
+                        <td className="px-3 py-1.5 text-right">
+                          {rows.length > 1 && (
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="ghost"
+                              className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                              onClick={() => emit(rows.filter((_, i) => i !== idx))}
+                              title="Remove week"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </Button>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {editable && onProposalChange && (
+                <div className="px-3 py-2 border-t border-border/60 bg-muted/20 flex items-center justify-between gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-[11px] gap-1"
+                    onClick={() => {
+                      const lastDate = rows[rows.length - 1]?.date || schedule?.firstExwDate || new Date().toISOString().slice(0, 10);
+                      const nextDate = shiftIsoDateByWeeks(lastDate, 1);
+                      emit([
+                        ...rows,
+                        { date: nextDate, cw: getIsoWeekFromIsoDate(nextDate), sections: 1 },
+                      ]);
+                    }}
+                  >
+                    <Plus className="w-3 h-3" />
+                    Add Production Week
+                  </Button>
+                  {!validation.valid && validation.error && (
+                    <span className="text-[11px] text-destructive flex items-center gap-1 font-medium">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      {validation.error}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[11px] font-semibold text-foreground">
+                Capacity / Schedule Remarks (visible to Nordex Conversion)
+              </label>
+              {editable && onProposalChange ? (
+                <Input
+                  type="text"
+                  value={proposal.reason}
+                  onChange={(e) => emit(rows, e.target.value)}
+                  placeholder="E.g. Workshop line booked in CW47; earliest feasible start CW49 with 3 sections/week..."
+                  className="h-8 text-xs bg-background"
+                />
+              ) : (
+                <div className="text-xs italic text-muted-foreground">
+                  {proposal.reason || "No remarks provided."}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

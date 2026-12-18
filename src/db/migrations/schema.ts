@@ -822,6 +822,7 @@ export const dbConversionRfqs = schema03Entrega.table("db_conversion_rfqs", {
 	draftSavedAt: timestamp("draft_saved_at", { mode: "string" }),
 	supplierErpRef: text("supplier_erp_ref"),
 	modelQuotes: jsonb("model_quotes"),
+	proposedSchedule: jsonb("proposed_schedule"),
 	dispatchedToEmail: text("dispatched_to_email"),
 	submittedCopyEmail: text("submitted_copy_email"),
 	tcoSnapshot: jsonb("tco_snapshot"),

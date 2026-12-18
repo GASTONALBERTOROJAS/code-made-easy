@@ -37,6 +37,7 @@ import {
   type QuotationPdfDoorDirectives,
   type QuotationPdfConsolidatedTotal,
 } from "@/server/quotation-pdf";
+import type { SupplierScheduleProposal } from "@/lib/schedule-proposal";
 
 let quoteEmailColumnsEnsured = false;
 
@@ -57,6 +58,9 @@ async function ensureQuoteEmailColumns(): Promise<void> {
     );
     await db.execute(
       sql`ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "model_quotes" jsonb`
+    );
+    await db.execute(
+      sql`ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "proposed_schedule" jsonb`
     );
     await db.execute(
       sql`ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "extension_requested_at" timestamp`
@@ -207,6 +211,7 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
     extensionRequestReason: rfq.extensionRequestReason ?? undefined,
     extensionRequestStatus: rfq.extensionRequestStatus ?? undefined,
     dispatchedToEmail: rfq.dispatchedToEmail ?? undefined,
+    proposedSchedule: (rfq.proposedSchedule as SupplierScheduleProposal | null) ?? null,
     };
   });
 });
@@ -1570,6 +1575,7 @@ export const getRfqByToken = createServerFn({ method: "GET" })
         doorFramesContracts: resolveMatrixContracts(rfq.doorFramesContracts),
         internalsContracts: (rfq.internalsContracts as Array<Record<string, any>> | null) ?? null,
         modelQuotes: resolvedModelQuotes,
+        proposedSchedule: (rfq.proposedSchedule as SupplierScheduleProposal | null) ?? null,
         tcoSnapshot: (rfq.tcoSnapshot as Record<string, any> | null) ?? null,
       },
       tcoData,
@@ -1736,6 +1742,7 @@ export const saveDraftByToken = createServerFn({ method: "POST" })
     doorFramesContracts?: PortalContractMatrixEntry[];
     internalsContracts?: QuotationPdfInternalRow[];
     modelQuotes?: Record<string, PortalSavedModelQuote>;
+    proposedSchedule?: SupplierScheduleProposal | null;
     conversionItems: { id: string; name?: string; cost: number; comments?: string | null; isDynamicOther?: boolean }[];
   }) => d)
   .handler(async ({ data }): Promise<{ success: true; draftSavedAt: string }> => {
@@ -1772,6 +1779,9 @@ export const saveDraftByToken = createServerFn({ method: "POST" })
     if (Array.isArray(data.internalsContracts)) updateFields.internalsContracts = data.internalsContracts;
     if (data.modelQuotes && typeof data.modelQuotes === "object") {
       updateFields.modelQuotes = data.modelQuotes;
+    }
+    if (data.proposedSchedule !== undefined) {
+      updateFields.proposedSchedule = data.proposedSchedule;
     }
 
     await db.update(dbConversionRfqs).set(updateFields).where(eq(dbConversionRfqs.id, rfq.id));
@@ -1846,6 +1856,7 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     doorFrameDirectives?: QuotationPdfDoorDirectives;
     internalsContracts?: QuotationPdfInternalRow[];
     modelQuotes?: Record<string, PortalSavedModelQuote>;
+    proposedSchedule?: SupplierScheduleProposal | null;
     tcoRows?: QuotationPdfTcoRow[];
     consolidatedTotals?: QuotationPdfConsolidatedTotal[];
     conversionTotalLocalPerTower?: number;
@@ -1965,6 +1976,9 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     }
     if (data.modelQuotes && typeof data.modelQuotes === "object") {
       updateFields.modelQuotes = data.modelQuotes;
+    }
+    if (data.proposedSchedule !== undefined) {
+      updateFields.proposedSchedule = data.proposedSchedule;
     }
 
     await db.update(dbConversionRfqs)
