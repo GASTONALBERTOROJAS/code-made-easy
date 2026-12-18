@@ -1,9 +1,11 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
   AlertTriangle,
   Calendar,
   CalendarClock,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Clock,
   Flag,
   Layers,
@@ -17,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import type { PortalPlanningSchedule } from "@/functions/conversion-rfqs";
 import {
   buildScheduleProposalFromEdits,
+  computeWeekDelta,
   getIsoWeekFromIsoDate,
   shiftIsoDateByWeeks,
   shiftScheduleEntriesByWeeks,
@@ -74,6 +77,8 @@ export function PlanningTimelineChart({
   proposal = null,
   onProposalChange,
 }: PlanningTimelineChartProps) {
+  const [showPerWeekEditor, setShowPerWeekEditor] = useState(false);
+  const [paceInput, setPaceInput] = useState("");
   const ganttData = useMemo(() => {
     const weekly = schedule?.weeklySchedule || [];
     if (weekly.length === 0) return null;
@@ -515,7 +520,7 @@ export function PlanningTimelineChart({
         </div>
       </div>
 
-      {/* Tower Manufacturer Alternative Schedule Proposal Editor */}
+      {/* Tower Manufacturer Alternative Schedule Proposal Editor (Simple & Compact) */}
       {proposal?.status === "proposed" && (() => {
         const initialEntries: ScheduleProposalWeekEntry[] = (schedule?.weeklySchedule || [])
           .filter((w) => Number(w.sections) > 0)
@@ -527,6 +532,11 @@ export function PlanningTimelineChart({
         const totalReq = Math.round(ganttData.totalPlannedSections);
         const rows = proposal.proposedWeeklySchedule || [];
         const validation = validateScheduleProposal(proposal);
+        const currentStartDate =
+          proposal.proposedFirstExwDate ||
+          rows[0]?.date ||
+          schedule?.firstExwDate?.slice(0, 10) ||
+          "";
 
         const emit = (nextRows: ScheduleProposalWeekEntry[], nextReason = proposal.reason) => {
           if (!onProposalChange) return;
@@ -542,19 +552,31 @@ export function PlanningTimelineChart({
           );
         };
 
+        const applyUniformPace = () => {
+          const perWeek = Math.max(1, parseInt(paceInput, 10) || 0);
+          if (!perWeek || !currentStartDate || totalReq <= 0) return;
+          const built: ScheduleProposalWeekEntry[] = [];
+          let remaining = totalReq;
+          let weekOffset = 0;
+          while (remaining > 0 && weekOffset < 104) {
+            const sec = Math.min(perWeek, remaining);
+            const dt = shiftIsoDateByWeeks(currentStartDate, weekOffset);
+            built.push({ date: dt, cw: getIsoWeekFromIsoDate(dt), sections: sec });
+            remaining -= sec;
+            weekOffset += 1;
+          }
+          emit(built);
+        };
+
         return (
           <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-3.5 space-y-3">
+            {/* Compact Header */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <CalendarClock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                <div>
-                  <div className="text-xs font-bold text-foreground">
-                    Alternative Production Schedule Proposal
-                  </div>
-                  <div className="text-[11px] text-muted-foreground">
-                    Adjust your earliest feasible EXW weeks and section output. Nordex will compare your proposal directly against the initial Capa Planning schedule above.
-                  </div>
-                </div>
+                <span className="text-xs font-bold text-foreground">
+                  Alternative Schedule Proposal
+                </span>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 <Badge
@@ -570,7 +592,7 @@ export function PlanningTimelineChart({
                   1st EXW: {formatDateNice(proposal.proposedFirstExwDate)}{" "}
                   {proposal.deltaWeeks !== 0
                     ? `(${proposal.deltaWeeks > 0 ? `+${proposal.deltaWeeks}` : proposal.deltaWeeks} wks)`
-                    : "(On time)"}
+                    : "(Same start)"}
                 </Badge>
                 <Badge
                   variant="outline"
@@ -580,56 +602,153 @@ export function PlanningTimelineChart({
                       : "border-destructive/50 text-destructive"
                   }`}
                 >
-                  {proposal.proposedTotalSections} / {totalReq} sections
+                  {proposal.proposedTotalSections} / {totalReq} sections · {rows.length} wks
                 </Badge>
               </div>
             </div>
 
+            {/* Simple 2-Step Controls: 1st EXW Date + Optional Weekly Pace */}
             {editable && onProposalChange && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-semibold text-muted-foreground mr-1">
-                  Quick shift all weeks:
-                </span>
-                {[-2, -1, 1, 2, 4].map((delta) => (
-                  <Button
-                    key={delta}
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-7 px-2 text-[11px] font-mono"
-                    onClick={() => emit(shiftScheduleEntriesByWeeks(rows, delta))}
-                  >
-                    {delta > 0 ? `+${delta}w` : `${delta}w`}
-                  </Button>
-                ))}
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="h-7 px-2 text-[11px] gap-1 text-muted-foreground"
-                  onClick={() => emit(initialEntries, proposal.reason)}
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  Reset
-                </Button>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 rounded-lg border border-border bg-card p-3">
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-semibold text-foreground block">
+                    1. Proposed 1st EXW Date
+                  </label>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Input
+                      type="date"
+                      value={currentStartDate}
+                      onChange={(e) => {
+                        const newStart = e.target.value;
+                        if (!newStart || rows.length === 0) return;
+                        const delta = computeWeekDelta(rows[0].date, newStart);
+                        if (delta !== 0) {
+                          emit(shiftScheduleEntriesByWeeks(rows, delta));
+                        } else {
+                          const next = rows.map((r, i) =>
+                            i === 0 ? { ...r, date: newStart, cw: getIsoWeekFromIsoDate(newStart) } : r,
+                          );
+                          emit(next);
+                        }
+                      }}
+                      className="h-8 w-38 font-mono text-xs"
+                    />
+                    {[-2, -1, 1, 2, 4].map((delta) => (
+                      <Button
+                        key={delta}
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-8 px-2 text-[11px] font-mono"
+                        onClick={() => emit(shiftScheduleEntriesByWeeks(rows, delta))}
+                      >
+                        {delta > 0 ? `+${delta}w` : `${delta}w`}
+                      </Button>
+                    ))}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-8 px-2 text-[11px] gap-1 text-muted-foreground"
+                      onClick={() => {
+                        setPaceInput("");
+                        emit(initialEntries, proposal.reason);
+                      }}
+                      title="Reset to Nordex initial schedule"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      Reset
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-semibold text-foreground block">
+                    2. Output Pace (optional — auto-distributes {totalReq} sections)
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      type="number"
+                      min={1}
+                      max={totalReq}
+                      value={paceInput}
+                      onChange={(e) => setPaceInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          applyUniformPace();
+                        }
+                      }}
+                      placeholder="e.g. 12 sections / week"
+                      className="h-8 w-44 font-mono text-xs"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      className="h-8 text-[11px]"
+                      disabled={!paceInput || parseInt(paceInput, 10) <= 0}
+                      onClick={applyUniformPace}
+                    >
+                      Apply Pace
+                    </Button>
+                  </div>
+                </div>
               </div>
             )}
 
-            <div className="rounded-lg border border-border bg-card overflow-hidden">
-              <table className="w-full text-xs border-collapse">
-                <thead>
-                  <tr className="bg-muted/50 text-[10.5px] uppercase text-muted-foreground border-b border-border">
-                    <th className="px-3 py-1.5 text-left">Proposed Week Date (EXW)</th>
-                    <th className="px-3 py-1.5 text-left">Calendar Week</th>
-                    <th className="px-3 py-1.5 text-right">Sections</th>
-                    {editable && onProposalChange && <th className="px-3 py-1.5 text-right w-14" />}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/50">
-                  {rows.map((row, idx) => (
-                    <tr key={`${row.date}-${idx}`}>
-                      <td className="px-3 py-1.5">
-                        {editable && onProposalChange ? (
+            {/* Compact Horizontal Preview Pills */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {rows.map((row, idx) => (
+                <span
+                  key={`${row.date}-${idx}`}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/30 bg-card px-2 py-1 text-[11px] font-mono"
+                  title={formatDateNice(row.date)}
+                >
+                  <span className="font-bold text-amber-700 dark:text-amber-300">CW {row.cw}</span>
+                  <span className="text-muted-foreground">({row.date.slice(5)})</span>
+                  <span className="font-semibold text-foreground">{row.sections}s</span>
+                </span>
+              ))}
+              {editable && onProposalChange && (
+                <button
+                  type="button"
+                  onClick={() => setShowPerWeekEditor((v) => !v)}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline px-2 py-1 cursor-pointer"
+                >
+                  {showPerWeekEditor ? (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  )}
+                  {showPerWeekEditor ? "Hide week-by-week editor" : "Fine-tune individual weeks"}
+                </button>
+              )}
+            </div>
+
+            {!validation.valid && validation.error && (
+              <div className="text-[11px] text-destructive flex items-center gap-1.5 font-medium">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                {validation.error}
+              </div>
+            )}
+
+            {/* Optional Expandable Week-by-Week Editor */}
+            {showPerWeekEditor && editable && onProposalChange && (
+              <div className="rounded-lg border border-border bg-card overflow-hidden">
+                <table className="w-full text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-muted/50 text-[10.5px] uppercase text-muted-foreground border-b border-border">
+                      <th className="px-3 py-1.5 text-left">Week Date (EXW)</th>
+                      <th className="px-3 py-1.5 text-left">CW</th>
+                      <th className="px-3 py-1.5 text-right">Sections</th>
+                      <th className="px-3 py-1.5 text-right w-12" />
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/50">
+                    {rows.map((row, idx) => (
+                      <tr key={`${row.date}-${idx}`}>
+                        <td className="px-3 py-1">
                           <Input
                             type="date"
                             value={row.date}
@@ -641,17 +760,11 @@ export function PlanningTimelineChart({
                               );
                               emit(next);
                             }}
-                            className="h-7.5 w-40 font-mono text-xs"
+                            className="h-7 w-36 font-mono text-xs"
                           />
-                        ) : (
-                          <span className="font-mono">{formatDateNice(row.date)}</span>
-                        )}
-                      </td>
-                      <td className="px-3 py-1.5 font-mono text-muted-foreground">
-                        CW {row.cw}
-                      </td>
-                      <td className="px-3 py-1.5 text-right">
-                        {editable && onProposalChange ? (
+                        </td>
+                        <td className="px-3 py-1 font-mono text-muted-foreground">CW {row.cw}</td>
+                        <td className="px-3 py-1 text-right">
                           <Input
                             type="number"
                             min={1}
@@ -663,14 +776,10 @@ export function PlanningTimelineChart({
                               );
                               emit(next);
                             }}
-                            className="h-7.5 w-20 ml-auto text-right font-mono text-xs"
+                            className="h-7 w-20 ml-auto text-right font-mono text-xs"
                           />
-                        ) : (
-                          <span className="font-mono font-semibold">{row.sections}</span>
-                        )}
-                      </td>
-                      {editable && onProposalChange && (
-                        <td className="px-3 py-1.5 text-right">
+                        </td>
+                        <td className="px-3 py-1 text-right">
                           {rows.length > 1 && (
                             <Button
                               type="button"
@@ -684,20 +793,18 @@ export function PlanningTimelineChart({
                             </Button>
                           )}
                         </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {editable && onProposalChange && (
-                <div className="px-3 py-2 border-t border-border/60 bg-muted/20 flex items-center justify-between gap-2">
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div className="px-3 py-2 border-t border-border/60 bg-muted/20">
                   <Button
                     type="button"
                     size="sm"
                     variant="outline"
                     className="h-7 text-[11px] gap-1"
                     onClick={() => {
-                      const lastDate = rows[rows.length - 1]?.date || schedule?.firstExwDate || new Date().toISOString().slice(0, 10);
+                      const lastDate = rows[rows.length - 1]?.date || currentStartDate || new Date().toISOString().slice(0, 10);
                       const nextDate = shiftIsoDateByWeeks(lastDate, 1);
                       emit([
                         ...rows,
@@ -706,34 +813,29 @@ export function PlanningTimelineChart({
                     }}
                   >
                     <Plus className="w-3 h-3" />
-                    Add Production Week
+                    Add Week
                   </Button>
-                  {!validation.valid && validation.error && (
-                    <span className="text-[11px] text-destructive flex items-center gap-1 font-medium">
-                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                      {validation.error}
-                    </span>
-                  )}
                 </div>
-              )}
-            </div>
+              </div>
+            )}
 
-            <div className="space-y-1">
-              <label className="text-[11px] font-semibold text-foreground">
-                Capacity / Schedule Remarks (visible to Nordex Conversion)
+            {/* Remarks */}
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <label className="text-[11px] font-semibold text-foreground shrink-0">
+                Remarks:
               </label>
               {editable && onProposalChange ? (
                 <Input
                   type="text"
                   value={proposal.reason}
                   onChange={(e) => emit(rows, e.target.value)}
-                  placeholder="E.g. Workshop line booked in CW47; earliest feasible start CW49 with 3 sections/week..."
-                  className="h-8 text-xs bg-background"
+                  placeholder="Optional reason for date change (e.g. workshop line booked until CW49)..."
+                  className="h-8 text-xs bg-background flex-1"
                 />
               ) : (
-                <div className="text-xs italic text-muted-foreground">
+                <span className="text-xs italic text-muted-foreground">
                   {proposal.reason || "No remarks provided."}
-                </div>
+                </span>
               )}
             </div>
           </div>
