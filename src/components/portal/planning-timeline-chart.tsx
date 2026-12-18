@@ -18,9 +18,10 @@ import {
   buildScheduleProposalFromEdits,
   computeWeekDelta,
   getIsoWeekFromIsoDate,
-  shiftIsoDateByWeeks,
+  normalizeWeeklyEntries,
   shiftScheduleEntriesByWeeks,
   validateScheduleProposal,
+  type ScheduleProposalLineEntry,
   type ScheduleProposalWeekEntry,
   type SupplierScheduleProposal,
 } from "@/lib/schedule-proposal";
@@ -272,6 +273,28 @@ export function PlanningTimelineChart({
   }
 
   const totalReq = Math.round(ganttData.totalPlannedSections);
+
+  const initialLineEntries: ScheduleProposalLineEntry[] = ganttData.towerRows.map((row) => {
+    const entries: ScheduleProposalWeekEntry[] = [];
+    ganttData.weeks.forEach((w, colIdx) => {
+      const out = row.weeklyOutputs.get(colIdx);
+      if (out && out.sections > 0) {
+        entries.push({ date: w.dateStr, cw: w.cw, sections: Math.round(out.sections) });
+      }
+    });
+    return {
+      id: row.id,
+      towerModel: row.towerModel,
+      targetSections: Math.round(row.targetSections),
+      weeklySchedule: normalizeWeeklyEntries(entries),
+    };
+  });
+
+  const currentProposedLines: ScheduleProposalLineEntry[] =
+    proposal?.proposedLines && proposal.proposedLines.length > 0
+      ? proposal.proposedLines
+      : initialLineEntries;
+
   const currentProposedRows = proposal?.proposedWeeklySchedule || initialEntries;
   const validation = proposal ? validateScheduleProposal(proposal) : { valid: true };
   const currentStartDate =
@@ -280,40 +303,77 @@ export function PlanningTimelineChart({
     schedule?.firstExwDate?.slice(0, 10) ||
     "";
 
+  const aggregateLinesToWeekly = (
+    lines: ScheduleProposalLineEntry[],
+  ): ScheduleProposalWeekEntry[] => {
+    const sumMap = new Map<string, number>();
+    for (const ln of lines) {
+      for (const w of ln.weeklySchedule) {
+        const key = w.date.slice(0, 10);
+        sumMap.set(key, (sumMap.get(key) || 0) + Math.round(Number(w.sections) || 0));
+      }
+    }
+    return normalizeWeeklyEntries(
+      Array.from(sumMap.entries()).map(([date, sections]) => ({
+        date,
+        cw: getIsoWeekFromIsoDate(date),
+        sections,
+      })),
+    );
+  };
+
   const emitProposal = (
     status: "confirmed" | "proposed",
-    nextRows: ScheduleProposalWeekEntry[],
+    nextLines: ScheduleProposalLineEntry[],
     nextReason = proposal?.reason || "",
   ) => {
     if (!onProposalChange) return;
+    const aggregated = aggregateLinesToWeekly(nextLines);
     onProposalChange(
       buildScheduleProposalFromEdits({
         status,
         initialWeeklySchedule: initialEntries,
         initialFirstExwDate: schedule?.firstExwDate ?? null,
         totalRequiredSections: totalReq,
-        proposedWeeklySchedule: nextRows,
+        proposedWeeklySchedule: aggregated,
+        proposedLines: status === "proposed" ? nextLines : undefined,
         reason: nextReason,
       }),
     );
   };
 
-  const handleDirectWeekSectionsChange = (dateStr: string, rawVal: string) => {
+  const shiftAllLinesByWeeks = (deltaWeeks: number) => {
+    const shifted = currentProposedLines.map((ln) => ({
+      ...ln,
+      weeklySchedule: shiftScheduleEntriesByWeeks(ln.weeklySchedule, deltaWeeks),
+    }));
+    emitProposal("proposed", shifted);
+  };
+
+  const handleDirectLineWeekSectionsChange = (
+    lineId: string,
+    dateStr: string,
+    rawVal: string,
+  ) => {
     const parsed = Math.max(0, parseInt(rawVal, 10) || 0);
-    const map = new Map<string, ScheduleProposalWeekEntry>();
-    for (const r of currentProposedRows) {
-      map.set(r.date.slice(0, 10), { ...r, date: r.date.slice(0, 10) });
-    }
-    if (parsed > 0) {
-      map.set(dateStr, {
-        date: dateStr,
-        cw: getIsoWeekFromIsoDate(dateStr),
-        sections: parsed,
-      });
-    } else {
-      map.delete(dateStr);
-    }
-    emitProposal("proposed", Array.from(map.values()));
+    const nextLines = currentProposedLines.map((ln) => {
+      if (ln.id !== lineId) return ln;
+      const map = new Map<string, ScheduleProposalWeekEntry>();
+      for (const r of ln.weeklySchedule) {
+        map.set(r.date.slice(0, 10), { ...r, date: r.date.slice(0, 10) });
+      }
+      if (parsed > 0) {
+        map.set(dateStr, {
+          date: dateStr,
+          cw: getIsoWeekFromIsoDate(dateStr),
+          sections: parsed,
+        });
+      } else {
+        map.delete(dateStr);
+      }
+      return { ...ln, weeklySchedule: normalizeWeeklyEntries(Array.from(map.values())) };
+    });
+    emitProposal("proposed", nextLines);
   };
 
   return (
@@ -358,7 +418,7 @@ export function PlanningTimelineChart({
                 type="button"
                 onClick={() => {
                   setExtraTrailingWeeks(0);
-                  emitProposal("confirmed", initialEntries, "");
+                  emitProposal("confirmed", initialLineEntries, "");
                 }}
                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
                   !isProposing
@@ -374,9 +434,7 @@ export function PlanningTimelineChart({
                 onClick={() =>
                   emitProposal(
                     "proposed",
-                    proposal?.proposedWeeklySchedule?.length
-                      ? proposal.proposedWeeklySchedule
-                      : initialEntries,
+                    proposal?.proposedLines?.length ? proposal.proposedLines : initialLineEntries,
                     proposal?.reason || "",
                   )
                 }
@@ -409,7 +467,7 @@ export function PlanningTimelineChart({
                 if (!newStart || currentProposedRows.length === 0) return;
                 const delta = computeWeekDelta(currentProposedRows[0].date, newStart);
                 if (delta !== 0) {
-                  emitProposal("proposed", shiftScheduleEntriesByWeeks(currentProposedRows, delta));
+                  shiftAllLinesByWeeks(delta);
                 }
               }}
               className="h-7 w-36 font-mono text-[11px] bg-background"
@@ -422,9 +480,7 @@ export function PlanningTimelineChart({
                 size="sm"
                 variant="outline"
                 className="h-7 px-2 text-[11px] font-mono bg-background"
-                onClick={() =>
-                  emitProposal("proposed", shiftScheduleEntriesByWeeks(currentProposedRows, delta))
-                }
+                onClick={() => shiftAllLinesByWeeks(delta)}
               >
                 {delta > 0 ? `+${delta}w` : `${delta}w`}
               </Button>
@@ -447,7 +503,7 @@ export function PlanningTimelineChart({
               className="h-7 px-2 text-[11px] gap-1 text-muted-foreground"
               onClick={() => {
                 setExtraTrailingWeeks(0);
-                emitProposal("proposed", initialEntries, proposal?.reason || "");
+                emitProposal("proposed", initialLineEntries, proposal?.reason || "");
               }}
             >
               <RotateCcw className="w-3 h-3" />
@@ -522,91 +578,116 @@ export function PlanningTimelineChart({
             </div>
           </div>
 
-          {/* Tower Model Swimlanes (Read-Only when confirmed, Direct Editable Gantt when proposing) */}
+          {/* Tower Model Swimlanes (Read-Only when confirmed, Direct Per-Tower Editable Gantt when proposing) */}
           {isProposing ? (
-            <div className="flex items-stretch bg-amber-500/[0.03]">
-              <div className="w-72 shrink-0 p-3 sticky left-0 z-10 border-r border-border bg-card flex flex-col justify-center gap-0.5 border-l-4 border-l-amber-500">
-                <div className="flex items-center justify-between gap-2 min-w-0">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <CalendarClock className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
-                    <span className="text-xs font-bold text-foreground truncate">
-                      {ganttData.towerRows.length === 1
-                        ? ganttData.towerRows[0].towerModel
-                        : `${ganttData.towerRows.length} Tower Models`}
-                    </span>
-                  </div>
-                  <Badge className="shrink-0 bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 text-[9px] h-5 px-1.5 font-bold">
-                    Proposed
-                  </Badge>
-                </div>
-                <span className="text-[10px] text-muted-foreground font-mono">
-                  Target: {totalReq} sections total
-                </span>
-                <span className="text-[10px] text-muted-foreground font-mono">
-                  Nordex 1st EXW: {formatDateNice(schedule?.firstExwDate)}
-                </span>
-              </div>
+            <div className="divide-y divide-border/60">
+              {ganttData.towerRows.map((row) => {
+                const propLine =
+                  currentProposedLines.find((l) => l.id === row.id) ||
+                  currentProposedLines.find((l) => l.towerModel === row.towerModel);
+                const propLineMap = new Map<string, number>();
+                for (const pw of propLine?.weeklySchedule || []) {
+                  const key = pw.date.slice(0, 10);
+                  propLineMap.set(key, (propLineMap.get(key) || 0) + Math.round(Number(pw.sections) || 0));
+                }
+                const propLineTotal = Array.from(propLineMap.values()).reduce((s, v) => s + v, 0);
+                const targetLineTotal = Math.round(row.targetSections);
+                const lineMatchesTarget = propLineTotal === targetLineTotal;
 
-              <div className="flex-1">
-                <div
-                  className="grid h-full items-center py-2.5 px-1.5"
-                  style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(135px, 1fr))` }}
-                >
-                  {ganttData.weeks.map((w, colIdx) => {
-                    const isChanged = w.activeSections !== w.initialSections;
-                    return (
-                      <div key={colIdx} className="px-1 flex flex-col items-center justify-center gap-1">
-                        {editable && onProposalChange ? (
-                          <div
-                            className={`w-full h-9 rounded-lg border flex items-center justify-center gap-1 px-1.5 transition-colors ${
-                              w.activeSections > 0
-                                ? isChanged
-                                  ? "bg-amber-500 text-white border-amber-600 shadow-xs"
-                                  : "bg-gradient-to-r from-[#1D4ED8] to-[#4F46E5] text-white border-blue-400/60 shadow-xs"
-                                : "border-dashed border-border bg-muted/15 text-muted-foreground"
-                            }`}
-                          >
-                            <input
-                              type="number"
-                              min={0}
-                              value={w.activeSections === 0 ? "" : w.activeSections}
-                              placeholder="0"
-                              onChange={(e) => handleDirectWeekSectionsChange(w.dateStr, e.target.value)}
-                              className={`w-12 h-6 text-center font-mono text-xs font-bold rounded outline-none ${
-                                w.activeSections > 0
-                                  ? "bg-white/20 text-white placeholder:text-white/60 focus:bg-white/30"
-                                  : "bg-transparent text-foreground placeholder:text-muted-foreground/50 focus:bg-background"
-                              }`}
-                            />
-                            <span className="font-mono text-[10px] font-semibold">sec</span>
-                          </div>
-                        ) : w.activeSections > 0 ? (
-                          <div
-                            className={`w-full h-8 rounded-lg text-white border shadow-xs flex items-center justify-center gap-1.5 px-2 ${
-                              isChanged
-                                ? "bg-amber-500 border-amber-600"
-                                : "bg-gradient-to-r from-[#1D4ED8] to-[#4F46E5] border-blue-400/60"
-                            }`}
-                          >
-                            <span className="bg-white/20 px-1.5 py-0.5 rounded font-mono text-xs font-bold leading-none">
-                              {w.activeSections}
-                            </span>
-                            <span className="font-mono text-[10.5px] font-semibold">sections</span>
-                          </div>
-                        ) : (
-                          <div className="w-full h-8 rounded-lg border border-dashed border-border/50 bg-muted/10" />
-                        )}
-
-                        {isChanged && (
-                          <span className="text-[9.5px] font-mono text-muted-foreground leading-none">
-                            Nordex: {w.initialSections}s
+                return (
+                  <div key={row.id} className="flex items-stretch bg-amber-500/[0.02]">
+                    <div className="w-72 shrink-0 p-3 sticky left-0 z-10 border-r border-border bg-card flex flex-col justify-center gap-0.5 border-l-4 border-l-amber-500">
+                      <div className="flex items-center justify-between gap-2 min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <Layers className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                          <span className="text-xs font-bold text-foreground truncate" title={row.towerModel}>
+                            {row.towerModel}
                           </span>
-                        )}
+                        </div>
+                        <Badge
+                          variant="outline"
+                          className={`shrink-0 text-[9px] h-5 px-1.5 font-mono font-bold ${
+                            lineMatchesTarget
+                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                              : "border-destructive/50 bg-destructive/10 text-destructive"
+                          }`}
+                        >
+                          {propLineTotal}/{targetLineTotal}s
+                        </Badge>
                       </div>
-                    );
-                  })}
-                </div>
-              </div>
+                      <span className="text-[10px] text-muted-foreground block font-mono leading-snug">
+                        {Number(Number(row.totalWtg || 0).toFixed(2))} {Number(row.totalWtg) === 1 ? "Tower" : "Towers"} • {Number(Number(row.sectionsPerTower || 0).toFixed(2))} Sections per tower
+                      </span>
+                    </div>
+
+                    <div className="flex-1">
+                      <div
+                        className="grid h-full items-center py-2.5 px-1.5"
+                        style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(135px, 1fr))` }}
+                      >
+                        {ganttData.weeks.map((w, colIdx) => {
+                          const initSec = Math.round(row.weeklyOutputs.get(colIdx)?.sections || 0);
+                          const propSec = propLineMap.get(w.dateStr) || 0;
+                          const isChanged = propSec !== initSec;
+
+                          return (
+                            <div key={colIdx} className="px-1 flex flex-col items-center justify-center gap-1">
+                              {editable && onProposalChange ? (
+                                <div
+                                  className={`w-full h-9 rounded-lg border flex items-center justify-center gap-1 px-1.5 transition-colors ${
+                                    propSec > 0
+                                      ? isChanged
+                                        ? "bg-amber-500 text-white border-amber-600 shadow-xs"
+                                        : "bg-gradient-to-r from-[#1D4ED8] to-[#4F46E5] text-white border-blue-400/60 shadow-xs"
+                                      : "border-dashed border-border bg-muted/15 text-muted-foreground"
+                                  }`}
+                                >
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    value={propSec === 0 ? "" : propSec}
+                                    placeholder="0"
+                                    onChange={(e) =>
+                                      handleDirectLineWeekSectionsChange(row.id, w.dateStr, e.target.value)
+                                    }
+                                    className={`w-12 h-6 text-center font-mono text-xs font-bold rounded outline-none ${
+                                      propSec > 0
+                                        ? "bg-white/20 text-white placeholder:text-white/60 focus:bg-white/30"
+                                        : "bg-transparent text-foreground placeholder:text-muted-foreground/50 focus:bg-background"
+                                    }`}
+                                  />
+                                  <span className="font-mono text-[10px] font-semibold">sec</span>
+                                </div>
+                              ) : propSec > 0 ? (
+                                <div
+                                  className={`w-full h-8 rounded-lg text-white border shadow-xs flex items-center justify-center gap-1.5 px-2 ${
+                                    isChanged
+                                      ? "bg-amber-500 border-amber-600"
+                                      : "bg-gradient-to-r from-[#1D4ED8] to-[#4F46E5] border-blue-400/60"
+                                  }`}
+                                >
+                                  <span className="bg-white/20 px-1.5 py-0.5 rounded font-mono text-xs font-bold leading-none">
+                                    {propSec}
+                                  </span>
+                                  <span className="font-mono text-[10.5px] font-semibold">sections</span>
+                                </div>
+                              ) : (
+                                <div className="w-full h-8 rounded-lg border border-dashed border-border/50 bg-muted/10" />
+                              )}
+
+                              {isChanged && (
+                                <span className="text-[9.5px] font-mono text-muted-foreground leading-none">
+                                  Nordex: {initSec}s
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           ) : (
             <div className="divide-y divide-border/60">
@@ -762,7 +843,7 @@ export function PlanningTimelineChart({
               <Input
                 type="text"
                 value={proposal?.reason || ""}
-                onChange={(e) => emitProposal("proposed", currentProposedRows, e.target.value)}
+                onChange={(e) => emitProposal("proposed", currentProposedLines, e.target.value)}
                 placeholder="Optional note for Nordex Conversion (e.g. earliest available workshop slot CW49)..."
                 className="h-8 text-xs bg-background flex-1"
               />

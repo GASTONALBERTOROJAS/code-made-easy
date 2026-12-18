@@ -4,6 +4,13 @@ export interface ScheduleProposalWeekEntry {
   sections: number;
 }
 
+export interface ScheduleProposalLineEntry {
+  id: string;
+  towerModel: string;
+  targetSections: number;
+  weeklySchedule: ScheduleProposalWeekEntry[];
+}
+
 export interface SupplierScheduleProposal {
   status: "confirmed" | "proposed";
   initialFirstExwDate: string | null;
@@ -14,6 +21,7 @@ export interface SupplierScheduleProposal {
   reason: string;
   initialWeeklySchedule: ScheduleProposalWeekEntry[];
   proposedWeeklySchedule: ScheduleProposalWeekEntry[];
+  proposedLines?: ScheduleProposalLineEntry[];
   updatedAt?: string;
 }
 
@@ -89,6 +97,7 @@ export function buildScheduleProposalFromEdits(params: {
   initialFirstExwDate: string | null;
   totalRequiredSections: number;
   proposedWeeklySchedule: ScheduleProposalWeekEntry[];
+  proposedLines?: ScheduleProposalLineEntry[];
   reason: string;
 }): SupplierScheduleProposal {
   const initNorm = normalizeWeeklyEntries(params.initialWeeklySchedule);
@@ -114,6 +123,7 @@ export function buildScheduleProposalFromEdits(params: {
     reason: params.reason.trim(),
     initialWeeklySchedule: initNorm,
     proposedWeeklySchedule: propNorm,
+    proposedLines: params.proposedLines,
     updatedAt: new Date().toISOString(),
   };
 }
