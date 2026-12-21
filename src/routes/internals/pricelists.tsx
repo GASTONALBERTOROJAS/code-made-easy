@@ -2830,6 +2830,55 @@ function InternalsPriceListPage() {
           : NANHUA_LIGHTING_DESTINATIONS.find((d) => d.key === lightingDestinationKey)?.label ||
             lightingDestinationKey;
 
+      const summarySupplierMeta = (() => {
+        const nameCounts = new Map<string, number>();
+        for (const sup of matrixData.suppliers) {
+          const n = sup.name.trim();
+          nameCounts.set(n, (nameCounts.get(n) || 0) + 1);
+        }
+        const seenIdx = new Map<string, number>();
+        return matrixData.suppliers.map((sup) => {
+          const colKey = sup.key || sup.name;
+          const baseName = sup.name.trim();
+          const count = nameCounts.get(baseName) || 1;
+          const idx = (seenIdx.get(baseName) || 0) + 1;
+          seenIdx.set(baseName, idx);
+          const displayName = count > 1 ? `${baseName} #${idx}` : baseName;
+          const usesStructuredLighting = matrixData.rows.some((r) => {
+            const q = r.quotes[colKey] || r.quotes[sup.name];
+            return Boolean(q?.lightingPrices);
+          });
+          const hasAnyLeadTime = matrixData.rows.some((r) => {
+            const q = r.quotes[colKey] || r.quotes[sup.name];
+            if (!q?.lightingPrices) return false;
+            return (
+              Object.values(q.lightingPrices.tiers?.lt5 || {}).some((e) => e.leadTimeDays !== null) ||
+              Object.values(q.lightingPrices.tiers?.gte5 || {}).some((e) => e.leadTimeDays !== null)
+            );
+          });
+          return { sup, colKey, displayName, usesStructuredLighting, hasAnyLeadTime };
+        });
+      })();
+
+      const summaryHeaders: string[] = [
+        "Full Tower (Master Schedule)",
+        "Tower Code",
+        "Volume Tier",
+        "Delivery Route",
+      ];
+      for (const sm of summarySupplierMeta) {
+        if (sm.usesStructuredLighting) {
+          summaryHeaders.push(`${sm.displayName} (${tierLabel}) EUR`);
+          summaryHeaders.push(`${sm.displayName} Incoterm`);
+          if (sm.hasAnyLeadTime) {
+            summaryHeaders.push(`${sm.displayName} Lead Time (days)`);
+          }
+        } else {
+          summaryHeaders.push(`${sm.displayName} EUR`);
+        }
+      }
+      summaryHeaders.push("Best Offer (EUR)", "Best Supplier");
+
       const summaryRows = matrixData.rows.map((r) => {
         const rowObj: Record<string, string | number | null> = {
           "Full Tower (Master Schedule)": r.fullTowerName || r.towerModel,
@@ -2837,37 +2886,53 @@ function InternalsPriceListPage() {
           "Volume Tier": tierLabel,
           "Delivery Route": activeDestLabel,
         };
-        for (const sup of matrixData.suppliers) {
-          const colKey = sup.key || sup.name;
-          const q = r.quotes[colKey] || r.quotes[sup.name];
-          if (q?.lightingPrices) {
-            const calc = computeTowerLightingConfiguredPrice(q.lightingPrices, {
-              volumeTier: lightingVolumeTier,
-              destinationKey: lightingDestinationKey,
-            });
-            rowObj[`${sup.name} (${tierLabel}) EUR`] =
-              calc.available && calc.priceEur !== null ? calc.priceEur : null;
-            rowObj[`${sup.name} Incoterm`] = calc.incoterm || "-";
-            if (isNanhuaSupplier(sup.name)) {
-              rowObj[`${sup.name} Lead Time (days)`] = calc.leadTimeDays ?? null;
+        let bestPrice = Infinity;
+        let bestSup = "-";
+
+        for (const sm of summarySupplierMeta) {
+          const q = r.quotes[sm.colKey] || r.quotes[sm.sup.name];
+          if (sm.usesStructuredLighting) {
+            if (q?.lightingPrices) {
+              const calc = computeTowerLightingConfiguredPrice(q.lightingPrices, {
+                volumeTier: lightingVolumeTier,
+                destinationKey: lightingDestinationKey,
+              });
+              const price = calc.available && calc.priceEur !== null ? calc.priceEur : null;
+              rowObj[`${sm.displayName} (${tierLabel}) EUR`] = price;
+              rowObj[`${sm.displayName} Incoterm`] = price !== null ? calc.incoterm || "-" : "-";
+              if (sm.hasAnyLeadTime) {
+                rowObj[`${sm.displayName} Lead Time (days)`] = price !== null ? calc.leadTimeDays ?? null : null;
+              }
+              if (price !== null && price > 0 && price < bestPrice) {
+                bestPrice = price;
+                bestSup = sm.displayName;
+              }
+            } else {
+              rowObj[`${sm.displayName} (${tierLabel}) EUR`] = null;
+              rowObj[`${sm.displayName} Incoterm`] = null;
+              if (sm.hasAnyLeadTime) {
+                rowObj[`${sm.displayName} Lead Time (days)`] = null;
+              }
             }
-          } else if (q) {
-            rowObj[`${sup.name} EUR`] = q.landedDap;
           } else {
-            rowObj[`${sup.name} EUR`] = null;
+            const price = q && q.landedDap > 0 ? q.landedDap : null;
+            rowObj[`${sm.displayName} EUR`] = price;
+            if (price !== null && price < bestPrice) {
+              bestPrice = price;
+              bestSup = sm.displayName;
+            }
           }
         }
+
+        rowObj["Best Offer (EUR)"] = bestPrice < Infinity ? Number(bestPrice.toFixed(2)) : null;
+        rowObj["Best Supplier"] = bestSup;
         return rowObj;
       });
 
-      const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
-      wsSummary["!cols"] = [
-        { wch: 46 },
-        { wch: 16 },
-        { wch: 14 },
-        { wch: 30 },
-        ...matrixData.suppliers.map(() => ({ wch: 22 })),
-      ];
+      const wsSummary = XLSX.utils.json_to_sheet(summaryRows, { header: summaryHeaders });
+      wsSummary["!cols"] = summaryHeaders.map((h, i) =>
+        i === 0 ? { wch: 46 } : i === 3 ? { wch: 30 } : { wch: Math.max(16, h.length + 3) }
+      );
       XLSX.utils.book_append_sheet(wb, wsSummary, "Comparison_Matrix");
 
       const nanhuaRowsForExport = matrixData.rows
