@@ -4715,6 +4715,85 @@ function InternalsPriceListPage() {
                         const isExw = incoterm === "EXW";
                         const isCpt = incoterm === "CPT";
 
+                        if (isTowerLightingCategory(activeCategory)) {
+                          let activeIncotermLabel = "N/A";
+                          let activeLeadTimeDays: number | null = null;
+                          for (const r of matrixData?.rows || []) {
+                            const q = r.quotes[colKey] || r.quotes[sup.name];
+                            if (!q?.lightingPrices) continue;
+                            const c = computeTowerLightingConfiguredPrice(q.lightingPrices, {
+                              volumeTier: lightingVolumeTier,
+                              destinationKey: lightingDestinationKey,
+                            });
+                            if (c.available && c.priceEur !== null) {
+                              activeIncotermLabel = c.incoterm || incoterm;
+                              activeLeadTimeDays = c.leadTimeDays;
+                              break;
+                            }
+                          }
+                          const leadTimeLabel =
+                            activeLeadTimeDays !== null
+                              ? `${activeLeadTimeDays} days`
+                              : sup.productionTimeLabel
+                                ? sup.productionTimeLabel
+                                : sup.productionTimeWeeks !== null && sup.productionTimeWeeks !== undefined
+                                  ? `${sup.productionTimeWeeks} wks`
+                                  : "N/A";
+
+                          return (
+                            <th
+                              key={colKey}
+                              className={`p-3 font-semibold text-center border-l min-w-[175px] align-top ${
+                                sup.isAwarded
+                                  ? "bg-emerald-50/40 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400"
+                                  : "text-muted-foreground"
+                              }`}
+                            >
+                              <div className="flex flex-col items-center gap-1.5">
+                                <div className="flex items-center justify-center gap-1.5 w-full">
+                                  <span
+                                    className="font-bold text-foreground text-xs truncate max-w-[155px]"
+                                    title={sup.name}
+                                  >
+                                    {sup.name}
+                                  </span>
+                                  {sup.isAwarded && (
+                                    <Badge className="bg-emerald-600 text-white text-[9px] px-1 py-0 h-4 shrink-0 font-medium">
+                                      {(sup.awardedSow * 100).toFixed(0)}% SOW
+                                    </Badge>
+                                  )}
+                                </div>
+                                <div className="w-full border-t border-border/60 pt-1.5 space-y-0.5 text-[11px] font-normal">
+                                  <div className="flex items-center justify-center gap-1">
+                                    <span className="text-muted-foreground">Incoterm:</span>
+                                    <span
+                                      className={`font-mono font-semibold ${
+                                        activeIncotermLabel === "N/A"
+                                          ? "text-muted-foreground/70"
+                                          : "text-foreground"
+                                      }`}
+                                    >
+                                      {activeIncotermLabel}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center justify-center gap-1">
+                                    <span className="text-muted-foreground">Lead Time:</span>
+                                    <span
+                                      className={`font-mono font-semibold ${
+                                        leadTimeLabel === "N/A"
+                                          ? "text-muted-foreground/70"
+                                          : "text-foreground"
+                                      }`}
+                                    >
+                                      {leadTimeLabel}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+                            </th>
+                          );
+                        }
+
                         return (
                           <th
                             key={colKey}
