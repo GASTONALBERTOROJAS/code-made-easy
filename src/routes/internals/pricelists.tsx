@@ -4091,7 +4091,7 @@ function InternalsPriceListPage() {
           )}
 
           {isTowerLightingCategory(activeCategory) && (
-            <Card className="p-3 rounded-xl border border-border bg-muted/25 space-y-2">
+            <Card className="p-3 rounded-xl border border-border bg-muted/25">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-3">
                   {/* Incoterm selector */}
@@ -4219,12 +4219,6 @@ function InternalsPriceListPage() {
                     </button>
                   </div>
                 </div>
-              </div>
-              <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
-                <Sliders className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                <span>
-                  DAP to Tower Manufacturer is selected by default. Switch Incoterm to inspect EXW or FCA Shanghai prices; volume tier (1–4 / 5–9 / &ge;10 sets) and TM destination resolve automatically in RFQs &amp; Assignments.
-                </span>
               </div>
             </Card>
           )}
