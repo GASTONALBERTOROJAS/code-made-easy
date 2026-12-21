@@ -180,10 +180,10 @@ function classifyNanhuaColumnHeader(rawHeader) {
   }
 
   // Istanbul has no currency tag in its header cell, and is EUR-only (formatted €)
-  if (compact.includes("istanbul") || compact.includes("cimtas") || compact.includes("gemlik")) {
+  if (compact.includes("istanbul") || compact.includes("cimtas") || compact.includes("gemlik") || compact.includes("ates")) {
     return { key: "tr_istanbul_cimtas_cswind", incoterm: "DAP", currency: "EUR", defaultLeadTimeDays: 140, header: text };
   }
-  if (compact.includes("bandirma") || compact.includes("gesbey") || compact.includes("ates")) {
+  if (compact.includes("bandirma") || compact.includes("gesbey")) {
     return { key: "tr_bandirma_gesbey_ates", incoterm: "DAP", currency: "EUR", defaultLeadTimeDays: 140, header: text };
   }
   if (compact.includes("vietnam") || compact.includes("cswindvt")) {

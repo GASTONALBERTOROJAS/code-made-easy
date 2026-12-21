@@ -77,11 +77,16 @@ test("resolveNanhuaDestinationKey disambiguates Country + Tower Manufacturer rou
   assert.equal(resolveNanhuaDestinationKey({ tmName: "TSP", tmCountry: "China" }), "cn_shanghai_tsp");
   assert.equal(resolveNanhuaDestinationKey({ tmName: "Cimtas", tmCountry: "Turkey" }), "tr_istanbul_cimtas_cswind");
   assert.equal(resolveNanhuaDestinationKey({ tmName: "CSWind TR", tmCountry: "Turkey" }), "tr_istanbul_cimtas_cswind");
+  assert.equal(resolveNanhuaDestinationKey({ tmName: "Ates", tmCountry: "Turkey" }), "tr_istanbul_cimtas_cswind");
   assert.equal(resolveNanhuaDestinationKey({ tmName: "Gesbey", tmCountry: "Turkey" }), "tr_bandirma_gesbey_ates");
   assert.equal(resolveNanhuaDestinationKey({ tmName: "Kenertec", tmCountry: "Indonesia" }), "id_kenertec");
-  assert.equal(resolveNanhuaDestinationKey({ tmName: "Kenertec", tmCountry: "United States" }), "us_kenertec");
+  assert.equal(resolveNanhuaDestinationKey({ tmName: "Arcosa", tmCountry: "United States" }), "us_kenertec");
+  assert.equal(resolveNanhuaDestinationKey({ tmName: "CSWind US", tmCountry: "United States" }), "us_kenertec");
+  assert.equal(resolveNanhuaDestinationKey({ tmName: "Marmen", tmCountry: "United States" }), "us_kenertec");
   assert.equal(resolveNanhuaDestinationKey({ tmName: "Windar", tmCountry: "Mexico" }), "mx_windar");
   assert.equal(resolveNanhuaDestinationKey({ tmName: "Eiffage", tmCountry: "Spain" }), "es_eiffage");
+  assert.equal(resolveNanhuaDestinationKey({ tmName: "GRI", tmCountry: "Spain" }), "es_eiffage");
+  assert.equal(resolveNanhuaDestinationKey({ tmName: "Windar", tmCountry: "Spain" }), "es_eiffage");
   assert.equal(resolveNanhuaDestinationKey({ tmName: "Unknown TM", tmCountry: "Brazil" }), null);
 });
 
