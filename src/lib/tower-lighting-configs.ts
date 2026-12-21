@@ -1,13 +1,14 @@
 import { normalizeIncotermCode } from "./internals-country-matrix";
 
-export type TowerLightingVolumeTier = "lt5" | "gte5";
+export type TowerLightingVolumeTier = "lt5" | "gte5" | "gte10";
 
 export interface TowerLightingDestinationPrice {
   priceEur: number;
   incoterm: string;
-  leadTimeDays: number;
+  leadTimeDays: number | null;
   currency?: string;
   originalPrice?: number | null;
+  surchargePct?: number | null;
 }
 
 export interface TowerLightingPriceConfig {
@@ -15,6 +16,7 @@ export interface TowerLightingPriceConfig {
   tiers: {
     lt5: Record<string, TowerLightingDestinationPrice>;
     gte5: Record<string, TowerLightingDestinationPrice>;
+    gte10?: Record<string, TowerLightingDestinationPrice>;
   };
 }
 
@@ -343,9 +345,14 @@ export function isNanhuaSupplier(supplierName: string | null | undefined): boole
   return (supplierName || "").trim().toLowerCase().includes("nanhua");
 }
 
+export function isWielandSupplier(supplierName: string | null | undefined): boolean {
+  return (supplierName || "").trim().toLowerCase().includes("wieland");
+}
+
 export function resolveLightingVolumeTier(towerQty: number | null | undefined): TowerLightingVolumeTier {
-  if (typeof towerQty === "number" && Number.isFinite(towerQty) && towerQty >= 5) {
-    return "gte5";
+  if (typeof towerQty === "number" && Number.isFinite(towerQty)) {
+    if (towerQty >= 10) return "gte10";
+    if (towerQty >= 5) return "gte5";
   }
   return "lt5";
 }
@@ -418,10 +425,29 @@ export interface TowerLightingPriceResolution {
   priceEur: number | null;
   incoterm: string | null;
   leadTimeDays: number | null;
+  surchargePct: number | null;
   volumeTier: TowerLightingVolumeTier;
   destinationKey: string | null;
   destinationLabel: string | null;
   missingReason?: string;
+}
+
+function getTierMapForVolume(
+  config: TowerLightingPriceConfig,
+  tier: TowerLightingVolumeTier,
+): Record<string, TowerLightingDestinationPrice> {
+  if (tier === "gte10") {
+    return config.tiers?.gte10 && Object.keys(config.tiers.gte10).length > 0
+      ? config.tiers.gte10
+      : config.tiers?.gte5 || {};
+  }
+  return config.tiers?.[tier] || {};
+}
+
+function formatTierLabel(tier: TowerLightingVolumeTier): string {
+  if (tier === "lt5") return "1-4 sets";
+  if (tier === "gte10") return ">= 10 sets";
+  return "5-9 sets";
 }
 
 export function computeTowerLightingConfiguredPrice(
@@ -444,6 +470,7 @@ export function computeTowerLightingConfiguredPrice(
       priceEur: null,
       incoterm: null,
       leadTimeDays: null,
+      surchargePct: null,
       volumeTier: tier,
       destinationKey: null,
       destinationLabel: null,
@@ -453,14 +480,16 @@ export function computeTowerLightingConfiguredPrice(
 
   const explicitKey = (options.destinationKey || "").trim().toLowerCase();
 
-  // Explicit EXW mode (flat price across <5 and >=5 sets)
+  // Explicit EXW mode (flat price across all volume tiers)
   if (explicitKey === NANHUA_EXW_DESTINATION_KEY || options.preferredIncoterm === "EXW") {
     if (typeof config.exwEur === "number" && Number.isFinite(config.exwEur) && config.exwEur > 0) {
+      const fcaLt = config.tiers?.lt5?.["fca_shanghai"]?.leadTimeDays ?? null;
       return {
         available: true,
         priceEur: Number(config.exwEur.toFixed(2)),
         incoterm: "EXW",
-        leadTimeDays: 50,
+        leadTimeDays: fcaLt,
+        surchargePct: 0,
         volumeTier: tier,
         destinationKey: NANHUA_EXW_DESTINATION_KEY,
         destinationLabel: "EXW (Base Material)",
@@ -471,6 +500,7 @@ export function computeTowerLightingConfiguredPrice(
       priceEur: null,
       incoterm: "EXW",
       leadTimeDays: null,
+      surchargePct: null,
       volumeTier: tier,
       destinationKey: NANHUA_EXW_DESTINATION_KEY,
       destinationLabel: "EXW (Base Material)",
@@ -478,7 +508,7 @@ export function computeTowerLightingConfiguredPrice(
     };
   }
 
-  const tierMap = config.tiers?.[tier] || {};
+  const tierMap = getTierMapForVolume(config, tier);
 
   // Explicit FCA Shanghai mode
   if (explicitKey === "fca_shanghai" || options.preferredIncoterm === "FCA") {
@@ -488,7 +518,8 @@ export function computeTowerLightingConfiguredPrice(
         available: true,
         priceEur: Number(entry.priceEur.toFixed(2)),
         incoterm: normalizeIncotermCode(entry.incoterm) || "FCA",
-        leadTimeDays: entry.leadTimeDays ?? 50,
+        leadTimeDays: entry.leadTimeDays ?? null,
+        surchargePct: entry.surchargePct ?? null,
         volumeTier: tier,
         destinationKey: "fca_shanghai",
         destinationLabel: NANHUA_DESTINATION_BY_KEY["fca_shanghai"]?.label || "FCA Shanghai",
@@ -499,10 +530,11 @@ export function computeTowerLightingConfiguredPrice(
       priceEur: null,
       incoterm: "FCA",
       leadTimeDays: null,
+      surchargePct: null,
       volumeTier: tier,
       destinationKey: "fca_shanghai",
       destinationLabel: "FCA Shanghai",
-      missingReason: `FCA Shanghai price not available for tier ${tier === "lt5" ? "< 5 sets" : ">= 5 sets"}.`,
+      missingReason: `FCA Shanghai price not available for tier ${formatTierLabel(tier)}.`,
     };
   }
 
@@ -518,10 +550,11 @@ export function computeTowerLightingConfiguredPrice(
       priceEur: null,
       incoterm: null,
       leadTimeDays: null,
+      surchargePct: null,
       volumeTier: tier,
       destinationKey: null,
       destinationLabel: null,
-      missingReason: "Tower Manufacturer / destination could not be matched to a Nanhua DAP route.",
+      missingReason: "Tower Manufacturer / destination could not be matched to a DAP route.",
     };
   }
 
@@ -532,11 +565,12 @@ export function computeTowerLightingConfiguredPrice(
       available: false,
       priceEur: null,
       incoterm: destMeta?.incoterm ?? "DAP",
-      leadTimeDays: destMeta?.defaultLeadTimeDays ?? null,
+      leadTimeDays: null,
+      surchargePct: null,
       volumeTier: tier,
       destinationKey: resolvedKey,
       destinationLabel: destMeta?.label ?? resolvedKey,
-      missingReason: `No Nanhua price available for ${destMeta?.label ?? resolvedKey} (${tier === "lt5" ? "< 5 sets" : ">= 5 sets"}).`,
+      missingReason: `No price available for ${destMeta?.label ?? resolvedKey} (${formatTierLabel(tier)}).`,
     };
   }
 
@@ -544,7 +578,8 @@ export function computeTowerLightingConfiguredPrice(
     available: true,
     priceEur: Number(entry.priceEur.toFixed(2)),
     incoterm: normalizeIncotermCode(entry.incoterm) || destMeta?.incoterm || "DAP",
-    leadTimeDays: entry.leadTimeDays ?? destMeta?.defaultLeadTimeDays ?? null,
+    leadTimeDays: entry.leadTimeDays ?? null,
+    surchargePct: entry.surchargePct ?? null,
     volumeTier: tier,
     destinationKey: resolvedKey,
     destinationLabel: destMeta?.label ?? resolvedKey,
@@ -614,7 +649,10 @@ export function buildNanhuaLightingWorkbookSheets(params: {
 
     const dataRows: Array<Array<string | number>> = params.rows.map((r) => {
       const lp = r.lightingPrices ?? null;
-      const tierMap = lp?.tiers?.[tier] || {};
+      const tierMap =
+      tier === "gte10"
+        ? lp?.tiers?.gte10 || lp?.tiers?.gte5 || {}
+        : lp?.tiers?.[tier] || {};
       return [
         r.towerModel,
         lp?.exwEur !== null && lp?.exwEur !== undefined ? lp.exwEur : "",
@@ -856,6 +894,278 @@ export function parseNanhuaLightingWorkbook(
         },
       },
       unitPrice: Number(representativePrice.toFixed(2)),
+    });
+  }
+
+  return results;
+}
+
+// --- WIELAND TOWER LIGHTING (EXW + REGIONAL DAP FACTORS) ---
+
+export type WielandRegionBucket = "de" | "eu" | "tr" | "seafreight";
+
+export const WIELAND_DAP_FACTORS = {
+  de: { lt5: 1.0, gte5: 1.0, gte10: 1.0, surcharge: { lt5: 0, gte5: 0, gte10: 0 } },
+  eu: { lt5: 1.03, gte5: 1.03, gte10: 1.03, surcharge: { lt5: 3, gte5: 3, gte10: 3 } },
+  tr: { lt5: 1.12, gte5: 1.09, gte10: 1.06, surcharge: { lt5: 12, gte5: 9, gte10: 6 } },
+  seafreight: {
+    lt5: 1.15,
+    gte5: 1.12,
+    gte10: 1.1,
+    surcharge: { lt5: 15, gte5: 12, gte10: 10 },
+  },
+} as const;
+
+export const WIELAND_BUCKET_BY_DEST_KEY: Record<string, WielandRegionBucket> = {
+  de_kgw_siag: "de",
+  es_eiffage: "eu",
+  pt_cswind: "eu",
+  dk_welcon: "eu",
+  pl_baltic: "eu",
+  it_pugliese: "eu",
+  gr_emek: "eu",
+  tr_istanbul_cimtas_cswind: "tr",
+  tr_bandirma_gesbey_ates: "tr",
+  cn_penglai_dajin: "seafreight",
+  cn_lianyungang_cswind: "seafreight",
+  cn_shanghai_tsp: "seafreight",
+  vn_cswind: "seafreight",
+  kr_dongkuk_winp: "seafreight",
+  id_kenertec: "seafreight",
+  us_kenertec: "seafreight",
+  mx_windar: "seafreight",
+};
+
+export interface WielandRegionalPrices {
+  exwEur: number;
+  dapDeEur?: number | null;
+  dapEuEur?: number | null;
+  dapTr1_4Eur?: number | null;
+  dapTr5_9Eur?: number | null;
+  dapTr10PlusEur?: number | null;
+  dapSea1_4Eur?: number | null;
+  dapSea5_9Eur?: number | null;
+  dapSea10PlusEur?: number | null;
+}
+
+export function buildWielandLightingPriceConfig(
+  input: WielandRegionalPrices,
+): TowerLightingPriceConfig {
+  const round2 = (n: number): number => Number(n.toFixed(2));
+  const exw = round2(input.exwEur);
+
+  const regional: Record<WielandRegionBucket, { lt5: number; gte5: number; gte10: number }> = {
+    de: {
+      lt5: round2(input.dapDeEur ?? exw * WIELAND_DAP_FACTORS.de.lt5),
+      gte5: round2(input.dapDeEur ?? exw * WIELAND_DAP_FACTORS.de.gte5),
+      gte10: round2(input.dapDeEur ?? exw * WIELAND_DAP_FACTORS.de.gte10),
+    },
+    eu: {
+      lt5: round2(input.dapEuEur ?? exw * WIELAND_DAP_FACTORS.eu.lt5),
+      gte5: round2(input.dapEuEur ?? exw * WIELAND_DAP_FACTORS.eu.gte5),
+      gte10: round2(input.dapEuEur ?? exw * WIELAND_DAP_FACTORS.eu.gte10),
+    },
+    tr: {
+      lt5: round2(input.dapTr1_4Eur ?? exw * WIELAND_DAP_FACTORS.tr.lt5),
+      gte5: round2(input.dapTr5_9Eur ?? exw * WIELAND_DAP_FACTORS.tr.gte5),
+      gte10: round2(input.dapTr10PlusEur ?? exw * WIELAND_DAP_FACTORS.tr.gte10),
+    },
+    seafreight: {
+      lt5: round2(input.dapSea1_4Eur ?? exw * WIELAND_DAP_FACTORS.seafreight.lt5),
+      gte5: round2(input.dapSea5_9Eur ?? exw * WIELAND_DAP_FACTORS.seafreight.gte5),
+      gte10: round2(input.dapSea10PlusEur ?? exw * WIELAND_DAP_FACTORS.seafreight.gte10),
+    },
+  };
+
+  const lt5: Record<string, TowerLightingDestinationPrice> = {};
+  const gte5: Record<string, TowerLightingDestinationPrice> = {};
+  const gte10: Record<string, TowerLightingDestinationPrice> = {};
+
+  for (const [destKey, bucket] of Object.entries(WIELAND_BUCKET_BY_DEST_KEY)) {
+    const sur = WIELAND_DAP_FACTORS[bucket].surcharge;
+    lt5[destKey] = {
+      priceEur: regional[bucket].lt5,
+      incoterm: "DAP",
+      leadTimeDays: null,
+      currency: "EUR",
+      surchargePct: sur.lt5,
+    };
+    gte5[destKey] = {
+      priceEur: regional[bucket].gte5,
+      incoterm: "DAP",
+      leadTimeDays: null,
+      currency: "EUR",
+      surchargePct: sur.gte5,
+    };
+    gte10[destKey] = {
+      priceEur: regional[bucket].gte10,
+      incoterm: "DAP",
+      leadTimeDays: null,
+      currency: "EUR",
+      surchargePct: sur.gte10,
+    };
+  }
+
+  return {
+    exwEur: exw,
+    tiers: { lt5, gte5, gte10 },
+  };
+}
+
+export const WIELAND_SHEET_NAME = "Wieland_Tower_Lighting";
+
+export function buildWielandLightingWorkbookSheet(params: {
+  supplierName: string;
+  rows: NanhuaLightingTemplateInputRow[];
+}): NanhuaWorkbookSheetDef {
+  const headerRow = [
+    "Full Tower",
+    "EXW (EUR)",
+    "DAP DE Truck (+0%)",
+    "DAP EU Truck (+3%)",
+    "DAP TR Truck 1-4 Sets (+12%)",
+    "DAP TR Truck 5-9 Sets (+9%)",
+    "DAP TR Truck >=10 Sets (+6%)",
+    "DAP APAC/CN/US 1-4 Sets (+15%)",
+    "DAP APAC/CN/US 5-9 Sets (+12%)",
+    "DAP APAC/CN/US >=10 Sets (+10%)",
+  ];
+
+  const factorRow: Array<string | number> = [
+    "Factor vs EXW",
+    1.0,
+    1.0,
+    1.03,
+    1.12,
+    1.09,
+    1.06,
+    1.15,
+    1.12,
+    1.1,
+  ];
+
+  const dataRows: Array<Array<string | number>> = params.rows.map((r) => {
+    const lp = r.lightingPrices ?? null;
+    const val = (v: number | null | undefined): number | "" =>
+      v !== null && v !== undefined && Number.isFinite(v) ? v : "";
+    return [
+      r.towerModel,
+      val(lp?.exwEur),
+      val(lp?.tiers?.lt5?.["de_kgw_siag"]?.priceEur),
+      val(lp?.tiers?.lt5?.["es_eiffage"]?.priceEur),
+      val(lp?.tiers?.lt5?.["tr_istanbul_cimtas_cswind"]?.priceEur),
+      val(lp?.tiers?.gte5?.["tr_istanbul_cimtas_cswind"]?.priceEur),
+      val((lp?.tiers?.gte10 ?? lp?.tiers?.gte5)?.["tr_istanbul_cimtas_cswind"]?.priceEur),
+      val(lp?.tiers?.lt5?.["id_kenertec"]?.priceEur),
+      val(lp?.tiers?.gte5?.["id_kenertec"]?.priceEur),
+      val((lp?.tiers?.gte10 ?? lp?.tiers?.gte5)?.["id_kenertec"]?.priceEur),
+    ];
+  });
+
+  return {
+    sheetName: WIELAND_SHEET_NAME,
+    rows: [
+      [
+        `VEGA Tower Lighting Price List — ${params.supplierName}`,
+        "Currency: EUR",
+        "Material + DAP Logistics Factor per Tower",
+        "Leave DAP cells blank to auto-calculate from EXW",
+      ],
+      headerRow,
+      factorRow,
+      ...dataRows,
+    ],
+  };
+}
+
+export function isWielandLightingWorkbook(sheetNames: string[]): boolean {
+  return sheetNames.some((s) => {
+    const lower = s.trim().toLowerCase();
+    return lower === "wieland_tower_lighting" || lower === "wieland";
+  });
+}
+
+export function parseWielandLightingWorkbook(
+  sheets: Array<{ sheetName: string; rows: unknown[][] }>,
+): ParsedNanhuaLightingRow[] {
+  const targetSheet =
+    sheets.find((s) => s.sheetName.trim().toLowerCase() === "wieland_tower_lighting") ||
+    sheets.find((s) => s.sheetName.trim().toLowerCase() === "wieland");
+  if (!targetSheet) return [];
+
+  let headerIdx = -1;
+  let colTower = -1;
+  let colExw = -1;
+  let colDe = -1;
+  let colEu = -1;
+  let colTr1 = -1;
+  let colTr2 = -1;
+  let colTr3 = -1;
+  let colSea1 = -1;
+  let colSea2 = -1;
+  let colSea3 = -1;
+
+  for (let i = 0; i < Math.min(8, targetSheet.rows.length); i++) {
+    const row = targetSheet.rows[i];
+    if (!Array.isArray(row)) continue;
+    const lowerCells = row.map((c) => String(c ?? "").trim().toLowerCase());
+    const tIdx = lowerCells.findIndex(
+      (c) => c.includes("full tower") || c === "tower" || c.includes("tower model") || c === "description",
+    );
+    const eIdx = lowerCells.findIndex((c) => c.includes("exw"));
+    if (tIdx !== -1 && eIdx !== -1) {
+      headerIdx = i;
+      colTower = tIdx;
+      colExw = eIdx;
+      colDe = lowerCells.findIndex((c) => c.includes("dap de"));
+      colEu = lowerCells.findIndex((c) => c.includes("dap eu"));
+      colTr1 = lowerCells.findIndex((c) => (c.includes("dap tr") || c.includes("dap tur")) && c.includes("1-4"));
+      colTr2 = lowerCells.findIndex((c) => (c.includes("dap tr") || c.includes("dap tur")) && c.includes("5-9"));
+      colTr3 = lowerCells.findIndex(
+        (c) => (c.includes("dap tr") || c.includes("dap tur")) && (c.includes("10") || c.includes(">")),
+      );
+      colSea1 = lowerCells.findIndex(
+        (c) => (c.includes("apac") || c.includes("dap id") || c.includes("seafreight")) && c.includes("1-4"),
+      );
+      colSea2 = lowerCells.findIndex(
+        (c) => (c.includes("apac") || c.includes("dap id") || c.includes("seafreight")) && c.includes("5-9"),
+      );
+      colSea3 = lowerCells.findIndex(
+        (c) => (c.includes("apac") || c.includes("dap id") || c.includes("seafreight")) && (c.includes("10") || c.includes(">")),
+      );
+      break;
+    }
+  }
+
+  if (headerIdx === -1 || colTower === -1 || colExw === -1) return [];
+
+  const results: ParsedNanhuaLightingRow[] = [];
+  for (let r = headerIdx + 1; r < targetSheet.rows.length; r++) {
+    const row = targetSheet.rows[r];
+    if (!Array.isArray(row)) continue;
+    const towerModel = String(row[colTower] ?? "").trim();
+    if (!towerModel || /^factor\s+vs/i.test(towerModel) || /^tower\s+type/i.test(towerModel)) continue;
+
+    const exwEur = parseNullableNumber(row[colExw]);
+    if (exwEur === null) continue;
+
+    const lightingPrices = buildWielandLightingPriceConfig({
+      exwEur,
+      dapDeEur: colDe !== -1 ? parseNullableNumber(row[colDe]) : null,
+      dapEuEur: colEu !== -1 ? parseNullableNumber(row[colEu]) : null,
+      dapTr1_4Eur: colTr1 !== -1 ? parseNullableNumber(row[colTr1]) : null,
+      dapTr5_9Eur: colTr2 !== -1 ? parseNullableNumber(row[colTr2]) : null,
+      dapTr10PlusEur: colTr3 !== -1 ? parseNullableNumber(row[colTr3]) : null,
+      dapSea1_4Eur: colSea1 !== -1 ? parseNullableNumber(row[colSea1]) : null,
+      dapSea5_9Eur: colSea2 !== -1 ? parseNullableNumber(row[colSea2]) : null,
+      dapSea10PlusEur: colSea3 !== -1 ? parseNullableNumber(row[colSea3]) : null,
+    });
+
+    results.push({
+      towerModel,
+      incoterm: "DAP",
+      lightingPrices,
+      unitPrice: Number(exwEur.toFixed(2)),
     });
   }
 

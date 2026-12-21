@@ -2,12 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildNanhuaLightingWorkbookSheets,
+  buildWielandLightingPriceConfig,
+  buildWielandLightingWorkbookSheet,
   computeTowerLightingConfiguredPrice,
   convertNanhuaUsdToEur,
   expandNanhuaTowerTokens,
   isNanhuaLightingWorkbook,
+  isWielandLightingWorkbook,
   NANHUA_EXW_DESTINATION_KEY,
   parseNanhuaLightingWorkbook,
+  parseWielandLightingWorkbook,
   resolveLightingDestinationKeyFromFilter,
   resolveLightingVolumeTier,
   resolveNanhuaDestinationKey,
@@ -61,11 +65,13 @@ const SAMPLE_CONFIG: TowerLightingPriceConfig = {
   },
 };
 
-test("resolveLightingVolumeTier selects <5 vs >=5 automatically by tower count", () => {
+test("resolveLightingVolumeTier selects 1-4 (lt5), 5-9 (gte5), and >=10 (gte10) automatically", () => {
   assert.equal(resolveLightingVolumeTier(1), "lt5");
   assert.equal(resolveLightingVolumeTier(4), "lt5");
   assert.equal(resolveLightingVolumeTier(5), "gte5");
-  assert.equal(resolveLightingVolumeTier(22), "gte5");
+  assert.equal(resolveLightingVolumeTier(9), "gte5");
+  assert.equal(resolveLightingVolumeTier(10), "gte10");
+  assert.equal(resolveLightingVolumeTier(22), "gte10");
 });
 
 test("convertNanhuaUsdToEur applies fixed Nanhua FX (6.80 / 7.87)", () => {
@@ -215,7 +221,7 @@ test("resolveTowerLightingMaterialCostForTower resolves automatic tier and TM ro
     { towerQty: 10, tmName: "Gesbey", tmCountry: "Turkey" },
   );
   assert.equal(largeProject.found, true);
-  assert.equal(largeProject.volumeTier, "gte5");
+  assert.equal(largeProject.volumeTier, "gte10");
   assert.equal(largeProject.materialCostPerSet, 2530);
 
   const unquotedTower = resolveTowerLightingMaterialCostForTower(
@@ -241,4 +247,78 @@ test("resolveLightingDestinationKeyFromFilter resolves Terms, Country, and condi
   const turkey = TOWER_LIGHTING_COUNTRY_GROUPS.find((g) => g.country === "Turkey");
   assert.equal(china?.routes.length, 3);
   assert.equal(turkey?.routes.length, 2);
+});
+
+test("buildWielandLightingPriceConfig applies exact EXW x factor rules across all 3 volume tiers", () => {
+  const cfg = buildWielandLightingPriceConfig({ exwEur: 2581.64 });
+
+  // EXW flat, no invented leadTimeDays
+  const exw = computeTowerLightingConfiguredPrice(cfg, {
+    towerQty: 12,
+    destinationKey: NANHUA_EXW_DESTINATION_KEY,
+  });
+  assert.equal(exw.available, true);
+  assert.equal(exw.priceEur, 2581.64);
+  assert.equal(exw.leadTimeDays, null);
+
+  // DE (+0%) and EU (+3%)
+  const de = computeTowerLightingConfiguredPrice(cfg, { towerQty: 2, destinationKey: "de_kgw_siag" });
+  const es = computeTowerLightingConfiguredPrice(cfg, { towerQty: 15, destinationKey: "es_eiffage" });
+  assert.equal(de.priceEur, 2581.64);
+  assert.equal(de.surchargePct, 0);
+  assert.equal(es.priceEur, 2659.09);
+  assert.equal(es.surchargePct, 3);
+
+  // Turkey 3 tiers: +12% / +9% / +6%
+  const tr1 = computeTowerLightingConfiguredPrice(cfg, { towerQty: 3, tmName: "Gesbey", tmCountry: "Turkey" });
+  const tr2 = computeTowerLightingConfiguredPrice(cfg, { towerQty: 7, tmName: "Cimtas", tmCountry: "Turkey" });
+  const tr3 = computeTowerLightingConfiguredPrice(cfg, { towerQty: 12, tmName: "Ates", tmCountry: "Turkey" });
+  assert.equal(tr1.priceEur, 2891.44);
+  assert.equal(tr1.surchargePct, 12);
+  assert.equal(tr2.priceEur, 2813.99);
+  assert.equal(tr2.surchargePct, 9);
+  assert.equal(tr3.priceEur, 2736.54);
+  assert.equal(tr3.surchargePct, 6);
+
+  // APAC / China / US Seafreight 3 tiers: +15% / +12% / +10%
+  const sea1 = computeTowerLightingConfiguredPrice(cfg, { towerQty: 4, tmName: "Dajin", tmCountry: "China" });
+  const sea2 = computeTowerLightingConfiguredPrice(cfg, { towerQty: 5, tmName: "Kenertec", tmCountry: "Indonesia" });
+  const sea3 = computeTowerLightingConfiguredPrice(cfg, { towerQty: 10, tmName: "Arcosa", tmCountry: "United States" });
+  assert.equal(sea1.priceEur, 2968.89);
+  assert.equal(sea1.surchargePct, 15);
+  assert.equal(sea2.priceEur, 2891.44);
+  assert.equal(sea2.surchargePct, 12);
+  assert.equal(sea3.priceEur, 2839.8);
+  assert.equal(sea3.surchargePct, 10);
+
+  // FCA Shanghai is not offered by Wieland (fail-closed)
+  const fca = computeTowerLightingConfiguredPrice(cfg, { towerQty: 8, preferredIncoterm: "FCA" });
+  assert.equal(fca.available, false);
+  assert.equal(fca.priceEur, null);
+});
+
+test("buildWielandLightingWorkbookSheet + parseWielandLightingWorkbook round-trip losslessly", () => {
+  const cfg = buildWielandLightingPriceConfig({ exwEur: 2641.64 });
+  const sheet = buildWielandLightingWorkbookSheet({
+    supplierName: "Wieland",
+    rows: [
+      {
+        towerModel: "Tower N133/4800 DIBTS TCS164-00 (N20) TiN 50HZ NCV",
+        lightingPrices: cfg,
+      },
+    ],
+  });
+
+  assert.equal(isWielandLightingWorkbook([sheet.sheetName]), true);
+  const parsed = parseWielandLightingWorkbook([sheet]);
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].lightingPrices.exwEur, 2641.64);
+  assert.equal(parsed[0].lightingPrices.tiers.lt5["de_kgw_siag"]?.priceEur, 2641.64);
+  assert.equal(parsed[0].lightingPrices.tiers.lt5["es_eiffage"]?.priceEur, 2720.89);
+  assert.equal(parsed[0].lightingPrices.tiers.lt5["tr_istanbul_cimtas_cswind"]?.priceEur, 2958.64);
+  assert.equal(parsed[0].lightingPrices.tiers.gte5["tr_istanbul_cimtas_cswind"]?.priceEur, 2879.39);
+  assert.equal(parsed[0].lightingPrices.tiers.gte10?.["tr_istanbul_cimtas_cswind"]?.priceEur, 2800.14);
+  assert.equal(parsed[0].lightingPrices.tiers.lt5["id_kenertec"]?.priceEur, 3037.89);
+  assert.equal(parsed[0].lightingPrices.tiers.gte5["id_kenertec"]?.priceEur, 2958.64);
+  assert.equal(parsed[0].lightingPrices.tiers.gte10?.["id_kenertec"]?.priceEur, 2905.8);
 });

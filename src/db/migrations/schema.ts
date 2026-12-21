@@ -663,9 +663,10 @@ export const dbInternalsPricelistItems = schema03Entrega.table("db_internals_pri
 				{
 					priceEur: number;
 					incoterm: string;
-					leadTimeDays: number;
+					leadTimeDays: number | null;
 					currency?: string;
 					originalPrice?: number | null;
+					surchargePct?: number | null;
 				}
 			>;
 			gte5: Record<
@@ -673,9 +674,21 @@ export const dbInternalsPricelistItems = schema03Entrega.table("db_internals_pri
 				{
 					priceEur: number;
 					incoterm: string;
-					leadTimeDays: number;
+					leadTimeDays: number | null;
 					currency?: string;
 					originalPrice?: number | null;
+					surchargePct?: number | null;
+				}
+			>;
+			gte10?: Record<
+				string,
+				{
+					priceEur: number;
+					incoterm: string;
+					leadTimeDays: number | null;
+					currency?: string;
+					originalPrice?: number | null;
+					surchargePct?: number | null;
 				}
 			>;
 		};

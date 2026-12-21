@@ -294,9 +294,10 @@ const fireSystemPricesSchema = z
 const towerLightingDestPriceSchema = z.object({
   priceEur: z.number(),
   incoterm: z.string(),
-  leadTimeDays: z.number(),
+  leadTimeDays: z.number().nullable(),
   currency: z.string().optional(),
   originalPrice: z.number().nullable().optional(),
+  surchargePct: z.number().nullable().optional(),
 });
 
 const towerLightingPricesSchema = z
@@ -305,6 +306,7 @@ const towerLightingPricesSchema = z
     tiers: z.object({
       lt5: z.record(z.string(), towerLightingDestPriceSchema),
       gte5: z.record(z.string(), towerLightingDestPriceSchema),
+      gte10: z.record(z.string(), towerLightingDestPriceSchema).optional(),
     }),
   })
   .optional()
@@ -2306,10 +2308,14 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
 
           compareLightingEntry("EXW (Base)", item.lightingPrices.exwEur, prevLp?.exwEur);
 
-          for (const tierKey of ["lt5", "gte5"] as const) {
-            const tierPrefix = tierKey === "lt5" ? "<5 sets" : ">=5 sets";
+          for (const tierKey of ["lt5", "gte5", "gte10"] as const) {
+            const tierPrefix =
+              tierKey === "lt5" ? "1-4 sets" : tierKey === "gte10" ? ">=10 sets" : "5-9 sets";
             const newTier = item.lightingPrices.tiers?.[tierKey] || {};
             const prevTier = prevLp?.tiers?.[tierKey] || {};
+            if (tierKey === "gte10" && Object.keys(newTier).length === 0 && Object.keys(prevTier).length === 0) {
+              continue;
+            }
             for (const dest of NANHUA_LIGHTING_DESTINATIONS) {
               compareLightingEntry(
                 `${tierPrefix} · ${dest.shortLabel}`,

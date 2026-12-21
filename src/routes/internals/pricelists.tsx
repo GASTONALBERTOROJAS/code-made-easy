@@ -152,11 +152,15 @@ import {
   NANHUA_LIGHTING_DESTINATIONS,
   TOWER_LIGHTING_COUNTRY_GROUPS,
   buildNanhuaLightingWorkbookSheets,
+  buildWielandLightingWorkbookSheet,
   computeTowerLightingConfiguredPrice,
   isNanhuaLightingWorkbook,
   isNanhuaSupplier,
   isTowerLightingCategory,
+  isWielandLightingWorkbook,
+  isWielandSupplier,
   parseNanhuaLightingWorkbook,
+  parseWielandLightingWorkbook,
   resolveLightingDestinationKeyFromFilter,
   type TowerLightingIncotermMode,
   type TowerLightingPriceConfig,
@@ -1065,10 +1069,16 @@ function InternalsPriceListPage() {
           isTowerLightingCategory(activeCategory) &&
           !isClampMatrix &&
           isNanhuaLightingWorkbook(wb.SheetNames);
+        const isWielandLightingWb =
+          isTowerLightingCategory(activeCategory) &&
+          !isClampMatrix &&
+          !isNanhuaLightingWb &&
+          isWielandLightingWorkbook(wb.SheetNames);
         const multiCountryParse =
           !isClampMatrix &&
           !isFireSheet &&
           !isNanhuaLightingWb &&
+          !isWielandLightingWb &&
           !(towerDoorParse && towerDoorParse.isTowerDoorFormat) &&
           !(serviceLiftParse && serviceLiftParse.isServiceLiftFormat)
             ? parseMultiCountryPricelistRows(rows)
@@ -1099,6 +1109,33 @@ function InternalsPriceListPage() {
               manufacturingSite: selectedSup?.country || "China",
               incoterm: lr.incoterm,
               lightingPrices: lr.lightingPrices,
+            });
+          }
+        } else if (isWielandLightingWb) {
+          const workbookSheets = wb.SheetNames.map((sName) => ({
+            sheetName: sName,
+            rows: XLSX.utils.sheet_to_json(wb.Sheets[sName], { header: 1 }) as unknown[][],
+          }));
+          const wielandRows = parseWielandLightingWorkbook(workbookSheets);
+          setImportDetectedFormat(
+            `Wieland Tower Lighting (${wielandRows.length} Master Schedule towers · EXW + DAP DE/EU/TR/APAC factors · 1-4 / 5-9 / >=10 sets)`
+          );
+          for (const wr of wielandRows) {
+            const shortMatch = wr.towerModel.match(/\b((?:TCS|TS|TC|R)\d+(?:[.,]\d+)?[BN]?(?:-\d+(?:opt)?)?)\b/i);
+            const shortCode = shortMatch ? shortMatch[1].toUpperCase() : wr.towerModel;
+            parsedItems.push({
+              towerModel: shortCode,
+              fullTowerName: wr.towerModel,
+              componentName: "Tower Lighting",
+              sapCode: null,
+              norm: /\b60\s*HZ\b/i.test(wr.towerModel) ? "UL/CSA" : "IEC",
+              cuContentKg: 0,
+              hollowPrice: wr.unitPrice,
+              unitPriceExw: wr.lightingPrices.exwEur,
+              quantity: 1,
+              manufacturingSite: selectedSup?.country || "Germany",
+              incoterm: wr.incoterm,
+              lightingPrices: wr.lightingPrices,
             });
           }
         } else if (isFireSheet) {
@@ -1810,6 +1847,82 @@ function InternalsPriceListPage() {
     );
   };
 
+  const exportWielandLightingExcel = async (
+    supplierName: string,
+    fileSuffix: "Template" | "PriceList" = "Template"
+  ) => {
+    const existingRows = matrixData?.rows || [];
+    const supLower = supplierName.trim().toLowerCase();
+    let templateRows: Array<{
+      towerModel: string;
+      lightingPrices: TowerLightingPriceConfig | null;
+    }> = [];
+
+    const wielandRows = existingRows.filter((r) =>
+      Object.values(r.quotes || {}).some(
+        (q) => q.supplierName.trim().toLowerCase() === supLower && Boolean(q.lightingPrices)
+      )
+    );
+
+    if (wielandRows.length > 0) {
+      templateRows = wielandRows.map((r) => {
+        const matchingQuote = Object.values(r.quotes || {}).find(
+          (q) => q.supplierName.trim().toLowerCase() === supLower
+        );
+        return {
+          towerModel: r.fullTowerName || r.towerModel,
+          lightingPrices: matchingQuote?.lightingPrices ?? null,
+        };
+      });
+    } else {
+      const msTowers = await getMasterScheduleTowerNames().catch(() => [] as string[]);
+      templateRows = msTowers.map((tower) => ({
+        towerModel: tower,
+        lightingPrices: null,
+      }));
+    }
+
+    const sheetDef = buildWielandLightingWorkbookSheet({
+      supplierName,
+      rows: templateRows,
+    });
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet(sheetDef.rows);
+    ws["!cols"] = [
+      { wch: 46 },
+      { wch: 14 },
+      { wch: 20 },
+      { wch: 20 },
+      { wch: 24 },
+      { wch: 24 },
+      { wch: 24 },
+      { wch: 26 },
+      { wch: 26 },
+      { wch: 26 },
+    ];
+    XLSX.utils.book_append_sheet(wb, ws, sheetDef.sheetName);
+
+    const wsGuide = XLSX.utils.aoa_to_sheet([
+      ["VEGA Tower Lighting (Wieland) Template Guide", ""],
+      ["Full Tower", "Exact Master Schedule tower name (do not rename)."],
+      ["EXW (EUR)", "Base EXW unit price in EUR per tower."],
+      ["DAP DE Truck (+0%)", "EXW x 1.00 (Germany)."],
+      ["DAP EU Truck (+3%)", "EXW x 1.03 (Spain, Portugal, Denmark, Poland, Italy, Greece)."],
+      ["DAP TR Truck", "1-4 sets: EXW x 1.12 (+12%) | 5-9 sets: EXW x 1.09 (+9%) | >=10 sets: EXW x 1.06 (+6%)."],
+      ["DAP APAC/CN/US Seafreight", "1-4 sets: EXW x 1.15 (+15%) | 5-9 sets: EXW x 1.12 (+12%) | >=10 sets: EXW x 1.10 (+10%)."],
+      ["Auto-calculation", "If DAP columns are left blank, VEGA automatically computes them from EXW x factor on upload."],
+    ]);
+    wsGuide["!cols"] = [{ wch: 28 }, { wch: 84 }];
+    XLSX.utils.book_append_sheet(wb, wsGuide, "Instructions");
+
+    const safeSupName = supplierName.replace(/[^a-zA-Z0-9]/g, "_");
+    XLSX.writeFile(wb, `${safeSupName}_Tower_Lighting_${fileSuffix}.xlsx`);
+    toast.success(
+      `Wieland Tower Lighting Excel downloaded (${templateRows.length} Master Schedule towers · EXW + DAP factors).`
+    );
+  };
+
   const handleDownloadSupplierTemplate = () => {
     if (!importSelectedSupplierId) {
       toast.warning("Please select a supplier first.");
@@ -1838,6 +1951,11 @@ function InternalsPriceListPage() {
 
     if (isTowerLightingCategory(activeCategory) && isNanhuaSupplier(sup.name)) {
       void exportNanhuaLightingExcel(sup.name, "Template");
+      return;
+    }
+
+    if (isTowerLightingCategory(activeCategory) && isWielandSupplier(sup.name)) {
+      void exportWielandLightingExcel(sup.name, "Template");
       return;
     }
 
@@ -2700,7 +2818,12 @@ function InternalsPriceListPage() {
       matrixData.rows.some((r) => Object.values(r.quotes || {}).some((q) => Boolean(q.lightingPrices)))
     ) {
       const wb = XLSX.utils.book_new();
-      const tierLabel = lightingVolumeTier === "lt5" ? "< 5 sets" : ">= 5 sets";
+      const tierLabel =
+        lightingVolumeTier === "lt5"
+          ? "1-4 sets"
+          : lightingVolumeTier === "gte10"
+            ? ">= 10 sets"
+            : "5-9 sets";
       const activeDestLabel =
         lightingDestinationKey === NANHUA_EXW_DESTINATION_KEY
           ? "EXW (Base Material)"
@@ -2712,7 +2835,7 @@ function InternalsPriceListPage() {
           "Full Tower (Master Schedule)": r.fullTowerName || r.towerModel,
           "Tower Code": r.towerModel,
           "Volume Tier": tierLabel,
-          "Nanhua Route": activeDestLabel,
+          "Delivery Route": activeDestLabel,
         };
         for (const sup of matrixData.suppliers) {
           const colKey = sup.key || sup.name;
@@ -2725,7 +2848,9 @@ function InternalsPriceListPage() {
             rowObj[`${sup.name} (${tierLabel}) EUR`] =
               calc.available && calc.priceEur !== null ? calc.priceEur : null;
             rowObj[`${sup.name} Incoterm`] = calc.incoterm || "-";
-            rowObj[`${sup.name} Lead Time (days)`] = calc.leadTimeDays ?? null;
+            if (isNanhuaSupplier(sup.name)) {
+              rowObj[`${sup.name} Lead Time (days)`] = calc.leadTimeDays ?? null;
+            }
           } else if (q) {
             rowObj[`${sup.name} EUR`] = q.landedDap;
           } else {
@@ -2777,8 +2902,45 @@ function InternalsPriceListPage() {
         }
       }
 
+      const wielandRowsForExport = matrixData.rows
+        .filter((r) =>
+          Object.values(r.quotes || {}).some(
+            (q) => isWielandSupplier(q.supplierName) && Boolean(q.lightingPrices)
+          )
+        )
+        .map((r) => {
+          const wq = Object.values(r.quotes || {}).find(
+            (q) => isWielandSupplier(q.supplierName) && Boolean(q.lightingPrices)
+          );
+          return {
+            towerModel: r.fullTowerName || r.towerModel,
+            lightingPrices: wq?.lightingPrices ?? null,
+          };
+        });
+
+      if (wielandRowsForExport.length > 0) {
+        const wSheet = buildWielandLightingWorkbookSheet({
+          supplierName: "Wieland",
+          rows: wielandRowsForExport,
+        });
+        const wsW = XLSX.utils.aoa_to_sheet(wSheet.rows);
+        wsW["!cols"] = [
+          { wch: 46 },
+          { wch: 14 },
+          { wch: 20 },
+          { wch: 20 },
+          { wch: 24 },
+          { wch: 24 },
+          { wch: 24 },
+          { wch: 26 },
+          { wch: 26 },
+          { wch: 26 },
+        ];
+        XLSX.utils.book_append_sheet(wb, wsW, wSheet.sheetName);
+      }
+
       XLSX.writeFile(wb, "VEGA_PriceList_Tower_Lighting_Benchmark.xlsx");
-      toast.success("Tower Lighting benchmark & editable Nanhua (<5 / >=5) sheets exported to Excel.");
+      toast.success("Tower Lighting benchmark & editable Nanhua / Wieland sheets exported to Excel.");
       return;
     }
 
@@ -3827,7 +3989,7 @@ function InternalsPriceListPage() {
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
-                      &lt; 5 sets
+                      1–4 sets
                     </button>
                     <button
                       type="button"
@@ -3838,7 +4000,18 @@ function InternalsPriceListPage() {
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
-                      &ge; 5 sets
+                      5–9 sets
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLightingVolumeTier("gte10")}
+                      className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                        lightingVolumeTier === "gte10"
+                          ? "bg-primary text-primary-foreground shadow-2xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      &ge; 10 sets
                     </button>
                   </div>
                 </div>
@@ -3846,7 +4019,7 @@ function InternalsPriceListPage() {
               <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
                 <Sliders className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                 <span>
-                  DAP to Tower Manufacturer is applied by default. Volume tier (&lt;5 vs &ge;5 sets) and TM destination resolve automatically in RFQs &amp; Assignments.
+                  DAP to Tower Manufacturer is applied by default. Volume tier (1–4 / 5–9 / &ge;10 sets) and TM destination resolve automatically in RFQs &amp; Assignments.
                 </span>
               </div>
             </Card>
@@ -4834,93 +5007,161 @@ function InternalsPriceListPage() {
                                   );
                                 })
                               ) : (
-                                matrixData?.suppliers.map((sup) => {
-                                  const colKey = sup.key || sup.name;
-                                  const quote = row.quotes[colKey] || row.quotes[sup.name];
+                                (() => {
+                                  const isLightingRow = isTowerLightingCategory(activeCategory);
+                                  let minLightingPrice = Infinity;
+                                  let lightingOfferedCount = 0;
+                                  const lightingCalcByCol = new Map<
+                                    string,
+                                    ReturnType<typeof computeTowerLightingConfiguredPrice>
+                                  >();
 
-                                  if (isTowerLightingCategory(activeCategory) && quote?.lightingPrices) {
-                                    const lightingCalc = computeTowerLightingConfiguredPrice(
-                                      quote.lightingPrices,
-                                      {
-                                        volumeTier: lightingVolumeTier,
-                                        destinationKey: lightingDestinationKey,
+                                  if (isLightingRow && matrixData?.suppliers) {
+                                    for (const sup of matrixData.suppliers) {
+                                      const colKey = sup.key || sup.name;
+                                      const q = row.quotes[colKey] || row.quotes[sup.name];
+                                      if (q?.lightingPrices) {
+                                        const calc = computeTowerLightingConfiguredPrice(
+                                          q.lightingPrices,
+                                          {
+                                            volumeTier: lightingVolumeTier,
+                                            destinationKey: lightingDestinationKey,
+                                          }
+                                        );
+                                        lightingCalcByCol.set(colKey, calc);
+                                        if (calc.available && calc.priceEur !== null && calc.priceEur > 0) {
+                                          lightingOfferedCount++;
+                                          if (calc.priceEur < minLightingPrice) {
+                                            minLightingPrice = calc.priceEur;
+                                          }
+                                        }
+                                      } else if (q && q.landedDap > 0) {
+                                        lightingOfferedCount++;
+                                        if (q.landedDap < minLightingPrice) {
+                                          minLightingPrice = q.landedDap;
+                                        }
                                       }
-                                    );
+                                    }
+                                  }
+
+                                  return matrixData?.suppliers.map((sup) => {
+                                    const colKey = sup.key || sup.name;
+                                    const quote = row.quotes[colKey] || row.quotes[sup.name];
+
+                                    if (isLightingRow && quote?.lightingPrices) {
+                                      const lightingCalc = lightingCalcByCol.get(colKey);
+                                      const isLowestLighting =
+                                        Boolean(lightingCalc?.available && lightingCalc.priceEur !== null) &&
+                                        lightingOfferedCount > 1 &&
+                                        minLightingPrice < Infinity &&
+                                        Math.abs((lightingCalc?.priceEur || 0) - minLightingPrice) < 0.005;
+
+                                      return (
+                                        <td
+                                          key={colKey}
+                                          className={`p-3 text-center border-l ${
+                                            isLowestLighting
+                                              ? "bg-emerald-500/10 font-bold text-emerald-700 dark:text-emerald-300"
+                                              : ""
+                                          }`}
+                                        >
+                                          {lightingCalc?.available && lightingCalc.priceEur !== null ? (
+                                            <div className="space-y-1">
+                                              <div className="text-sm font-bold font-mono">
+                                                {lightingCalc.priceEur.toLocaleString("en-US", {
+                                                  minimumFractionDigits: 2,
+                                                  maximumFractionDigits: 2,
+                                                })}{" "}
+                                                €
+                                              </div>
+                                              <div className="flex items-center justify-center gap-1 flex-wrap">
+                                                {lightingCalc.incoterm && (
+                                                  <span className="inline-block text-[9.5px] font-mono font-semibold px-1.5 py-0 rounded bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/25">
+                                                    {lightingCalc.incoterm}
+                                                  </span>
+                                                )}
+                                                {lightingCalc.leadTimeDays !== null && (
+                                                  <span className="inline-block text-[9.5px] font-mono text-muted-foreground bg-muted px-1.5 py-0 rounded">
+                                                    L/T {lightingCalc.leadTimeDays}d
+                                                  </span>
+                                                )}
+                                                {lightingCalc.surchargePct !== null &&
+                                                  lightingCalc.incoterm === "DAP" && (
+                                                    <span className="inline-block text-[9.5px] font-mono text-muted-foreground bg-muted px-1.5 py-0 rounded">
+                                                      +{lightingCalc.surchargePct}%
+                                                    </span>
+                                                  )}
+                                              </div>
+                                              {isLowestLighting && (
+                                                <div className="mt-0.5">
+                                                  <span className="inline-block text-[9px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 px-1.5 py-0.5 rounded-full">
+                                                    Best Offer
+                                                  </span>
+                                                </div>
+                                              )}
+                                            </div>
+                                          ) : (
+                                            <span className="text-muted-foreground/70 italic text-[11px]">
+                                              — Not Offered —
+                                            </span>
+                                          )}
+                                        </td>
+                                      );
+                                    }
+
+                                    const isBestLegacy = isLightingRow
+                                      ? Boolean(
+                                          quote &&
+                                            quote.landedDap > 0 &&
+                                            lightingOfferedCount > 1 &&
+                                            minLightingPrice < Infinity &&
+                                            Math.abs(quote.landedDap - minLightingPrice) < 0.005
+                                        )
+                                      : Boolean(quote?.isLowest);
+
                                     return (
-                                      <td key={colKey} className="p-3 text-center border-l">
-                                        {lightingCalc.available && lightingCalc.priceEur !== null ? (
-                                          <div className="space-y-1">
-                                            <div className="text-sm font-bold font-mono text-foreground">
-                                              {lightingCalc.priceEur.toLocaleString("en-US", {
-                                                minimumFractionDigits: 2,
-                                                maximumFractionDigits: 2,
-                                              })}{" "}
-                                              €
+                                      <td
+                                        key={colKey}
+                                        className={`p-3 text-center border-l ${isBestLegacy
+                                          ? "bg-emerald-500/10 font-bold text-emerald-700 dark:text-emerald-300"
+                                          : ""
+                                          }`}
+                                      >
+                                        {quote ? (
+                                          <div className="space-y-0.5">
+                                            <div className="text-sm font-bold flex items-center justify-center gap-1">
+                                              {quote.landedDap.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
                                             </div>
-                                            <div className="flex items-center justify-center gap-1 flex-wrap">
-                                              {lightingCalc.incoterm && (
-                                                <span className="inline-block text-[9.5px] font-mono font-semibold px-1.5 py-0 rounded bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/25">
-                                                  {lightingCalc.incoterm}
+                                            {quote.multiCurrency && quote.bestCurrency && (
+                                              <div className="space-y-0.5">
+                                                <span className="inline-block text-[9.5px] font-mono font-bold px-1.5 py-0 rounded bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30">
+                                                  Best: {quote.bestCurrency}
                                                 </span>
-                                              )}
-                                              {lightingCalc.leadTimeDays !== null && (
-                                                <span className="inline-block text-[9.5px] font-mono text-muted-foreground bg-muted px-1.5 py-0 rounded">
-                                                  L/T {lightingCalc.leadTimeDays}d
+                                                <div className="text-[9.5px] font-mono text-muted-foreground leading-tight">
+                                                  €{Math.round(quote.multiCurrency.eur).toLocaleString("en-US")} · ${Math.round(quote.multiCurrency.usd).toLocaleString("en-US")} · ¥{Math.round(quote.multiCurrency.cny).toLocaleString("en-US")}
+                                                </div>
+                                              </div>
+                                            )}
+                                            {quote.deltaYoYPercent !== null && quote.deltaYoYPercent !== undefined && (
+                                              <div className="text-[9.5px] font-mono text-muted-foreground">
+                                                vs 2026: {quote.deltaYoYPercent > 0 ? "+" : ""}{quote.deltaYoYPercent}%
+                                              </div>
+                                            )}
+                                            {isBestLegacy && (
+                                              <div className="mt-0.5">
+                                                <span className="inline-block text-[9px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 px-1.5 py-0.5 rounded-full">
+                                                  Best Offer
                                                 </span>
-                                              )}
-                                            </div>
+                                              </div>
+                                            )}
                                           </div>
                                         ) : (
-                                          <span className="text-muted-foreground/70 italic text-[11px]">
-                                            — Not Offered —
-                                          </span>
+                                          <span className="text-muted-foreground font-medium">-</span>
                                         )}
                                       </td>
                                     );
-                                  }
-
-                                  return (
-                                    <td
-                                      key={colKey}
-                                      className={`p-3 text-center border-l ${quote?.isLowest
-                                        ? "bg-emerald-500/10 font-bold text-emerald-700 dark:text-emerald-300"
-                                        : ""
-                                        }`}
-                                    >
-                                      {quote ? (
-                                        <div className="space-y-0.5">
-                                          <div className="text-sm font-bold flex items-center justify-center gap-1">
-                                            {quote.landedDap.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
-                                          </div>
-                                          {quote.multiCurrency && quote.bestCurrency && (
-                                            <div className="space-y-0.5">
-                                              <span className="inline-block text-[9.5px] font-mono font-bold px-1.5 py-0 rounded bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30">
-                                                Best: {quote.bestCurrency}
-                                              </span>
-                                              <div className="text-[9.5px] font-mono text-muted-foreground leading-tight">
-                                                €{Math.round(quote.multiCurrency.eur).toLocaleString("en-US")} · ${Math.round(quote.multiCurrency.usd).toLocaleString("en-US")} · ¥{Math.round(quote.multiCurrency.cny).toLocaleString("en-US")}
-                                              </div>
-                                            </div>
-                                          )}
-                                          {quote.deltaYoYPercent !== null && quote.deltaYoYPercent !== undefined && (
-                                            <div className="text-[9.5px] font-mono text-muted-foreground">
-                                              vs 2026: {quote.deltaYoYPercent > 0 ? "+" : ""}{quote.deltaYoYPercent}%
-                                            </div>
-                                          )}
-                                          {quote.isLowest && (
-                                            <div className="mt-0.5">
-                                              <span className="inline-block text-[9px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 px-1.5 py-0.5 rounded-full">
-                                                Best Offer
-                                              </span>
-                                            </div>
-                                          )}
-                                        </div>
-                                      ) : (
-                                        <span className="text-muted-foreground font-medium">-</span>
-                                      )}
-                                    </td>
-                                  );
-                                })
+                                  });
+                                })()
                               )}
                             </tr>
 
