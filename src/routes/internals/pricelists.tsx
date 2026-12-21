@@ -150,12 +150,15 @@ import {
 import {
   NANHUA_EXW_DESTINATION_KEY,
   NANHUA_LIGHTING_DESTINATIONS,
+  TOWER_LIGHTING_COUNTRY_GROUPS,
   buildNanhuaLightingWorkbookSheets,
   computeTowerLightingConfiguredPrice,
   isNanhuaLightingWorkbook,
   isNanhuaSupplier,
   isTowerLightingCategory,
   parseNanhuaLightingWorkbook,
+  resolveLightingDestinationKeyFromFilter,
+  type TowerLightingIncotermMode,
   type TowerLightingPriceConfig,
   type TowerLightingVolumeTier,
 } from "@/lib/tower-lighting-configs";
@@ -315,7 +318,26 @@ function InternalsPriceListPage() {
   const [serviceLiftAddons, setServiceLiftAddons] = useState<ServiceLiftAddonKey[]>([]);
   const [fireSystemSelection, setFireSystemSelection] = useState<FireSystemSelection>("both");
   const [lightingVolumeTier, setLightingVolumeTier] = useState<TowerLightingVolumeTier>("gte5");
-  const [lightingDestinationKey, setLightingDestinationKey] = useState<string>("de_kgw_siag");
+  const [lightingIncotermMode, setLightingIncotermMode] = useState<TowerLightingIncotermMode>("DAP");
+  const [lightingCountry, setLightingCountry] = useState<string>("Germany");
+  const [lightingHubKey, setLightingHubKey] = useState<string | null>(null);
+
+  const activeLightingCountryGroup = useMemo(
+    () =>
+      TOWER_LIGHTING_COUNTRY_GROUPS.find((g) => g.country === lightingCountry) ??
+      TOWER_LIGHTING_COUNTRY_GROUPS[0],
+    [lightingCountry]
+  );
+
+  const lightingDestinationKey = useMemo(
+    () =>
+      resolveLightingDestinationKeyFromFilter(
+        lightingIncotermMode,
+        lightingCountry,
+        lightingHubKey
+      ),
+    [lightingIncotermMode, lightingCountry, lightingHubKey]
+  );
 
   const handleSaveFxRates = async () => {
     const usd = Number(eurUsdInput);
@@ -3712,9 +3734,88 @@ function InternalsPriceListPage() {
           {isTowerLightingCategory(activeCategory) && (
             <Card className="p-3 rounded-xl border border-border bg-muted/25 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-3">
+                  {/* Incoterm selector */}
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Terms:
+                    </span>
+                    <div className="inline-flex items-center rounded-lg bg-background p-0.5 border border-border text-xs">
+                      {(["DAP", "EXW", "FCA"] as const).map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => setLightingIncotermMode(mode)}
+                          className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                            lightingIncotermMode === mode
+                              ? "bg-primary text-primary-foreground shadow-2xs"
+                              : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {mode === "FCA" ? "FCA Shanghai" : mode}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Standardized Country selector (only when DAP is active) */}
+                  {lightingIncotermMode === "DAP" && (
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        Country:
+                      </span>
+                      <select
+                        value={lightingCountry}
+                        onChange={(e) => {
+                          setLightingCountry(e.target.value);
+                          setLightingHubKey(null);
+                        }}
+                        className="h-8 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+                      >
+                        {TOWER_LIGHTING_COUNTRY_GROUPS.map((group) => (
+                          <option key={group.country} value={group.country}>
+                            {group.country}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {/* Conditional TM / Hub pills (only for countries with >1 TM route: China, Turkey) */}
+                  {lightingIncotermMode === "DAP" &&
+                    activeLightingCountryGroup &&
+                    activeLightingCountryGroup.routes.length > 1 && (
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                          TM / Hub:
+                        </span>
+                        <div className="inline-flex flex-wrap items-center rounded-lg bg-background p-0.5 border border-border text-xs">
+                          {activeLightingCountryGroup.routes.map((route) => {
+                            const isActive = lightingDestinationKey === route.key;
+                            return (
+                              <button
+                                key={route.key}
+                                type="button"
+                                onClick={() => setLightingHubKey(route.key)}
+                                className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                                  isActive
+                                    ? "bg-primary text-primary-foreground shadow-2xs"
+                                    : "text-muted-foreground hover:text-foreground"
+                                }`}
+                              >
+                                {route.hubLabel}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                </div>
+
+                {/* Volume Tier selector */}
+                <div className="flex items-center gap-2">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    Volume Tier:
+                    Volume:
                   </span>
                   <div className="inline-flex items-center rounded-lg bg-background p-0.5 border border-border text-xs">
                     <button
@@ -3726,7 +3827,7 @@ function InternalsPriceListPage() {
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
-                      &lt; 5 sets (1–4 towers)
+                      &lt; 5 sets
                     </button>
                     <button
                       type="button"
@@ -3737,35 +3838,15 @@ function InternalsPriceListPage() {
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
-                      &ge; 5 sets (5+ towers)
+                      &ge; 5 sets
                     </button>
                   </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    Nanhua Delivery Route (Country / TM):
-                  </span>
-                  <select
-                    value={lightingDestinationKey}
-                    onChange={(e) => setLightingDestinationKey(e.target.value)}
-                    className="h-8 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
-                  >
-                    <option value={NANHUA_EXW_DESTINATION_KEY}>
-                      EXW — Base Material (Flat &lt;5 / &ge;5 · L/T 50d)
-                    </option>
-                    {NANHUA_LIGHTING_DESTINATIONS.map((dest) => (
-                      <option key={dest.key} value={dest.key}>
-                        {dest.incoterm} · {dest.label} (L/T {dest.defaultLeadTimeDays}d)
-                      </option>
-                    ))}
-                  </select>
                 </div>
               </div>
               <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
                 <Sliders className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                 <span>
-                  Nanhua prices automatically adjust by project tower count (&lt;5 vs &ge;5 sets) and Tower Manufacturer route in RFQs &amp; Assignments. EXW applies identically to both tiers; Indonesia USD quotes are converted at 1 EUR = 7.87 CNY / 1 USD = 6.80 CNY.
+                  DAP to Tower Manufacturer is applied by default. Volume tier (&lt;5 vs &ge;5 sets) and TM destination resolve automatically in RFQs &amp; Assignments.
                 </span>
               </div>
             </Card>

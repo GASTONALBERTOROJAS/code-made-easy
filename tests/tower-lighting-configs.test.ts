@@ -8,8 +8,10 @@ import {
   isNanhuaLightingWorkbook,
   NANHUA_EXW_DESTINATION_KEY,
   parseNanhuaLightingWorkbook,
+  resolveLightingDestinationKeyFromFilter,
   resolveLightingVolumeTier,
   resolveNanhuaDestinationKey,
+  TOWER_LIGHTING_COUNTRY_GROUPS,
   type TowerLightingPriceConfig,
 } from "../src/lib/tower-lighting-configs";
 import {
@@ -223,4 +225,20 @@ test("resolveTowerLightingMaterialCostForTower resolves automatic tier and TM ro
   );
   assert.equal(unquotedTower.found, false);
   assert.equal(unquotedTower.materialCostPerSet, 0);
+});
+
+test("resolveLightingDestinationKeyFromFilter resolves Terms, Country, and conditional China/Turkey hubs", () => {
+  assert.equal(resolveLightingDestinationKeyFromFilter("EXW", "Germany", null), NANHUA_EXW_DESTINATION_KEY);
+  assert.equal(resolveLightingDestinationKeyFromFilter("FCA", "Germany", null), "fca_shanghai");
+  assert.equal(resolveLightingDestinationKeyFromFilter("DAP", "Germany", null), "de_kgw_siag");
+  assert.equal(resolveLightingDestinationKeyFromFilter("DAP", "Turkey", null), "tr_istanbul_cimtas_cswind");
+  assert.equal(
+    resolveLightingDestinationKeyFromFilter("DAP", "Turkey", "tr_bandirma_gesbey_ates"),
+    "tr_bandirma_gesbey_ates",
+  );
+  assert.equal(resolveLightingDestinationKeyFromFilter("DAP", "China", "cn_shanghai_tsp"), "cn_shanghai_tsp");
+  const china = TOWER_LIGHTING_COUNTRY_GROUPS.find((g) => g.country === "China");
+  const turkey = TOWER_LIGHTING_COUNTRY_GROUPS.find((g) => g.country === "Turkey");
+  assert.equal(china?.routes.length, 3);
+  assert.equal(turkey?.routes.length, 2);
 });

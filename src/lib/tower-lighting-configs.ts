@@ -262,6 +262,78 @@ export const NANHUA_LIGHTING_DESTINATIONS: readonly TowerLightingDestinationDef[
 export const NANHUA_DESTINATION_BY_KEY: Record<string, TowerLightingDestinationDef> =
   Object.fromEntries(NANHUA_LIGHTING_DESTINATIONS.map((d) => [d.key, d]));
 
+export type TowerLightingIncotermMode = "DAP" | "EXW" | "FCA";
+
+export interface TowerLightingCountryGroup {
+  country: string;
+  routes: ReadonlyArray<{
+    key: string;
+    hubLabel: string;
+    leadTimeDays: number;
+  }>;
+}
+
+const HUB_LABEL_BY_KEY: Record<string, string> = {
+  cn_penglai_dajin: "Penglai (Dajin)",
+  cn_lianyungang_cswind: "Lianyungang (CSWind CN)",
+  cn_shanghai_tsp: "Shanghai (TSP)",
+  tr_istanbul_cimtas_cswind: "Istanbul (Cimtas / CSWind TR / Ates)",
+  tr_bandirma_gesbey_ates: "Bandirma (Gesbey)",
+};
+
+export const TOWER_LIGHTING_COUNTRY_GROUPS: readonly TowerLightingCountryGroup[] = (() => {
+  const byCountry = new Map<string, Array<{ key: string; hubLabel: string; leadTimeDays: number }>>();
+  const orderedCountries = [
+    "Germany",
+    "Spain",
+    "Portugal",
+    "Denmark",
+    "Poland",
+    "Italy",
+    "Greece",
+    "Turkey",
+    "China",
+    "Vietnam",
+    "South Korea",
+    "Indonesia",
+    "United States",
+    "Mexico",
+  ];
+  for (const c of orderedCountries) byCountry.set(c, []);
+
+  for (const dest of NANHUA_LIGHTING_DESTINATIONS) {
+    if (dest.incoterm !== "DAP") continue;
+    const list = byCountry.get(dest.country) ?? [];
+    list.push({
+      key: dest.key,
+      hubLabel: HUB_LABEL_BY_KEY[dest.key] || dest.shortLabel,
+      leadTimeDays: dest.defaultLeadTimeDays,
+    });
+    byCountry.set(dest.country, list);
+  }
+
+  return Array.from(byCountry.entries())
+    .filter(([, routes]) => routes.length > 0)
+    .map(([country, routes]) => ({ country, routes }));
+})();
+
+export function resolveLightingDestinationKeyFromFilter(
+  incotermMode: TowerLightingIncotermMode,
+  country: string,
+  hubKey: string | null,
+): string {
+  if (incotermMode === "EXW") return NANHUA_EXW_DESTINATION_KEY;
+  if (incotermMode === "FCA") return "fca_shanghai";
+  const group =
+    TOWER_LIGHTING_COUNTRY_GROUPS.find((g) => g.country === country) ??
+    TOWER_LIGHTING_COUNTRY_GROUPS[0];
+  if (!group) return "de_kgw_siag";
+  if (hubKey && group.routes.some((r) => r.key === hubKey)) {
+    return hubKey;
+  }
+  return group.routes[0].key;
+}
+
 export function isTowerLightingCategory(category: string | null | undefined): boolean {
   const norm = (category || "").trim().toLowerCase();
   return norm === "tower lighting" || norm === "lighting" || norm.includes("tower lighting");
