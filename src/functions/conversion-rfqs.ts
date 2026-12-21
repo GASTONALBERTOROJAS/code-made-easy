@@ -27,6 +27,7 @@ import { sendMailWithFallback } from "@/server/mailer";
 import {
   filterPricelistsForComponent,
   resolveMaterialCostForTower,
+  resolveTowerLightingMaterialCostForTower,
   type CatalogPricelistOption,
 } from "@/lib/internals-assignment-engine";
 import {
@@ -1132,6 +1133,8 @@ export const getRfqByToken = createServerFn({ method: "GET" })
                 installationStartDate: dbMasterSchedule03Entrega.installationStartDate,
                 substComplDate: dbMasterSchedule03Entrega.substComplDate,
                 milestone: dbMasterSchedule03Entrega.milestone,
+                towerManufacturer: dbMasterSchedule03Entrega.towerManufacturer,
+                towerManufacturerCountry: dbMasterSchedule03Entrega.towerManufacturerCountry,
               })
               .from(dbMasterSchedule03Entrega)
               .where(
@@ -1282,6 +1285,9 @@ export const getRfqByToken = createServerFn({ method: "GET" })
         salesPriceDapChina: it.salesPriceDapChina !== null ? Number(it.salesPriceDapChina) : null,
         unitPriceUsd: it.unitPriceUsd !== null && it.unitPriceUsd !== undefined ? Number(it.unitPriceUsd) : null,
         unitPriceCny: it.unitPriceCny !== null && it.unitPriceCny !== undefined ? Number(it.unitPriceCny) : null,
+        liftPrices: it.liftPrices ?? null,
+        fireSystemPrices: it.fireSystemPrices ?? null,
+        lightingPrices: it.lightingPrices ?? null,
       });
       itemsByPl.set(it.pricelistId, arr);
     }
@@ -1308,7 +1314,7 @@ export const getRfqByToken = createServerFn({ method: "GET" })
       { key: "int-small", category: "Small Parts", preferredSupplier: "Resolux" },
       { key: "int-supply-cable", category: "Supply Cable (LV)" },
       { key: "int-net-cable", category: "Network Cable", preferredSupplier: "Lapp" },
-      { key: "int-lighting", category: "Tower Lighting", preferredSupplier: "Weidmüller" },
+      { key: "int-lighting", category: "Tower Lighting" },
       { key: "int-clamps", category: "Powercable Clamps", preferredSupplier: "ID Technik" },
       { key: "int-lift", category: "Service Lift", preferredSupplier: "Hailo" },
       { key: "int-ladder", category: "Ladder", preferredSupplier: "3S" },
@@ -1319,6 +1325,9 @@ export const getRfqByToken = createServerFn({ method: "GET" })
     ];
 
     const rfqModelStr = rfq.model || "";
+    const rfqTotalQty = Math.max(1, Number(rfq.qty) || 1);
+    const rfqTmName = (rfq.manufacturerName || msPrimary?.towerManufacturer || "").trim();
+    const rfqTmCountry = (msPrimary?.towerManufacturerCountry || msPrimary?.country || "").trim();
     const destHint = `${rfq.manufacturerName || ""} ${msPrimary?.country || ""}`.trim();
 
     const resolveInternalsForModel = (
@@ -1329,6 +1338,23 @@ export const getRfqByToken = createServerFn({ method: "GET" })
         const candidates = filterPricelistsForComponent(catalogPricelists, tc.category);
         const scored = candidates
           .map((pl) => {
+            if (tc.category === "Tower Lighting") {
+              const lightingMatch = resolveTowerLightingMaterialCostForTower(pl, targetModel, {
+                towerQty: rfqTotalQty,
+                tmName: rfqTmName || null,
+                tmCountry: rfqTmCountry || null,
+              });
+              return {
+                pl,
+                match: {
+                  materialCostPerSet: lightingMatch.found ? lightingMatch.materialCostPerSet : 0,
+                  currency: pl.currency || "EUR",
+                  matchQuality: lightingMatch.found ? ("exact" as const) : ("none" as const),
+                  matchedTowerModel: lightingMatch.found ? targetModel : null,
+                  incoterm: lightingMatch.incoterm || pl.incoterm || "DAP",
+                },
+              };
+            }
             const match = resolveMaterialCostForTower(pl, targetModel, copperEurPerKg, destHint, fxRates);
             return { pl, match };
           })
@@ -1359,7 +1385,6 @@ export const getRfqByToken = createServerFn({ method: "GET" })
     };
 
     // Build per-model breakdown (supports single-model and multi-model RFQs in one portal link)
-    const rfqTotalQty = Math.max(1, Number(rfq.qty) || 1);
     const rfqTotalNetSteel = Number(rfq.steelTonnage) || 0;
     const rawModelSpecs: Array<{
       key: string;

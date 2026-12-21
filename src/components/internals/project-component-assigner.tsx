@@ -29,6 +29,7 @@ import {
   resolveLogisticsAgreementForLot,
   resolveMaterialCostForTower,
   resolveServiceLiftMaterialCostForTower,
+  resolveTowerLightingMaterialCostForTower,
   type AnchorCageFetResolution,
   type CatalogAnchorCageFetEntry,
   type CatalogLogisticsAgreement,
@@ -50,6 +51,7 @@ import {
   type ServiceLiftProjectResolution,
   type ServiceLiftTcoProjectInput,
 } from "@/lib/service-lift-configs";
+import { isTowerLightingCategory } from "@/lib/tower-lighting-configs";
 import {
   removeInternalsComponentAssignment,
   saveInternalsComponentAssignments,
@@ -216,6 +218,9 @@ export function ProjectComponentAssigner({
         : null;
 
       const isServiceLift = canonicalCategory === "Service Lift";
+      const isTowerLighting = isTowerLightingCategory(canonicalCategory);
+      const totalProjectTowers =
+        towers.reduce((sum, t) => sum + (Number(t.count) || 0), 0) || effectiveQty;
       const serviceLiftRes = isServiceLift
         ? resolveServiceLiftConfigForProject(projectCountry, tcoLift)
         : null;
@@ -275,6 +280,44 @@ export function ProjectComponentAssigner({
               bestCurrency: liftPriceInfo.bestCurrency,
               missingLiftAddons: liftPriceInfo.missingAddons,
               excludedByLiftRestriction: liftPriceInfo.excludedBySupplierRestriction,
+            };
+          }
+
+          if (isTowerLighting) {
+            const tmClean = (towerManufacturer || "").trim();
+            const hasAssignedTm =
+              Boolean(tmClean) &&
+              tmClean !== "-" &&
+              tmClean.toLowerCase() !== "sin asignar" &&
+              tmClean.toLowerCase() !== "unassigned";
+            const parenCountryMatch = tmClean.match(/\(([^)]+)\)/);
+            const extractedTmCountry = parenCountryMatch ? parenCountryMatch[1].trim() : null;
+
+            let lightingInfo = lookupModel
+              ? resolveTowerLightingMaterialCostForTower(pl, lookupModel, {
+                  towerQty: totalProjectTowers,
+                  tmName: hasAssignedTm ? tmClean : null,
+                  tmCountry: extractedTmCountry || (hasAssignedTm ? null : projectCountry),
+                })
+              : null;
+
+            if (lightingInfo && !lightingInfo.found && lightingInfo.destinationKey === null && hasAssignedTm) {
+              lightingInfo = resolveTowerLightingMaterialCostForTower(pl, lookupModel, {
+                towerQty: totalProjectTowers,
+                tmName: tmClean,
+                tmCountry: projectCountry,
+              });
+            }
+
+            const hasValidLightingPrice = Boolean(
+              lightingInfo && lightingInfo.found && lightingInfo.materialCostPerSet > 0
+            );
+            return {
+              pricelist: pl,
+              materialCostPerSet: hasValidLightingPrice && lightingInfo ? lightingInfo.materialCostPerSet : 0,
+              matchQuality: hasValidLightingPrice ? ("exact" as const) : ("none" as const),
+              incoterm: lightingInfo?.incoterm || (pl.incoterm || "DAP").toUpperCase(),
+              bestCurrency: undefined,
             };
           }
 
