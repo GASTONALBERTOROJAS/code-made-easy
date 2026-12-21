@@ -4316,7 +4316,7 @@ function InternalsPriceListPage() {
                                     {sup.site || sup.country}
                                   </span>
                                 )}
-                                {sup.id ? (
+                                {sup.id && !isTowerLightingCategory(activeCategory) ? (
                                   <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
                                       <button
@@ -4683,7 +4683,8 @@ function InternalsPriceListPage() {
                     <tr>
                       <th className="p-3 font-semibold text-muted-foreground min-w-[260px]">
                         {(matrixData?.availableCountries && matrixData.availableCountries.length > 0) ||
-                        activeCategory === "Service Lift"
+                        activeCategory === "Service Lift" ||
+                        isTowerLightingCategory(activeCategory)
                           ? "Full Tower"
                           : "Tower / Model"}
                       </th>
@@ -4699,9 +4700,11 @@ function InternalsPriceListPage() {
                             Lead Time
                           </th>
                         )}
-                      <th className="p-3 font-semibold text-muted-foreground text-center w-28 border-l">
-                        Quantity / Items
-                      </th>
+                      {!isTowerLightingCategory(activeCategory) && (
+                        <th className="p-3 font-semibold text-muted-foreground text-center w-28 border-l">
+                          Quantity / Items
+                        </th>
+                      )}
 
                       {/* 1 Column per Supplier Offer */}
                       {matrixData?.suppliers.map((sup) => {
@@ -4745,7 +4748,7 @@ function InternalsPriceListPage() {
                                   </span>
                                 )}
 
-                                {sup.id ? (
+                                {sup.id && !isTowerLightingCategory(activeCategory) ? (
                                   <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
                                       <button
@@ -4913,7 +4916,9 @@ function InternalsPriceListPage() {
                               ? filteredMatrixRows.some((r) => r.productionTimeMinWeeks != null || r.productionTimeMaxWeeks != null)
                                 ? 4
                                 : 3
-                              : 2)
+                              : isTowerLightingCategory(activeCategory)
+                                ? 1
+                                : 2)
                           }
                           className="p-12 text-center text-muted-foreground"
                         >
@@ -5073,21 +5078,23 @@ function InternalsPriceListPage() {
                                 )}
 
                               {/* Quantity */}
-                              <td className="p-3 text-center border-l">
-                                {isTcsNoCage ? (
-                                  <Badge variant="outline" className="text-[10px] px-2 py-0.5 bg-muted/60 text-muted-foreground">
-                                    Not Required
-                                  </Badge>
-                                ) : isUsCustomerScope ? (
-                                  <Badge variant="outline" className="text-[10px] px-2 py-0.5 bg-blue-500/10 text-blue-700 border-blue-500/30">
-                                    Customer Scope
-                                  </Badge>
-                                ) : (
-                                  <Badge variant="outline" className="font-semibold text-xs px-2 py-0.5 bg-background">
-                                    {hasKitBreakdown ? `${row.subItems!.length} items` : "1 Set"}
-                                  </Badge>
-                                )}
-                              </td>
+                              {!isTowerLightingCategory(activeCategory) && (
+                                <td className="p-3 text-center border-l">
+                                  {isTcsNoCage ? (
+                                    <Badge variant="outline" className="text-[10px] px-2 py-0.5 bg-muted/60 text-muted-foreground">
+                                      Not Required
+                                    </Badge>
+                                  ) : isUsCustomerScope ? (
+                                    <Badge variant="outline" className="text-[10px] px-2 py-0.5 bg-blue-500/10 text-blue-700 border-blue-500/30">
+                                      Customer Scope
+                                    </Badge>
+                                  ) : (
+                                    <Badge variant="outline" className="font-semibold text-xs px-2 py-0.5 bg-background">
+                                      {hasKitBreakdown ? `${row.subItems!.length} items` : "1 Set"}
+                                    </Badge>
+                                  )}
+                                </td>
+                              )}
 
                               {/* Dynamic Supplier Material Price Cells */}
                               {isTcsNoCage ? (
@@ -5263,31 +5270,13 @@ function InternalsPriceListPage() {
                                           }`}
                                         >
                                           {lightingCalc?.available && lightingCalc.priceEur !== null ? (
-                                            <div className="space-y-1">
+                                            <div className="space-y-0.5">
                                               <div className="text-sm font-bold font-mono">
                                                 {lightingCalc.priceEur.toLocaleString("en-US", {
                                                   minimumFractionDigits: 2,
                                                   maximumFractionDigits: 2,
                                                 })}{" "}
                                                 €
-                                              </div>
-                                              <div className="flex items-center justify-center gap-1 flex-wrap">
-                                                {lightingCalc.incoterm && (
-                                                  <span className="inline-block text-[9.5px] font-mono font-semibold px-1.5 py-0 rounded bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/25">
-                                                    {lightingCalc.incoterm}
-                                                  </span>
-                                                )}
-                                                {lightingCalc.leadTimeDays !== null && (
-                                                  <span className="inline-block text-[9.5px] font-mono text-muted-foreground bg-muted px-1.5 py-0 rounded">
-                                                    L/T {lightingCalc.leadTimeDays}d
-                                                  </span>
-                                                )}
-                                                {lightingCalc.surchargePct !== null &&
-                                                  lightingCalc.incoterm === "DAP" && (
-                                                    <span className="inline-block text-[9.5px] font-mono text-muted-foreground bg-muted px-1.5 py-0 rounded">
-                                                      +{lightingCalc.surchargePct}%
-                                                    </span>
-                                                  )}
                                               </div>
                                               {isLowestLighting && (
                                                 <div className="mt-0.5">
