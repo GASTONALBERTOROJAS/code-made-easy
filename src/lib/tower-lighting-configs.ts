@@ -349,6 +349,15 @@ export function isWielandSupplier(supplierName: string | null | undefined): bool
   return (supplierName || "").trim().toLowerCase().includes("wieland");
 }
 
+export function isWeidmullerSupplier(supplierName: string | null | undefined): boolean {
+  const norm = (supplierName || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+  return norm.includes("weidmuller") || norm.includes("weidmueller");
+}
+
 export function resolveLightingVolumeTier(towerQty: number | null | undefined): TowerLightingVolumeTier {
   if (typeof towerQty === "number" && Number.isFinite(towerQty)) {
     if (towerQty >= 10) return "gte10";
@@ -1166,6 +1175,198 @@ export function parseWielandLightingWorkbook(
       incoterm: "DAP",
       lightingPrices,
       unitPrice: Number(exwEur.toFixed(2)),
+    });
+  }
+
+  return results;
+}
+
+// --- WEIDMULLER TOWER LIGHTING (FLAT DAP BY REGION) ---
+
+export type WeidmullerRegionBucket = "eu_tr" | "apac" | "us_ca";
+
+export const WEIDMULLER_BUCKET_BY_DEST_KEY: Record<string, WeidmullerRegionBucket> = {
+  de_kgw_siag: "eu_tr",
+  es_eiffage: "eu_tr",
+  pt_cswind: "eu_tr",
+  dk_welcon: "eu_tr",
+  pl_baltic: "eu_tr",
+  it_pugliese: "eu_tr",
+  gr_emek: "eu_tr",
+  tr_istanbul_cimtas_cswind: "eu_tr",
+  tr_bandirma_gesbey_ates: "eu_tr",
+  vn_cswind: "apac",
+  id_kenertec: "apac",
+  cn_penglai_dajin: "apac",
+  cn_lianyungang_cswind: "apac",
+  cn_shanghai_tsp: "apac",
+  kr_dongkuk_winp: "apac",
+  us_kenertec: "us_ca",
+};
+
+export interface WeidmullerRegionalPrices {
+  dapEuTrEur: number | null;
+  dapApacEur: number | null;
+  dapUsCaEur: number | null;
+}
+
+export function buildWeidmullerLightingPriceConfig(
+  input: WeidmullerRegionalPrices,
+): TowerLightingPriceConfig {
+  const roundOrNull = (v: number | null | undefined): number | null =>
+    typeof v === "number" && Number.isFinite(v) && v > 0 ? Number(v.toFixed(2)) : null;
+
+  const byBucket: Record<WeidmullerRegionBucket, number | null> = {
+    eu_tr: roundOrNull(input.dapEuTrEur),
+    apac: roundOrNull(input.dapApacEur),
+    us_ca: roundOrNull(input.dapUsCaEur),
+  };
+
+  const tierMap: Record<string, TowerLightingDestinationPrice> = {};
+  for (const [destKey, bucket] of Object.entries(WEIDMULLER_BUCKET_BY_DEST_KEY)) {
+    const price = byBucket[bucket];
+    if (price === null) continue;
+    tierMap[destKey] = {
+      priceEur: price,
+      incoterm: "DAP",
+      leadTimeDays: null,
+      currency: "EUR",
+      surchargePct: null,
+    };
+  }
+
+  // Flat across 1-4, 5-9, and >=10 sets
+  return {
+    exwEur: null,
+    tiers: {
+      lt5: { ...tierMap },
+      gte5: { ...tierMap },
+      gte10: { ...tierMap },
+    },
+  };
+}
+
+export const WEIDMULLER_SHEET_NAME = "Weidmuller_Tower_Lighting";
+
+export function buildWeidmullerLightingWorkbookSheet(params: {
+  supplierName: string;
+  rows: NanhuaLightingTemplateInputRow[];
+}): NanhuaWorkbookSheetDef {
+  const headerRow = [
+    "Full Tower",
+    "DAP EU / TR (EUR)",
+    "DAP VN / ID / CN / KR (EUR)",
+    "DAP US / Canada (EUR)",
+  ];
+
+  const dataRows: Array<Array<string | number>> = params.rows.map((r) => {
+    const lp = r.lightingPrices ?? null;
+    const t = lp?.tiers?.lt5 || {};
+    const val = (v: number | null | undefined): number | "" =>
+      v !== null && v !== undefined && Number.isFinite(v) ? v : "";
+    return [
+      r.towerModel,
+      val(t["de_kgw_siag"]?.priceEur),
+      val(t["cn_penglai_dajin"]?.priceEur ?? t["vn_cswind"]?.priceEur),
+      val(t["us_kenertec"]?.priceEur),
+    ];
+  });
+
+  return {
+    sheetName: WEIDMULLER_SHEET_NAME,
+    rows: [
+      [
+        `VEGA Tower Lighting Price List — ${params.supplierName}`,
+        "Currency: EUR | Incoterm: DAP",
+        "Flat across volume tiers",
+        "Leave blank if not offered",
+      ],
+      headerRow,
+      ...dataRows,
+    ],
+  };
+}
+
+export function isWeidmullerLightingWorkbook(sheetNames: string[]): boolean {
+  return sheetNames.some((s) => {
+    const lower = s
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim()
+      .toLowerCase();
+    return lower === "weidmuller_tower_lighting" || lower === "weidmuller";
+  });
+}
+
+export function parseWeidmullerLightingWorkbook(
+  sheets: Array<{ sheetName: string; rows: unknown[][] }>,
+): ParsedNanhuaLightingRow[] {
+  const targetSheet = sheets.find((s) => {
+    const lower = s.sheetName
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim()
+      .toLowerCase();
+    return lower === "weidmuller_tower_lighting" || lower === "weidmuller";
+  });
+  if (!targetSheet) return [];
+
+  let headerIdx = -1;
+  let colTower = -1;
+  let colEuTr = -1;
+  let colApac = -1;
+  let colUsCa = -1;
+
+  for (let i = 0; i < Math.min(8, targetSheet.rows.length); i++) {
+    const row = targetSheet.rows[i];
+    if (!Array.isArray(row)) continue;
+    const lowerCells = row.map((c) => String(c ?? "").trim().toLowerCase());
+    const tIdx = lowerCells.findIndex(
+      (c) => c.includes("full tower") || c === "tower" || c.includes("tower model"),
+    );
+    const euIdx = lowerCells.findIndex((c) => c.includes("eu") && c.includes("tr"));
+    const apacIdx = lowerCells.findIndex(
+      (c) => c.includes("vn") || c.includes("cn") || c.includes("apac") || c.includes("ind"),
+    );
+    const usIdx = lowerCells.findIndex((c) => c.includes("us") || c.includes("canada"));
+
+    if (tIdx !== -1 && (euIdx !== -1 || apacIdx !== -1 || usIdx !== -1)) {
+      headerIdx = i;
+      colTower = tIdx;
+      colEuTr = euIdx;
+      colApac = apacIdx;
+      colUsCa = usIdx;
+      break;
+    }
+  }
+
+  if (headerIdx === -1 || colTower === -1) return [];
+
+  const results: ParsedNanhuaLightingRow[] = [];
+  for (let r = headerIdx + 1; r < targetSheet.rows.length; r++) {
+    const row = targetSheet.rows[r];
+    if (!Array.isArray(row)) continue;
+    const towerModel = String(row[colTower] ?? "").trim();
+    if (!towerModel) continue;
+
+    const dapEuTrEur = colEuTr !== -1 ? parseNullableNumber(row[colEuTr]) : null;
+    const dapApacEur = colApac !== -1 ? parseNullableNumber(row[colApac]) : null;
+    const dapUsCaEur = colUsCa !== -1 ? parseNullableNumber(row[colUsCa]) : null;
+
+    if (dapEuTrEur === null && dapApacEur === null && dapUsCaEur === null) continue;
+
+    const lightingPrices = buildWeidmullerLightingPriceConfig({
+      dapEuTrEur,
+      dapApacEur,
+      dapUsCaEur,
+    });
+    const representative = dapEuTrEur ?? dapApacEur ?? dapUsCaEur ?? 0;
+
+    results.push({
+      towerModel,
+      incoterm: "DAP",
+      lightingPrices,
+      unitPrice: Number(representative.toFixed(2)),
     });
   }
 

@@ -152,14 +152,18 @@ import {
   NANHUA_LIGHTING_DESTINATIONS,
   TOWER_LIGHTING_COUNTRY_GROUPS,
   buildNanhuaLightingWorkbookSheets,
+  buildWeidmullerLightingWorkbookSheet,
   buildWielandLightingWorkbookSheet,
   computeTowerLightingConfiguredPrice,
   isNanhuaLightingWorkbook,
   isNanhuaSupplier,
   isTowerLightingCategory,
+  isWeidmullerLightingWorkbook,
+  isWeidmullerSupplier,
   isWielandLightingWorkbook,
   isWielandSupplier,
   parseNanhuaLightingWorkbook,
+  parseWeidmullerLightingWorkbook,
   parseWielandLightingWorkbook,
   resolveLightingDestinationKeyFromFilter,
   type TowerLightingIncotermMode,
@@ -1074,11 +1078,18 @@ function InternalsPriceListPage() {
           !isClampMatrix &&
           !isNanhuaLightingWb &&
           isWielandLightingWorkbook(wb.SheetNames);
+        const isWeidmullerLightingWb =
+          isTowerLightingCategory(activeCategory) &&
+          !isClampMatrix &&
+          !isNanhuaLightingWb &&
+          !isWielandLightingWb &&
+          isWeidmullerLightingWorkbook(wb.SheetNames);
         const multiCountryParse =
           !isClampMatrix &&
           !isFireSheet &&
           !isNanhuaLightingWb &&
           !isWielandLightingWb &&
+          !isWeidmullerLightingWb &&
           !(towerDoorParse && towerDoorParse.isTowerDoorFormat) &&
           !(serviceLiftParse && serviceLiftParse.isServiceLiftFormat)
             ? parseMultiCountryPricelistRows(rows)
@@ -1136,6 +1147,33 @@ function InternalsPriceListPage() {
               manufacturingSite: selectedSup?.country || "Germany",
               incoterm: wr.incoterm,
               lightingPrices: wr.lightingPrices,
+            });
+          }
+        } else if (isWeidmullerLightingWb) {
+          const workbookSheets = wb.SheetNames.map((sName) => ({
+            sheetName: sName,
+            rows: XLSX.utils.sheet_to_json(wb.Sheets[sName], { header: 1 }) as unknown[][],
+          }));
+          const weidmullerRows = parseWeidmullerLightingWorkbook(workbookSheets);
+          setImportDetectedFormat(
+            `Weidmüller Tower Lighting (${weidmullerRows.length} Master Schedule towers · DAP EU/TR, VN/ID/CN/KR, US/Canada)`
+          );
+          for (const wmr of weidmullerRows) {
+            const shortMatch = wmr.towerModel.match(/\b((?:TCS|TS|TC|R)\d+(?:[.,]\d+)?[BN]?(?:-\d+(?:opt)?)?)\b/i);
+            const shortCode = shortMatch ? shortMatch[1].toUpperCase() : wmr.towerModel;
+            parsedItems.push({
+              towerModel: shortCode,
+              fullTowerName: wmr.towerModel,
+              componentName: "Tower Lighting",
+              sapCode: null,
+              norm: /\b60\s*HZ\b/i.test(wmr.towerModel) ? "UL/CSA" : "IEC",
+              cuContentKg: 0,
+              hollowPrice: wmr.unitPrice,
+              unitPriceExw: null,
+              quantity: 1,
+              manufacturingSite: selectedSup?.country || "Germany",
+              incoterm: wmr.incoterm,
+              lightingPrices: wmr.lightingPrices,
             });
           }
         } else if (isFireSheet) {
@@ -1923,6 +1961,69 @@ function InternalsPriceListPage() {
     );
   };
 
+  const exportWeidmullerLightingExcel = async (
+    supplierName: string,
+    fileSuffix: "Template" | "PriceList" = "Template"
+  ) => {
+    const existingRows = matrixData?.rows || [];
+    const supLower = supplierName.trim().toLowerCase();
+    let templateRows: Array<{
+      towerModel: string;
+      lightingPrices: TowerLightingPriceConfig | null;
+    }> = [];
+
+    const wmRows = existingRows.filter((r) =>
+      Object.values(r.quotes || {}).some(
+        (q) => q.supplierName.trim().toLowerCase() === supLower && Boolean(q.lightingPrices)
+      )
+    );
+
+    if (wmRows.length > 0) {
+      templateRows = wmRows.map((r) => {
+        const matchingQuote = Object.values(r.quotes || {}).find(
+          (q) => q.supplierName.trim().toLowerCase() === supLower
+        );
+        return {
+          towerModel: r.fullTowerName || r.towerModel,
+          lightingPrices: matchingQuote?.lightingPrices ?? null,
+        };
+      });
+    } else {
+      const msTowers = await getMasterScheduleTowerNames().catch(() => [] as string[]);
+      templateRows = msTowers.map((tower) => ({
+        towerModel: tower,
+        lightingPrices: null,
+      }));
+    }
+
+    const sheetDef = buildWeidmullerLightingWorkbookSheet({
+      supplierName,
+      rows: templateRows,
+    });
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet(sheetDef.rows);
+    ws["!cols"] = [{ wch: 46 }, { wch: 22 }, { wch: 26 }, { wch: 22 }];
+    XLSX.utils.book_append_sheet(wb, ws, sheetDef.sheetName);
+
+    const wsGuide = XLSX.utils.aoa_to_sheet([
+      ["VEGA Tower Lighting (Weidmüller) Template Guide", ""],
+      ["Full Tower", "Exact Master Schedule tower name (do not rename)."],
+      ["DAP EU / TR (EUR)", "Flat DAP price in EUR for Europe (DE, ES, PT, DK, PL, IT, GR) and Turkey."],
+      ["DAP VN / ID / CN / KR (EUR)", "Flat DAP price in EUR for Vietnam, Indonesia, China, and South Korea."],
+      ["DAP US / Canada (EUR)", "Flat DAP price in EUR for United States / Canada."],
+      ["Volume & Terms", "Flat across volume tiers (1-4 / 5-9 / >=10 sets). DAP only (no EXW/FCA)."],
+    ]);
+    wsGuide["!cols"] = [{ wch: 28 }, { wch: 80 }];
+    XLSX.utils.book_append_sheet(wb, wsGuide, "Instructions");
+
+    const safeSupName = supplierName.replace(/[^a-zA-Z0-9]/g, "_");
+    XLSX.writeFile(wb, `${safeSupName}_Tower_Lighting_${fileSuffix}.xlsx`);
+    toast.success(
+      `Weidmüller Tower Lighting Excel downloaded (${templateRows.length} Master Schedule towers · DAP EU/TR, APAC, US/CA).`
+    );
+  };
+
   const handleDownloadSupplierTemplate = () => {
     if (!importSelectedSupplierId) {
       toast.warning("Please select a supplier first.");
@@ -1956,6 +2057,11 @@ function InternalsPriceListPage() {
 
     if (isTowerLightingCategory(activeCategory) && isWielandSupplier(sup.name)) {
       void exportWielandLightingExcel(sup.name, "Template");
+      return;
+    }
+
+    if (isTowerLightingCategory(activeCategory) && isWeidmullerSupplier(sup.name)) {
+      void exportWeidmullerLightingExcel(sup.name, "Template");
       return;
     }
 
@@ -3004,8 +3110,34 @@ function InternalsPriceListPage() {
         XLSX.utils.book_append_sheet(wb, wsW, wSheet.sheetName);
       }
 
+      const weidmullerRowsForExport = matrixData.rows
+        .filter((r) =>
+          Object.values(r.quotes || {}).some(
+            (q) => isWeidmullerSupplier(q.supplierName) && Boolean(q.lightingPrices)
+          )
+        )
+        .map((r) => {
+          const wmq = Object.values(r.quotes || {}).find(
+            (q) => isWeidmullerSupplier(q.supplierName) && Boolean(q.lightingPrices)
+          );
+          return {
+            towerModel: r.fullTowerName || r.towerModel,
+            lightingPrices: wmq?.lightingPrices ?? null,
+          };
+        });
+
+      if (weidmullerRowsForExport.length > 0) {
+        const wmSheet = buildWeidmullerLightingWorkbookSheet({
+          supplierName: "Weidmüller",
+          rows: weidmullerRowsForExport,
+        });
+        const wsWm = XLSX.utils.aoa_to_sheet(wmSheet.rows);
+        wsWm["!cols"] = [{ wch: 46 }, { wch: 22 }, { wch: 26 }, { wch: 22 }];
+        XLSX.utils.book_append_sheet(wb, wsWm, wmSheet.sheetName);
+      }
+
       XLSX.writeFile(wb, "VEGA_PriceList_Tower_Lighting_Benchmark.xlsx");
-      toast.success("Tower Lighting benchmark & editable Nanhua / Wieland sheets exported to Excel.");
+      toast.success("Tower Lighting benchmark & editable Nanhua / Wieland / Weidmüller sheets exported to Excel.");
       return;
     }
 

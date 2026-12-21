@@ -2,15 +2,19 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildNanhuaLightingWorkbookSheets,
+  buildWeidmullerLightingPriceConfig,
+  buildWeidmullerLightingWorkbookSheet,
   buildWielandLightingPriceConfig,
   buildWielandLightingWorkbookSheet,
   computeTowerLightingConfiguredPrice,
   convertNanhuaUsdToEur,
   expandNanhuaTowerTokens,
   isNanhuaLightingWorkbook,
+  isWeidmullerLightingWorkbook,
   isWielandLightingWorkbook,
   NANHUA_EXW_DESTINATION_KEY,
   parseNanhuaLightingWorkbook,
+  parseWeidmullerLightingWorkbook,
   parseWielandLightingWorkbook,
   resolveLightingDestinationKeyFromFilter,
   resolveLightingVolumeTier,
@@ -321,4 +325,70 @@ test("buildWielandLightingWorkbookSheet + parseWielandLightingWorkbook round-tri
   assert.equal(parsed[0].lightingPrices.tiers.lt5["id_kenertec"]?.priceEur, 3037.89);
   assert.equal(parsed[0].lightingPrices.tiers.gte5["id_kenertec"]?.priceEur, 2958.64);
   assert.equal(parsed[0].lightingPrices.tiers.gte10?.["id_kenertec"]?.priceEur, 2905.8);
+});
+
+test("buildWeidmullerLightingPriceConfig maps EU/TR, VN/ID/CN/KR, and US/CA flat across volumes and fails closed elsewhere", () => {
+  const cfg = buildWeidmullerLightingPriceConfig({
+    dapEuTrEur: 2823.45,
+    dapApacEur: 3105.79,
+    dapUsCaEur: 3190.5,
+  });
+
+  // EU and Turkey share EU/TR DAP flat across 1-4, 5-9, >=10
+  for (const qty of [2, 7, 15]) {
+    assert.equal(
+      computeTowerLightingConfiguredPrice(cfg, { towerQty: qty, destinationKey: "de_kgw_siag" }).priceEur,
+      2823.45,
+    );
+    assert.equal(
+      computeTowerLightingConfiguredPrice(cfg, { towerQty: qty, destinationKey: "tr_bandirma_gesbey_ates" }).priceEur,
+      2823.45,
+    );
+  }
+
+  // VN, ID, CN, KR all receive APAC DAP
+  for (const destKey of ["vn_cswind", "id_kenertec", "cn_penglai_dajin", "cn_shanghai_tsp", "kr_dongkuk_winp"]) {
+    const res = computeTowerLightingConfiguredPrice(cfg, { towerQty: 6, destinationKey: destKey });
+    assert.equal(res.available, true);
+    assert.equal(res.priceEur, 3105.79);
+    assert.equal(res.leadTimeDays, null);
+  }
+
+  // US/Canada receives US/CA DAP
+  const us = computeTowerLightingConfiguredPrice(cfg, { towerQty: 12, tmName: "Arcosa", tmCountry: "United States" });
+  assert.equal(us.available, true);
+  assert.equal(us.priceEur, 3190.5);
+
+  // Mexico, EXW, and FCA Shanghai fail closed
+  assert.equal(computeTowerLightingConfiguredPrice(cfg, { towerQty: 5, destinationKey: "mx_windar" }).available, false);
+  assert.equal(
+    computeTowerLightingConfiguredPrice(cfg, { towerQty: 5, destinationKey: NANHUA_EXW_DESTINATION_KEY }).available,
+    false,
+  );
+  assert.equal(computeTowerLightingConfiguredPrice(cfg, { towerQty: 5, preferredIncoterm: "FCA" }).available, false);
+});
+
+test("buildWeidmullerLightingWorkbookSheet + parseWeidmullerLightingWorkbook round-trip losslessly", () => {
+  const cfg = buildWeidmullerLightingPriceConfig({
+    dapEuTrEur: 3191.47,
+    dapApacEur: 3510.62,
+    dapUsCaEur: null,
+  });
+  const sheet = buildWeidmullerLightingWorkbookSheet({
+    supplierName: "Weidmüller",
+    rows: [
+      {
+        towerModel: "Tower N133/4800 IECS TS100-00 TiN 50HZ NCV",
+        lightingPrices: cfg,
+      },
+    ],
+  });
+
+  assert.equal(isWeidmullerLightingWorkbook([sheet.sheetName]), true);
+  const parsed = parseWeidmullerLightingWorkbook([sheet]);
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].lightingPrices.exwEur, null);
+  assert.equal(parsed[0].lightingPrices.tiers.lt5["de_kgw_siag"]?.priceEur, 3191.47);
+  assert.equal(parsed[0].lightingPrices.tiers.gte10?.["kr_dongkuk_winp"]?.priceEur, 3510.62);
+  assert.equal(parsed[0].lightingPrices.tiers.lt5["us_kenertec"], undefined);
 });
