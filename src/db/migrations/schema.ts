@@ -655,6 +655,31 @@ export const dbInternalsPricelistItems = schema03Entrega.table("db_internals_pri
 		extinctionSapNo: string | null;
 		extinctionPriceEur: number | null;
 	}>(),
+	lightingPrices: jsonb("lighting_prices").$type<{
+		exwEur: number | null;
+		tiers: {
+			lt5: Record<
+				string,
+				{
+					priceEur: number;
+					incoterm: string;
+					leadTimeDays: number;
+					currency?: string;
+					originalPrice?: number | null;
+				}
+			>;
+			gte5: Record<
+				string,
+				{
+					priceEur: number;
+					incoterm: string;
+					leadTimeDays: number;
+					currency?: string;
+					originalPrice?: number | null;
+				}
+			>;
+		};
+	}>(),
 	productionTimeMinWeeks: integer("production_time_min_weeks"),
 	productionTimeMaxWeeks: integer("production_time_max_weeks"),
 	createdAt: timestamp("created_at").defaultNow(),

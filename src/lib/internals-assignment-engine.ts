@@ -10,6 +10,12 @@ import {
   type FireSystemPriceConfig,
   type FireSystemSelection,
 } from "./fire-detection-configs";
+import {
+  computeTowerLightingConfiguredPrice,
+  resolveLightingVolumeTier,
+  type TowerLightingPriceConfig,
+  type TowerLightingVolumeTier,
+} from "./tower-lighting-configs";
 
 export interface CatalogPricelistItemSummary {
   towerModel: string;
@@ -30,6 +36,7 @@ export interface CatalogPricelistItemSummary {
   weightKg?: number | null;
   liftPrices?: ServiceLiftPriceConfig | null;
   fireSystemPrices?: FireSystemPriceConfig | null;
+  lightingPrices?: TowerLightingPriceConfig | null;
 }
 
 export interface CatalogAnchorCageFetEntry {
@@ -993,5 +1000,92 @@ export function resolveFireSystemMaterialCostForTower(
     found: true,
     materialCostPerSet: calc.totalEur,
     breakdown: calc.breakdown,
+  };
+}
+
+export function resolveTowerLightingMaterialCostForTower(
+  pricelist: CatalogPricelistOption | null | undefined,
+  towerModel: string | null | undefined,
+  options: {
+    towerQty?: number | null;
+    tmName?: string | null;
+    tmCountry?: string | null;
+    destinationKey?: string | null;
+    preferredIncoterm?: "DAP" | "EXW" | "FCA" | null;
+  } = {},
+): {
+  found: boolean;
+  materialCostPerSet: number;
+  incoterm: string | null;
+  leadTimeDays: number | null;
+  volumeTier: TowerLightingVolumeTier;
+  destinationKey: string | null;
+  destinationLabel: string | null;
+  missingReason?: string;
+} {
+  const tier = resolveLightingVolumeTier(options.towerQty);
+  if (!pricelist || !towerModel) {
+    return {
+      found: false,
+      materialCostPerSet: 0,
+      incoterm: null,
+      leadTimeDays: null,
+      volumeTier: tier,
+      destinationKey: null,
+      destinationLabel: null,
+      missingReason: "Missing Tower Lighting pricelist or tower model.",
+    };
+  }
+
+  const targetNorm = normalizeFullTowerForComparison(towerModel);
+  const matched = pricelist.items.find((it) => {
+    const itFull = normalizeFullTowerForComparison(it.fullTowerName || it.towerModel);
+    const itShort = normalizeFullTowerForComparison(it.towerModel);
+    return itFull === targetNorm || itShort === targetNorm;
+  });
+
+  if (!matched || !matched.lightingPrices) {
+    return {
+      found: false,
+      materialCostPerSet: 0,
+      incoterm: null,
+      leadTimeDays: null,
+      volumeTier: tier,
+      destinationKey: null,
+      destinationLabel: null,
+      missingReason: `No Tower Lighting quote found for ${towerModel}.`,
+    };
+  }
+
+  const calc = computeTowerLightingConfiguredPrice(matched.lightingPrices, {
+    towerQty: options.towerQty,
+    volumeTier: tier,
+    tmName: options.tmName,
+    tmCountry: options.tmCountry,
+    destinationKey: options.destinationKey,
+    preferredIncoterm: options.preferredIncoterm,
+  });
+
+  if (!calc.available || calc.priceEur === null) {
+    return {
+      found: false,
+      materialCostPerSet: 0,
+      incoterm: calc.incoterm,
+      leadTimeDays: calc.leadTimeDays,
+      volumeTier: calc.volumeTier,
+      destinationKey: calc.destinationKey,
+      destinationLabel: calc.destinationLabel,
+      missingReason: calc.missingReason,
+    };
+  }
+
+  return {
+    found: true,
+    materialCostPerSet: calc.priceEur,
+    incoterm: calc.incoterm,
+    leadTimeDays: calc.leadTimeDays,
+    volumeTier: calc.volumeTier,
+    destinationKey: calc.destinationKey,
+    destinationLabel: calc.destinationLabel,
   };
 }

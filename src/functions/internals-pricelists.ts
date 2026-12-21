@@ -16,6 +16,11 @@ import {
 import { INTERNALS_CATEGORIES } from "@/lib/types";
 import type { FireSystemPriceConfig } from "@/lib/fire-detection-configs";
 import {
+  isTowerLightingCategory,
+  NANHUA_LIGHTING_DESTINATIONS,
+  type TowerLightingPriceConfig,
+} from "@/lib/tower-lighting-configs";
+import {
   CANONICAL_MATRIX_COUNTRIES,
   normalizeIncotermCode,
   resolveCountryPriceEntry,
@@ -144,6 +149,7 @@ export interface ComparisonSupplierQuote {
   countryPrices?: CountryPricesMap | null;
   liftPrices?: ServiceLiftPriceConfig | null;
   fireSystemPrices?: FireSystemPriceConfig | null;
+  lightingPrices?: TowerLightingPriceConfig | null;
   availability?: "available" | "not_available";
 }
 
@@ -285,6 +291,25 @@ const fireSystemPricesSchema = z
   .optional()
   .nullable();
 
+const towerLightingDestPriceSchema = z.object({
+  priceEur: z.number(),
+  incoterm: z.string(),
+  leadTimeDays: z.number(),
+  currency: z.string().optional(),
+  originalPrice: z.number().nullable().optional(),
+});
+
+const towerLightingPricesSchema = z
+  .object({
+    exwEur: z.number().nullable(),
+    tiers: z.object({
+      lt5: z.record(z.string(), towerLightingDestPriceSchema),
+      gte5: z.record(z.string(), towerLightingDestPriceSchema),
+    }),
+  })
+  .optional()
+  .nullable();
+
 export const importPricelistItemsSchema = z.object({
   pricelistId: z.string().optional(),
   supplierId: z.string().optional(),
@@ -318,6 +343,7 @@ export const importPricelistItemsSchema = z.object({
         .nullable(),
       liftPrices: serviceLiftPricesSchema,
       fireSystemPrices: fireSystemPricesSchema,
+      lightingPrices: towerLightingPricesSchema,
       productionTimeMinWeeks: z.number().int().min(0).max(104).optional().nullable(),
       productionTimeMaxWeeks: z.number().int().min(0).max(104).optional().nullable(),
     })
@@ -355,6 +381,7 @@ export const previewPricelistDiffSchema = z.object({
         .nullable(),
       liftPrices: serviceLiftPricesSchema,
       fireSystemPrices: fireSystemPricesSchema,
+      lightingPrices: towerLightingPricesSchema,
       productionTimeMinWeeks: z.number().int().min(0).max(104).optional().nullable(),
       productionTimeMaxWeeks: z.number().int().min(0).max(104).optional().nullable(),
     })
@@ -908,6 +935,7 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
       // BRANCH A: GROUP BY TOWER MODEL (KIT COMPLETO / MODULAR VIEW)
       // ==============================================================
       if (groupBy === "tower") {
+        const isLightingCategory = isTowerLightingCategory(category);
         const towerGroups: Record<string, typeof items> = {};
         for (const it of items) {
           if (data.normFilter && it.norm && it.norm !== data.normFilter) {
@@ -915,7 +943,12 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
           }
           const hasCountryMatrix = Boolean(it.countryPrices && Object.keys(it.countryPrices).length > 0);
           const hasLiftMatrix = Boolean(it.liftPrices && typeof it.liftPrices === "object");
-          const groupKey = (hasCountryMatrix || hasLiftMatrix) && it.fullTowerName ? it.fullTowerName : it.towerModel;
+          const hasLightingMatrix = Boolean(it.lightingPrices && typeof it.lightingPrices === "object");
+          const groupKey = isLightingCategory && it.fullTowerName
+            ? normalizeFullTowerForComparison(it.fullTowerName)
+            : (hasCountryMatrix || hasLiftMatrix || hasLightingMatrix) && it.fullTowerName
+              ? it.fullTowerName
+              : it.towerModel;
           if (!towerGroups[groupKey]) {
             towerGroups[groupKey] = [];
           }
@@ -925,7 +958,7 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
         const rows: ComparisonMatrixRow[] = [];
 
         for (const [tModel, tItems] of Object.entries(towerGroups)) {
-          const firstIt = tItems[0];
+          const firstIt = tItems.find((it) => Boolean(it.lightingPrices)) || tItems[0];
           const subItemMap = new Map<string, ComparisonMatrixSubItem>();
           let totalTowerPieces = 0;
 
@@ -1110,6 +1143,7 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
                 countryPrices: normalizedCountryPrices,
                 liftPrices: firstMatched.liftPrices ?? null,
                 fireSystemPrices: firstMatched.fireSystemPrices ?? null,
+                lightingPrices: firstMatched.lightingPrices ?? null,
                 availability: isExplicitNotAvail ? "not_available" : "available",
               };
             }
@@ -1172,7 +1206,9 @@ export const getInternalsComparisonMatrix = createServerFn({ method: "POST" })
         }
 
         const hasAnyLiftMatrix = rows.some((r) =>
-          Object.values(r.quotes).some((q) => Boolean(q.liftPrices) || Boolean(q.fireSystemPrices))
+          Object.values(r.quotes).some(
+            (q) => Boolean(q.liftPrices) || Boolean(q.fireSystemPrices) || Boolean(q.lightingPrices)
+          )
         );
         rows.sort((a, b) => {
           const useFull = availableCountries.length > 0 || hasAnyLiftMatrix;
@@ -1963,6 +1999,7 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
               ...(item.countryPrices !== undefined ? { countryPrices: item.countryPrices } : {}),
               ...(item.liftPrices !== undefined ? { liftPrices: item.liftPrices } : {}),
               ...(item.fireSystemPrices !== undefined ? { fireSystemPrices: item.fireSystemPrices } : {}),
+              ...(item.lightingPrices !== undefined ? { lightingPrices: item.lightingPrices } : {}),
               ...(item.productionTimeMinWeeks !== undefined
                 ? { productionTimeMinWeeks: item.productionTimeMinWeeks }
                 : {}),
@@ -1999,6 +2036,7 @@ export const importInternalsPricelistItems = createServerFn({ method: "POST" })
             countryPrices: item.countryPrices ?? null,
             liftPrices: item.liftPrices ?? null,
             fireSystemPrices: item.fireSystemPrices ?? null,
+            lightingPrices: item.lightingPrices ?? null,
             productionTimeMinWeeks: item.productionTimeMinWeeks ?? null,
             productionTimeMaxWeeks: item.productionTimeMaxWeeks ?? null,
           });
@@ -2114,6 +2152,7 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
         unitPriceExw: number | null;
         liftPrices: ServiceLiftPriceConfig | null;
         fireSystemPrices: FireSystemPriceConfig | null;
+        lightingPrices: TowerLightingPriceConfig | null;
       }> = [];
 
       if (activeExistingPl) {
@@ -2128,6 +2167,7 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
             unitPriceExw: dbInternalsPricelistItems.unitPriceExw,
             liftPrices: dbInternalsPricelistItems.liftPrices,
             fireSystemPrices: dbInternalsPricelistItems.fireSystemPrices,
+            lightingPrices: dbInternalsPricelistItems.lightingPrices,
           })
           .from(dbInternalsPricelistItems)
           .where(eq(dbInternalsPricelistItems.pricelistId, activeExistingPl.id))
@@ -2200,6 +2240,85 @@ export const previewInternalsPricelistDiff = createServerFn({ method: "POST" })
         // Safe fallback when category alias changed componentName (e.g. "LV-Cables" vs "Supply Cable (LV)")
         if (!matched && (towerCounts.get(normTower) || 0) === 1) {
           matched = mapByTowerOnly.get(normTower);
+        }
+
+        // Tower Lighting tiered destination diff: validate EXW + <5 sets + >=5 sets routes individually
+        if (item.lightingPrices && typeof item.lightingPrices === "object") {
+          const prevLp = matched?.lightingPrices ?? null;
+          const displayTower = item.fullTowerName || item.towerModel;
+
+          const compareLightingEntry = (
+            label: string,
+            rawNew: number | null | undefined,
+            rawPrev: number | null | undefined,
+          ) => {
+            const hasNew = rawNew !== null && rawNew !== undefined && rawNew > 0;
+            const hasPrev = rawPrev !== null && rawPrev !== undefined && rawPrev > 0;
+            if (!hasNew && !hasPrev) return;
+
+            const newVal = hasNew ? Number(Number(rawNew).toFixed(2)) : 0;
+            const prevVal = hasPrev ? Number(Number(rawPrev).toFixed(2)) : null;
+
+            if (matched && prevVal !== null) {
+              const diff = Number((newVal - prevVal).toFixed(2));
+              const pctChange = prevVal > 0 ? Number(((diff / prevVal) * 100).toFixed(2)) : 0;
+              let status: "unchanged" | "increased" | "decreased" = "unchanged";
+              if (diff > 0.009) {
+                status = "increased";
+                increasedCount++;
+                netVariance += diff;
+              } else if (diff < -0.009) {
+                status = "decreased";
+                decreasedCount++;
+                netVariance += diff;
+              } else {
+                unchangedLines++;
+              }
+
+              diffItems.push({
+                towerModel: displayTower,
+                componentName: label,
+                sapCode: null,
+                currentQuantity: 1,
+                newQuantity: hasNew ? 1 : 0,
+                currentPrice: prevVal,
+                newPrice: newVal,
+                diff,
+                pctChange,
+                status,
+              });
+            } else {
+              newLines++;
+              diffItems.push({
+                towerModel: displayTower,
+                componentName: label,
+                sapCode: null,
+                currentQuantity: null,
+                newQuantity: hasNew ? 1 : 0,
+                currentPrice: null,
+                newPrice: newVal,
+                diff: newVal,
+                pctChange: 0,
+                status: "new",
+              });
+            }
+          };
+
+          compareLightingEntry("EXW (Base)", item.lightingPrices.exwEur, prevLp?.exwEur);
+
+          for (const tierKey of ["lt5", "gte5"] as const) {
+            const tierPrefix = tierKey === "lt5" ? "<5 sets" : ">=5 sets";
+            const newTier = item.lightingPrices.tiers?.[tierKey] || {};
+            const prevTier = prevLp?.tiers?.[tierKey] || {};
+            for (const dest of NANHUA_LIGHTING_DESTINATIONS) {
+              compareLightingEntry(
+                `${tierPrefix} · ${dest.shortLabel}`,
+                newTier[dest.key]?.priceEur,
+                prevTier[dest.key]?.priceEur,
+              );
+            }
+          }
+          continue;
         }
 
         // Fire Detection & Extinction dual-cable diff: validate Detection (A) and Extinction (B) individually

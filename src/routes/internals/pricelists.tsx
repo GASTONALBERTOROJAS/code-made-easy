@@ -148,6 +148,18 @@ import {
   type FireSystemSelection,
 } from "@/lib/fire-detection-configs";
 import {
+  NANHUA_EXW_DESTINATION_KEY,
+  NANHUA_LIGHTING_DESTINATIONS,
+  buildNanhuaLightingWorkbookSheets,
+  computeTowerLightingConfiguredPrice,
+  isNanhuaLightingWorkbook,
+  isNanhuaSupplier,
+  isTowerLightingCategory,
+  parseNanhuaLightingWorkbook,
+  type TowerLightingPriceConfig,
+  type TowerLightingVolumeTier,
+} from "@/lib/tower-lighting-configs";
+import {
   INTERNALS_COMPONENTS,
   INTERNALS_CATEGORIES,
   getInternalsComponentDestination,
@@ -302,6 +314,8 @@ function InternalsPriceListPage() {
   const [serviceLiftNorm, setServiceLiftNorm] = useState<ServiceLiftNormMode>("en81_44");
   const [serviceLiftAddons, setServiceLiftAddons] = useState<ServiceLiftAddonKey[]>([]);
   const [fireSystemSelection, setFireSystemSelection] = useState<FireSystemSelection>("both");
+  const [lightingVolumeTier, setLightingVolumeTier] = useState<TowerLightingVolumeTier>("gte5");
+  const [lightingDestinationKey, setLightingDestinationKey] = useState<string>("de_kgw_siag");
 
   const handleSaveFxRates = async () => {
     const usd = Number(eurUsdInput);
@@ -1025,15 +1039,47 @@ function InternalsPriceListPage() {
             : null;
         const isFireSheet =
           isFireDetectionCategory(activeCategory) && !isClampMatrix && isFireDetectionSheet(rows);
+        const isNanhuaLightingWb =
+          isTowerLightingCategory(activeCategory) &&
+          !isClampMatrix &&
+          isNanhuaLightingWorkbook(wb.SheetNames);
         const multiCountryParse =
           !isClampMatrix &&
           !isFireSheet &&
+          !isNanhuaLightingWb &&
           !(towerDoorParse && towerDoorParse.isTowerDoorFormat) &&
           !(serviceLiftParse && serviceLiftParse.isServiceLiftFormat)
             ? parseMultiCountryPricelistRows(rows)
             : null;
 
-        if (isFireSheet) {
+        if (isNanhuaLightingWb) {
+          const workbookSheets = wb.SheetNames.map((sName) => ({
+            sheetName: sName,
+            rows: XLSX.utils.sheet_to_json(wb.Sheets[sName], { header: 1 }) as unknown[][],
+          }));
+          const lightingRows = parseNanhuaLightingWorkbook(workbookSheets);
+          setImportDetectedFormat(
+            `Nanhua Tower Lighting (${lightingRows.length} Master Schedule towers · <5 & >=5 sets · EXW + FCA + 17 DAP TM routes)`
+          );
+          for (const lr of lightingRows) {
+            const shortMatch = lr.towerModel.match(/\b((?:TCS|TS|TC|R)\d+(?:[.,]\d+)?[BN]?(?:-\d+(?:opt)?)?)\b/i);
+            const shortCode = shortMatch ? shortMatch[1].toUpperCase() : lr.towerModel;
+            parsedItems.push({
+              towerModel: shortCode,
+              fullTowerName: lr.towerModel,
+              componentName: "Tower Lighting",
+              sapCode: null,
+              norm: "IEC",
+              cuContentKg: 0,
+              hollowPrice: lr.unitPrice,
+              unitPriceExw: lr.lightingPrices.exwEur,
+              quantity: 1,
+              manufacturingSite: selectedSup?.country || "China",
+              incoterm: lr.incoterm,
+              lightingPrices: lr.lightingPrices,
+            });
+          }
+        } else if (isFireSheet) {
           const fireRows = parseFireDetectionSheet(rows, selectedSup?.incoterm || "EXW");
           setImportDetectedFormat(
             `Fire Detection & Extinction System (${fireRows.length} Master Schedule towers · Detection A + Extinction B + SAP-No.)`
@@ -1673,6 +1719,75 @@ function InternalsPriceListPage() {
     );
   };
 
+  const exportNanhuaLightingExcel = async (
+    supplierName: string,
+    fileSuffix: "Template" | "PriceList" = "Template"
+  ) => {
+    const existingRows = matrixData?.rows || [];
+    const supLower = supplierName.trim().toLowerCase();
+    let templateRows: Array<{
+      towerModel: string;
+      lightingPrices: TowerLightingPriceConfig | null;
+    }> = [];
+
+    const nanhuaRows = existingRows.filter((r) =>
+      Object.values(r.quotes || {}).some(
+        (q) => q.supplierName.trim().toLowerCase() === supLower && Boolean(q.lightingPrices)
+      )
+    );
+
+    if (nanhuaRows.length > 0) {
+      templateRows = nanhuaRows.map((r) => {
+        const matchingQuote = Object.values(r.quotes || {}).find(
+          (q) => q.supplierName.trim().toLowerCase() === supLower
+        );
+        return {
+          towerModel: r.fullTowerName || r.towerModel,
+          lightingPrices: matchingQuote?.lightingPrices ?? null,
+        };
+      });
+    } else {
+      const msTowers = await getMasterScheduleTowerNames().catch(() => [] as string[]);
+      templateRows = msTowers.map((tower) => ({
+        towerModel: tower,
+        lightingPrices: null,
+      }));
+    }
+
+    const sheets = buildNanhuaLightingWorkbookSheets({
+      supplierName,
+      rows: templateRows,
+    });
+
+    const wb = XLSX.utils.book_new();
+    for (const s of sheets) {
+      const ws = XLSX.utils.aoa_to_sheet(s.rows);
+      ws["!cols"] = [
+        { wch: 46 },
+        { wch: 14 },
+        ...NANHUA_LIGHTING_DESTINATIONS.map(() => ({ wch: 24 })),
+      ];
+      XLSX.utils.book_append_sheet(wb, ws, s.sheetName);
+    }
+
+    const wsGuide = XLSX.utils.aoa_to_sheet([
+      ["VEGA Tower Lighting (Nanhua) Template Guide", ""],
+      ["Nanhua_Less_Than_5", "Unit prices in EUR for projects with fewer than 5 towers (< 5 sets)."],
+      ["Nanhua_5_Plus", "Unit prices in EUR for projects with 5 or more towers (>= 5 sets)."],
+      ["EXW (EUR)", "Flat EXW base material price (applies equally to <5 and >=5 sets)."],
+      ["FCA / DAP Columns", "Prices by Country and Tower Manufacturer in EUR. Row 3 specifies Lead Time (days)."],
+      ["FX Reference", "Indonesia Kenertec USD quotes are normalized to EUR at 1 EUR = 7.87 CNY / 1 USD = 6.80 CNY."],
+    ]);
+    wsGuide["!cols"] = [{ wch: 26 }, { wch: 84 }];
+    XLSX.utils.book_append_sheet(wb, wsGuide, "Instructions");
+
+    const safeSupName = supplierName.replace(/[^a-zA-Z0-9]/g, "_");
+    XLSX.writeFile(wb, `${safeSupName}_Tower_Lighting_${fileSuffix}.xlsx`);
+    toast.success(
+      `Nanhua Tower Lighting Excel downloaded (${templateRows.length} Master Schedule towers · <5 & >=5 sets).`
+    );
+  };
+
   const handleDownloadSupplierTemplate = () => {
     if (!importSelectedSupplierId) {
       toast.warning("Please select a supplier first.");
@@ -1696,6 +1811,11 @@ function InternalsPriceListPage() {
 
     if (isFireDetectionCategory(activeCategory)) {
       void exportFireDetectionSupplierExcel(sup.name, sup.incoterm || "EXW", "Template");
+      return;
+    }
+
+    if (isTowerLightingCategory(activeCategory) && isNanhuaSupplier(sup.name)) {
+      void exportNanhuaLightingExcel(sup.name, "Template");
       return;
     }
 
@@ -2550,6 +2670,93 @@ function InternalsPriceListPage() {
 
       XLSX.writeFile(wb, "VEGA_PriceList_Service_Lift_Benchmark.xlsx");
       toast.success("Service Lift benchmark & editable supplier tabs exported to Excel.");
+      return;
+    }
+
+    if (
+      isTowerLightingCategory(activeCategory) &&
+      matrixData.rows.some((r) => Object.values(r.quotes || {}).some((q) => Boolean(q.lightingPrices)))
+    ) {
+      const wb = XLSX.utils.book_new();
+      const tierLabel = lightingVolumeTier === "lt5" ? "< 5 sets" : ">= 5 sets";
+      const activeDestLabel =
+        lightingDestinationKey === NANHUA_EXW_DESTINATION_KEY
+          ? "EXW (Base Material)"
+          : NANHUA_LIGHTING_DESTINATIONS.find((d) => d.key === lightingDestinationKey)?.label ||
+            lightingDestinationKey;
+
+      const summaryRows = matrixData.rows.map((r) => {
+        const rowObj: Record<string, string | number | null> = {
+          "Full Tower (Master Schedule)": r.fullTowerName || r.towerModel,
+          "Tower Code": r.towerModel,
+          "Volume Tier": tierLabel,
+          "Nanhua Route": activeDestLabel,
+        };
+        for (const sup of matrixData.suppliers) {
+          const colKey = sup.key || sup.name;
+          const q = r.quotes[colKey] || r.quotes[sup.name];
+          if (q?.lightingPrices) {
+            const calc = computeTowerLightingConfiguredPrice(q.lightingPrices, {
+              volumeTier: lightingVolumeTier,
+              destinationKey: lightingDestinationKey,
+            });
+            rowObj[`${sup.name} (${tierLabel}) EUR`] =
+              calc.available && calc.priceEur !== null ? calc.priceEur : null;
+            rowObj[`${sup.name} Incoterm`] = calc.incoterm || "-";
+            rowObj[`${sup.name} Lead Time (days)`] = calc.leadTimeDays ?? null;
+          } else if (q) {
+            rowObj[`${sup.name} EUR`] = q.landedDap;
+          } else {
+            rowObj[`${sup.name} EUR`] = null;
+          }
+        }
+        return rowObj;
+      });
+
+      const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
+      wsSummary["!cols"] = [
+        { wch: 46 },
+        { wch: 16 },
+        { wch: 14 },
+        { wch: 30 },
+        ...matrixData.suppliers.map(() => ({ wch: 22 })),
+      ];
+      XLSX.utils.book_append_sheet(wb, wsSummary, "Comparison_Matrix");
+
+      const nanhuaRowsForExport = matrixData.rows
+        .filter((r) =>
+          Object.values(r.quotes || {}).some(
+            (q) => isNanhuaSupplier(q.supplierName) && Boolean(q.lightingPrices)
+          )
+        )
+        .map((r) => {
+          const nq = Object.values(r.quotes || {}).find(
+            (q) => isNanhuaSupplier(q.supplierName) && Boolean(q.lightingPrices)
+          );
+          return {
+            towerModel: r.fullTowerName || r.towerModel,
+            lightingPrices: nq?.lightingPrices ?? null,
+          };
+        });
+
+      if (nanhuaRowsForExport.length > 0) {
+        const sheets = buildNanhuaLightingWorkbookSheets({
+          supplierName: "Nanhua",
+          rows: nanhuaRowsForExport,
+        });
+        for (const s of sheets) {
+          const ws = XLSX.utils.aoa_to_sheet(s.rows);
+          ws["!cols"] = [
+            { wch: 46 },
+            { wch: 14 },
+            ...NANHUA_LIGHTING_DESTINATIONS.map(() => ({ wch: 24 })),
+          ];
+          XLSX.utils.book_append_sheet(wb, ws, s.sheetName);
+        }
+      }
+
+      XLSX.writeFile(wb, "VEGA_PriceList_Tower_Lighting_Benchmark.xlsx");
+      toast.success("Tower Lighting benchmark & editable Nanhua (<5 / >=5) sheets exported to Excel.");
       return;
     }
 
@@ -3497,6 +3704,68 @@ function InternalsPriceListPage() {
                 <Sliders className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                 <span>
                   A = Fire Detection System · B = Fire Extinction System (EXW, individual SAP-No. per cable; Both sums A + B automatically).
+                </span>
+              </div>
+            </Card>
+          )}
+
+          {isTowerLightingCategory(activeCategory) && (
+            <Card className="p-3 rounded-xl border border-border bg-muted/25 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Volume Tier:
+                  </span>
+                  <div className="inline-flex items-center rounded-lg bg-background p-0.5 border border-border text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setLightingVolumeTier("lt5")}
+                      className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                        lightingVolumeTier === "lt5"
+                          ? "bg-primary text-primary-foreground shadow-2xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      &lt; 5 sets (1–4 towers)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLightingVolumeTier("gte5")}
+                      className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                        lightingVolumeTier === "gte5"
+                          ? "bg-primary text-primary-foreground shadow-2xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      &ge; 5 sets (5+ towers)
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Nanhua Delivery Route (Country / TM):
+                  </span>
+                  <select
+                    value={lightingDestinationKey}
+                    onChange={(e) => setLightingDestinationKey(e.target.value)}
+                    className="h-8 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+                  >
+                    <option value={NANHUA_EXW_DESTINATION_KEY}>
+                      EXW — Base Material (Flat &lt;5 / &ge;5 · L/T 50d)
+                    </option>
+                    {NANHUA_LIGHTING_DESTINATIONS.map((dest) => (
+                      <option key={dest.key} value={dest.key}>
+                        {dest.incoterm} · {dest.label} (L/T {dest.defaultLeadTimeDays}d)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
+                <Sliders className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                <span>
+                  Nanhua prices automatically adjust by project tower count (&lt;5 vs &ge;5 sets) and Tower Manufacturer route in RFQs &amp; Assignments. EXW applies identically to both tiers; Indonesia USD quotes are converted at 1 EUR = 7.87 CNY / 1 USD = 6.80 CNY.
                 </span>
               </div>
             </Card>
@@ -4487,6 +4756,48 @@ function InternalsPriceListPage() {
                                 matrixData?.suppliers.map((sup) => {
                                   const colKey = sup.key || sup.name;
                                   const quote = row.quotes[colKey] || row.quotes[sup.name];
+
+                                  if (isTowerLightingCategory(activeCategory) && quote?.lightingPrices) {
+                                    const lightingCalc = computeTowerLightingConfiguredPrice(
+                                      quote.lightingPrices,
+                                      {
+                                        volumeTier: lightingVolumeTier,
+                                        destinationKey: lightingDestinationKey,
+                                      }
+                                    );
+                                    return (
+                                      <td key={colKey} className="p-3 text-center border-l">
+                                        {lightingCalc.available && lightingCalc.priceEur !== null ? (
+                                          <div className="space-y-1">
+                                            <div className="text-sm font-bold font-mono text-foreground">
+                                              {lightingCalc.priceEur.toLocaleString("en-US", {
+                                                minimumFractionDigits: 2,
+                                                maximumFractionDigits: 2,
+                                              })}{" "}
+                                              €
+                                            </div>
+                                            <div className="flex items-center justify-center gap-1 flex-wrap">
+                                              {lightingCalc.incoterm && (
+                                                <span className="inline-block text-[9.5px] font-mono font-semibold px-1.5 py-0 rounded bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/25">
+                                                  {lightingCalc.incoterm}
+                                                </span>
+                                              )}
+                                              {lightingCalc.leadTimeDays !== null && (
+                                                <span className="inline-block text-[9.5px] font-mono text-muted-foreground bg-muted px-1.5 py-0 rounded">
+                                                  L/T {lightingCalc.leadTimeDays}d
+                                                </span>
+                                              )}
+                                            </div>
+                                          </div>
+                                        ) : (
+                                          <span className="text-muted-foreground/70 italic text-[11px]">
+                                            — Not Offered —
+                                          </span>
+                                        )}
+                                      </td>
+                                    );
+                                  }
+
                                   return (
                                     <td
                                       key={colKey}

@@ -133,6 +133,8 @@ export const getInternalsAssignmentCatalog = createServerFn({ method: "GET" }).h
         unitPriceCny: item.unitPriceCny !== null && item.unitPriceCny !== undefined ? Number(item.unitPriceCny) : null,
         weightKg: item.weightKg !== null && item.weightKg !== undefined ? Number(item.weightKg) : null,
         liftPrices: item.liftPrices ?? null,
+        fireSystemPrices: item.fireSystemPrices ?? null,
+        lightingPrices: item.lightingPrices ?? null,
       });
       itemsByPricelist.set(item.pricelistId, arr);
     }
