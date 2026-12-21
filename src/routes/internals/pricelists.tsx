@@ -166,6 +166,7 @@ import {
   parseWeidmullerLightingWorkbook,
   parseWielandLightingWorkbook,
   resolveLightingDestinationKeyFromFilter,
+  type TowerLightingIncotermMode,
   type TowerLightingPriceConfig,
   type TowerLightingVolumeTier,
 } from "@/lib/tower-lighting-configs";
@@ -325,6 +326,7 @@ function InternalsPriceListPage() {
   const [serviceLiftAddons, setServiceLiftAddons] = useState<ServiceLiftAddonKey[]>([]);
   const [fireSystemSelection, setFireSystemSelection] = useState<FireSystemSelection>("both");
   const [lightingVolumeTier, setLightingVolumeTier] = useState<TowerLightingVolumeTier>("gte5");
+  const [lightingIncotermMode, setLightingIncotermMode] = useState<TowerLightingIncotermMode>("DAP");
   const [lightingCountry, setLightingCountry] = useState<string>("Germany");
   const [lightingHubKey, setLightingHubKey] = useState<string | null>(null);
 
@@ -338,11 +340,11 @@ function InternalsPriceListPage() {
   const lightingDestinationKey = useMemo(
     () =>
       resolveLightingDestinationKeyFromFilter(
-        "DAP",
+        lightingIncotermMode,
         lightingCountry,
         lightingHubKey
       ),
-    [lightingCountry, lightingHubKey]
+    [lightingIncotermMode, lightingCountry, lightingHubKey]
   );
 
   const handleSaveFxRates = async () => {
@@ -4092,29 +4094,62 @@ function InternalsPriceListPage() {
             <Card className="p-3 rounded-xl border border-border bg-muted/25 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-3">
-                  {/* Standardized Country selector */}
+                  {/* Incoterm selector */}
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Incoterm:
+                    </span>
+                    <select
+                      value={lightingIncotermMode}
+                      onChange={(e) =>
+                        setLightingIncotermMode(e.target.value as TowerLightingIncotermMode)
+                      }
+                      className="h-8 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+                    >
+                      <option value="DAP">DAP</option>
+                      <option value="EXW">EXW</option>
+                      <option value="FCA">FCA Shanghai</option>
+                    </select>
+                  </div>
+
+                  {/* Standardized Country selector (always visible; disabled with clear label when EXW/FCA) */}
                   <div className="flex items-center gap-2">
                     <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                       Country:
                     </span>
-                    <select
-                      value={lightingCountry}
-                      onChange={(e) => {
-                        setLightingCountry(e.target.value);
-                        setLightingHubKey(null);
-                      }}
-                      className="h-8 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
-                    >
-                      {TOWER_LIGHTING_COUNTRY_GROUPS.map((group) => (
-                        <option key={group.country} value={group.country}>
-                          {group.country}
+                    {lightingIncotermMode === "DAP" ? (
+                      <select
+                        value={lightingCountry}
+                        onChange={(e) => {
+                          setLightingCountry(e.target.value);
+                          setLightingHubKey(null);
+                        }}
+                        className="h-8 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+                      >
+                        {TOWER_LIGHTING_COUNTRY_GROUPS.map((group) => (
+                          <option key={group.country} value={group.country}>
+                            {group.country}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <select
+                        disabled
+                        value="fixed"
+                        className="h-8 rounded-md border border-border/70 bg-muted/60 px-2.5 text-xs font-medium text-muted-foreground cursor-not-allowed"
+                      >
+                        <option value="fixed">
+                          {lightingIncotermMode === "EXW"
+                            ? "Ex Works (Origin)"
+                            : "Shanghai (Fixed)"}
                         </option>
-                      ))}
-                    </select>
+                      </select>
+                    )}
                   </div>
 
-                  {/* Conditional TM / Hub pills (only for countries with >1 TM route: China, Turkey) */}
-                  {activeLightingCountryGroup &&
+                  {/* Conditional TM / Hub pills (only for DAP countries with >1 TM route: China, Turkey) */}
+                  {lightingIncotermMode === "DAP" &&
+                    activeLightingCountryGroup &&
                     activeLightingCountryGroup.routes.length > 1 && (
                       <div className="flex items-center gap-2">
                         <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -4188,7 +4223,7 @@ function InternalsPriceListPage() {
               <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
                 <Sliders className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                 <span>
-                  Prices shown in DAP to Tower Manufacturer. Volume tier (1–4 / 5–9 / &ge;10 sets) and TM destination resolve automatically in RFQs &amp; Assignments; EXW and FCA Shanghai base sheets remain available in Export Excel.
+                  DAP to Tower Manufacturer is selected by default. Switch Incoterm to inspect EXW or FCA Shanghai prices; volume tier (1–4 / 5–9 / &ge;10 sets) and TM destination resolve automatically in RFQs &amp; Assignments.
                 </span>
               </div>
             </Card>
