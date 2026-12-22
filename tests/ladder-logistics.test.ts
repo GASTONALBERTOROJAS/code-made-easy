@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   classifyLogisticsRegion,
   simulateLogisticsContractCost,
+  splitDestinationLabel,
 } from "../src/lib/ladder-logistics";
 import {
   resolveLogisticsAgreementForLot,
@@ -168,6 +169,21 @@ describe("Hailo EMEA Ladder Logistics (2027)", () => {
     assert.equal(classifyLogisticsRegion(kgw), "Germany");
     assert.equal(classifyLogisticsRegion(windarPoland), "Europe");
     assert.equal(classifyLogisticsRegion(gesbey), "Turkey");
+  });
+
+  it("splits destination labels cleanly into Tower Manufacturer and Location", () => {
+    assert.deepEqual(splitDestinationLabel("KGW — Schwerin", "Germany"), {
+      manufacturer: "KGW",
+      location: "Schwerin, Germany",
+    });
+    assert.deepEqual(splitDestinationLabel("Kalisz — Poland", "Poland"), {
+      manufacturer: "Kalisz",
+      location: "Poland",
+    });
+    assert.deepEqual(splitDestinationLabel("Gesbey (GRI) — Gönen", "Turkey"), {
+      manufacturer: "Gesbey (GRI)",
+      location: "Gönen, Turkey",
+    });
   });
 
   it("resolves TM routes accurately and enforces fail-closed category isolation", () => {

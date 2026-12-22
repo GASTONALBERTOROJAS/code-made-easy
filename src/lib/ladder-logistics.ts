@@ -101,6 +101,36 @@ export function compareLogisticsRegions(a: LogisticsRegionGroup, b: LogisticsReg
 }
 
 /**
+ * Splits a normalized destination name (e.g. "KGW — Schwerin") into separate
+ * Tower Manufacturer and Location columns for clean tabular display.
+ */
+export function splitDestinationLabel(
+  destName: string,
+  country: string
+): { manufacturer: string; location: string } {
+  const cleanName = (destName || "").trim();
+  const cleanCountry = (country || "").trim();
+  const sepIdx = cleanName.indexOf("—");
+
+  if (sepIdx !== -1) {
+    const manufacturer = cleanName.slice(0, sepIdx).trim();
+    const city = cleanName.slice(sepIdx + 1).trim();
+    if (!city) {
+      return { manufacturer: manufacturer || cleanName, location: cleanCountry || "-" };
+    }
+    if (!cleanCountry || city.toLowerCase() === cleanCountry.toLowerCase()) {
+      return { manufacturer, location: city };
+    }
+    return { manufacturer, location: `${city}, ${cleanCountry}` };
+  }
+
+  return {
+    manufacturer: cleanName || "-",
+    location: cleanCountry || "-",
+  };
+}
+
+/**
  * Extracts exact Excel total shipment EUR stored in tier notes (`shipment_eur=1041.78`).
  */
 export function parseTierExactShipmentEur(notes: string | null | undefined): number | null {

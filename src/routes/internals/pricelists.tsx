@@ -49,6 +49,7 @@ import {
   classifyLogisticsRegion,
   compareLogisticsRegions,
   simulateLogisticsContractCost,
+  splitDestinationLabel,
   type LogisticsRegionGroup,
 } from "@/lib/ladder-logistics";
 import { cn, normalizeCountryOrSite, normalizeDestinationName } from "@/lib/utils";
@@ -5885,15 +5886,23 @@ function InternalsPriceListPage() {
                     <table className="w-full text-left text-xs border-collapse">
                       <thead className="bg-muted/80 backdrop-blur-sm sticky top-0 z-10 border-b border-border shadow-xs">
                         <tr>
-                          <th className="p-3 font-semibold text-muted-foreground min-w-[260px]">
-                            <div className="flex items-center gap-1.5 text-foreground">
-                              <Globe className="w-4 h-4 text-primary" />
-                              <span>Tower Manufacturer / Destination</span>
+                          <th className="p-3 font-semibold text-foreground min-w-[200px]">
+                            <div className="flex items-center gap-1.5">
+                              <Building2 className="w-3.5 h-3.5 text-primary" />
+                              <span>Tower Manufacturer</span>
                             </div>
                             <div className="text-[10px] font-normal text-muted-foreground mt-0.5">
-                              {logisticsDisplayMode === "unit"
-                                ? `Showing EUR / tower for ${logisticsSelectedQty} tower${logisticsSelectedQty > 1 ? "s" : ""} · Click any row to inspect 1–8+ tiers`
-                                : `Showing total shipment EUR for ${logisticsSelectedQty} tower${logisticsSelectedQty > 1 ? "s" : ""} · Click any row to inspect 1–8+ tiers`}
+                              Click row to inspect 1–8+ tiers
+                            </div>
+                          </th>
+
+                          <th className="p-3 font-semibold text-foreground border-l border-border min-w-[180px]">
+                            <div className="flex items-center gap-1.5">
+                              <Globe className="w-3.5 h-3.5 text-primary" />
+                              <span>Location</span>
+                            </div>
+                            <div className="text-[10px] font-normal text-muted-foreground mt-0.5">
+                              City, Country
                             </div>
                           </th>
 
@@ -5938,7 +5947,7 @@ function InternalsPriceListPage() {
                         {groupedLogisticsDestinations.length === 0 ? (
                           <tr>
                             <td
-                              colSpan={logisticsSuppliers.length + 1}
+                              colSpan={logisticsSuppliers.length + 2}
                               className="p-12 text-center text-muted-foreground"
                             >
                               <p className="text-sm font-semibold text-foreground">
@@ -5967,7 +5976,7 @@ function InternalsPriceListPage() {
                               {/* Region Group Header */}
                               <tr className="bg-primary/[0.06] border-y border-primary/15">
                                 <td
-                                  colSpan={logisticsSuppliers.length + 1}
+                                  colSpan={logisticsSuppliers.length + 2}
                                   className="px-3 py-2 border-l-4 border-l-primary"
                                 >
                                   <div className="flex items-center justify-between">
@@ -5984,6 +5993,10 @@ function InternalsPriceListPage() {
                               {items.map((entry) => {
                                 const { destName, country, contracts: contractsForDest } = entry;
                                 const isExpanded = expandedLogisticsDest === destName;
+                                const { manufacturer, location } = splitDestinationLabel(
+                                  destName,
+                                  country
+                                );
 
                                 const supplierOffers = logisticsSuppliers.map((sup) => {
                                   const contract = contractsForDest.find((c) => c.supplierName === sup.name);
@@ -6030,33 +6043,25 @@ function InternalsPriceListPage() {
                                         isExpanded ? "bg-primary/[0.03]" : "hover:bg-muted/30"
                                       }`}
                                     >
-                                      {/* Destination & Country */}
-                                      <td className="p-3">
-                                        <div className="flex items-start gap-2">
-                                          <span className="mt-0.5 text-muted-foreground shrink-0">
+                                      {/* Column 1: Tower Manufacturer */}
+                                      <td className="px-3 py-2.5 align-middle">
+                                        <div className="flex items-center gap-2">
+                                          <span className="text-muted-foreground shrink-0">
                                             {isExpanded ? (
                                               <ChevronDown className="w-3.5 h-3.5 text-primary" />
                                             ) : (
                                               <ChevronRight className="w-3.5 h-3.5" />
                                             )}
                                           </span>
-                                          <div>
-                                            <div className="font-semibold text-foreground text-xs flex items-center gap-1.5">
-                                              <MapPin className="w-3.5 h-3.5 text-primary/80 shrink-0" />
-                                              <span>{destName}</span>
-                                            </div>
-                                            <div className="flex items-center gap-1.5 mt-0.5">
-                                              <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-medium bg-muted text-muted-foreground border border-border/70">
-                                                {country}
-                                              </span>
-                                              {contractsForDest[0]?.notes?.includes("Valid: 2027") && (
-                                                <span className="text-[10px] text-muted-foreground">
-                                                  2027 Tariff
-                                                </span>
-                                              )}
-                                            </div>
-                                          </div>
+                                          <span className="font-semibold text-foreground text-xs">
+                                            {manufacturer}
+                                          </span>
                                         </div>
+                                      </td>
+
+                                      {/* Column 2: Location */}
+                                      <td className="px-3 py-2.5 align-middle border-l border-border text-xs text-muted-foreground">
+                                        {location}
                                       </td>
 
                                       {/* Supplier Offer Cells */}
@@ -6180,7 +6185,7 @@ function InternalsPriceListPage() {
                                     {isExpanded && (
                                       <tr className="bg-muted/25">
                                         <td
-                                          colSpan={logisticsSuppliers.length + 1}
+                                          colSpan={logisticsSuppliers.length + 2}
                                           className="px-4 py-3 border-l-4 border-l-primary/50"
                                         >
                                           <div className="space-y-3">
