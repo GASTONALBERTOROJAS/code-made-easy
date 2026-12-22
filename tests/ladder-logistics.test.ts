@@ -176,12 +176,12 @@ describe("Hailo EMEA Ladder Logistics (2027)", () => {
       manufacturer: "KGW",
       location: "Schwerin, Germany",
     });
-    assert.deepEqual(splitDestinationLabel("Kalisz — Poland", "Poland"), {
-      manufacturer: "Kalisz",
-      location: "Poland",
+    assert.deepEqual(splitDestinationLabel("WINDAR Poland — Legnica", "Poland"), {
+      manufacturer: "WINDAR Poland",
+      location: "Legnica, Poland",
     });
-    assert.deepEqual(splitDestinationLabel("Gesbey (GRI) — Gönen", "Turkey"), {
-      manufacturer: "Gesbey (GRI)",
+    assert.deepEqual(splitDestinationLabel("Gesbey — Gönen", "Turkey"), {
+      manufacturer: "Gesbey",
       location: "Gönen, Turkey",
     });
   });

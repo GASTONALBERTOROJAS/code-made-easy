@@ -9,8 +9,9 @@ const XLSX = require("xlsx");
 const { Client } = require("pg");
 
 /**
- * Canonical 22 EMEA Tower Manufacturer destinations for Hailo Ladder Logistics (2027).
- * Strictly covers Sheet "Hailo, lift and ladder EMEA, " Rows 1-12, Cols B-W (excludes Asia X-AA).
+ * Canonical 21 EMEA Tower Manufacturer destinations for Hailo Ladder Logistics (2027).
+ * Strictly covers Sheet "Hailo, lift and ladder EMEA, " Rows 1-12, Cols B-W
+ * (excludes Asia X-AA and Col R "Kalisz, Polen" which has no Tower Manufacturer).
  */
 const EMEA_DESTINATIONS = [
   { colIndex: 1, colLetter: "B", region: "Germany", country: "Germany", destinationName: "KGW — Schwerin", contractId: "LOG-2027-HAILO-LADDER-DE-KGW" },
@@ -30,7 +31,6 @@ const EMEA_DESTINATIONS = [
   { colIndex: 14, colLetter: "O", region: "Europe", country: "Italy", destinationName: "Pugliese — Mozzagrogna", contractId: "LOG-2027-HAILO-LADDER-IT-PUGLIESE" },
   { colIndex: 15, colLetter: "P", region: "Europe", country: "Poland", destinationName: "BALTIC OPERATOR — Gdansk", contractId: "LOG-2027-HAILO-LADDER-PL-BALTIC" },
   { colIndex: 16, colLetter: "Q", region: "Europe", country: "Poland", destinationName: "WINDAR Poland — Legnica", contractId: "LOG-2027-HAILO-LADDER-PL-WINDAR" },
-  { colIndex: 17, colLetter: "R", region: "Europe", country: "Poland", destinationName: "Kalisz — Poland", contractId: "LOG-2027-HAILO-LADDER-PL-KALISZ" },
 
   { colIndex: 18, colLetter: "S", region: "Turkey", country: "Turkey", destinationName: "Cimtas Gemlik — Bursa", contractId: "LOG-2027-HAILO-LADDER-TR-CIMTASCELIK" },
   { colIndex: 19, colLetter: "T", region: "Turkey", country: "Turkey", destinationName: "Cimtas Go — Basiskele", contractId: "LOG-2027-HAILO-LADDER-TR-CIMTASGEMI" },
