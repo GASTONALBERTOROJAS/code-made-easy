@@ -859,22 +859,29 @@ function matchesTowerManufacturerSpecificRoute(
   const destCompact = destNorm.replace(/\s+/g, "");
 
   if (tmCompact.includes("cswind") && destCompact.includes("cswind")) {
-    if ((tmNorm.includes("turkey") || tmNorm.includes("tr")) && destNorm.includes("tr")) return 130;
-    if ((tmNorm.includes("portugal") || tmNorm.includes("pt")) && destNorm.includes("pt")) return 130;
+    if ((tmNorm.includes("turkey") || tmNorm.includes("tr")) && (destNorm.includes("turkey") || destNorm.includes("tr"))) {
+      return 130;
+    }
+    if ((tmNorm.includes("portugal") || tmNorm.includes("pt")) && (destNorm.includes("portugal") || destNorm.includes("pt"))) {
+      return 130;
+    }
   }
 
   if (tmNorm.includes("cimtas") && destNorm.includes("cimtas")) {
-    if ((tmNorm.includes("go") || tmNorm.includes("golcuk") || tmNorm.includes("gemi")) && destNorm.includes("gemi")) {
-      return 130;
-    }
-    if ((tmNorm.includes("gemlik") || tmNorm.includes("celik") || tmNorm.includes("bursa")) && destNorm.includes("celik")) {
-      return 130;
-    }
+    const tmIsGo = matchesWholePhrase(tmNorm, "go") || tmNorm.includes("golcuk") || tmNorm.includes("golcok") || tmNorm.includes("gemi");
+    const destIsGo = matchesWholePhrase(destNorm, "go") || destNorm.includes("golcuk") || destNorm.includes("golcok") || destNorm.includes("gemi");
+    if (tmIsGo && destIsGo) return 130;
+
+    const tmIsGemlik = tmNorm.includes("gemlik") || tmNorm.includes("celik") || tmNorm.includes("bursa");
+    const destIsGemlik = destNorm.includes("gemlik") || destNorm.includes("celik") || destNorm.includes("bursa");
+    if (tmIsGemlik && destIsGemlik) return 130;
   }
 
   if (tmNorm.includes("windar") && destNorm.includes("windar")) {
     if (tmNorm.includes("aviles") && destNorm.includes("aviles")) return 130;
-    if ((tmNorm.includes("poland") || tmNorm.includes("legnica")) && destNorm.includes("legnica")) return 130;
+    if ((tmNorm.includes("poland") || tmNorm.includes("legnica")) && (destNorm.includes("poland") || destNorm.includes("legnica"))) {
+      return 130;
+    }
     return 95;
   }
 
@@ -892,7 +899,9 @@ function matchesTowerManufacturerSpecificRoute(
   if (tmNorm.includes("smb") && destNorm.includes("smb")) return 125;
   if (tmNorm.includes("max bogl") && destNorm.includes("max bogl")) return 125;
   if (tmNorm.includes("alu me") && destNorm.includes("alu me")) return 125;
-  if (tmNorm.includes("gri galicia") && destNorm.includes("gri galicia")) return 125;
+  if ((tmNorm.includes("gri spain") || tmNorm.includes("gri galicia")) && (destNorm.includes("gri spain") || destNorm.includes("gri galicia"))) {
+    return 125;
+  }
 
   const factoryToken = tmNorm.split(/\s+/)[0] || "";
   if (factoryToken.length >= 4 && destNorm.includes(factoryToken)) {

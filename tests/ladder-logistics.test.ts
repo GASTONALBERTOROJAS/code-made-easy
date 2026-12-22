@@ -63,7 +63,7 @@ function assertClose(actual: number | null | undefined, expected: number, eps = 
 describe("Hailo EMEA Ladder Logistics (2027)", () => {
   const siag = makeHailoContract({
     id: "LOG-2027-HAILO-LADDER-DE-SIAG",
-    destinationName: "SIAG — Leipzig",
+    destinationName: "SIAG Germany — Leipzig",
     destinationCountry: "Germany",
     region: "Germany",
     shipments: [547.74, 590.7, 601.44, 633.66, 735.69, 784.02, 1009.56, 1020.3],
@@ -79,7 +79,7 @@ describe("Hailo EMEA Ladder Logistics (2027)", () => {
 
   const eiffage = makeHailoContract({
     id: "LOG-2027-HAILO-LADDER-ES-EIFFAGE",
-    destinationName: "Eiffage — Albacete",
+    destinationName: "EIFFAGE — Albacete",
     destinationCountry: "Spain",
     region: "Europe",
     shipments: [665.88, 1052.52, 1245.84, 1632.48, 2019.12, 2212.44, 2599.08, 2792.4],
@@ -87,7 +87,7 @@ describe("Hailo EMEA Ladder Logistics (2027)", () => {
 
   const windarSpain = makeHailoContract({
     id: "LOG-2027-HAILO-LADDER-ES-WINDAR",
-    destinationName: "Windar — Avilés",
+    destinationName: "WINDAR AVILES — Avilés",
     destinationCountry: "Spain",
     region: "Europe",
     shipments: [665.88, 1052.52, 1245.84, 1632.48, 2019.12, 2212.44, 2599.08, 2792.4],
@@ -95,7 +95,7 @@ describe("Hailo EMEA Ladder Logistics (2027)", () => {
 
   const windarPoland = makeHailoContract({
     id: "LOG-2027-HAILO-LADDER-PL-WINDAR",
-    destinationName: "Windar — Legnica",
+    destinationName: "WINDAR Poland — Legnica",
     destinationCountry: "Poland",
     region: "Europe",
     shipments: [494.04, 719.58, 837.72, 1020.3, 1159.92, 1235.1, 1363.98, 1503.6],
@@ -103,7 +103,7 @@ describe("Hailo EMEA Ladder Logistics (2027)", () => {
 
   const gesbey = makeHailoContract({
     id: "LOG-2027-HAILO-LADDER-TR-GESBEY",
-    destinationName: "Gesbey (GRI) — Gönen",
+    destinationName: "Gesbey — Gönen",
     destinationCountry: "Turkey",
     region: "Turkey",
     shipments: [218, 265, 298, 371, 402, 432, 496, 525],
@@ -111,7 +111,7 @@ describe("Hailo EMEA Ladder Logistics (2027)", () => {
 
   const csWindTr = makeHailoContract({
     id: "LOG-2027-HAILO-LADDER-TR-CSWIND",
-    destinationName: "CS Wind TR — Izmir",
+    destinationName: "CSWind Turkey — Izmir",
     destinationCountry: "Turkey",
     region: "Turkey",
     shipments: [0, 0, 0, 0, 0, 0, 0, 0],
@@ -120,7 +120,7 @@ describe("Hailo EMEA Ladder Logistics (2027)", () => {
 
   const ates = makeHailoContract({
     id: "LOG-2027-HAILO-LADDER-TR-ATESCELIK",
-    destinationName: "Ateş Çelik — Bergama",
+    destinationName: "Ates Celik — Bergama",
     destinationCountry: "Turkey",
     region: "Turkey",
     shipments: [139, 232, 232, 232, 278, 278, 278, 278],
