@@ -48,6 +48,8 @@ import * as XLSX from "xlsx";
 import {
   classifyLogisticsRegion,
   compareLogisticsRegions,
+  extractLogisticsVariantLabel,
+  getLogisticsSupplierColumnKey,
   simulateLogisticsContractCost,
   splitDestinationLabel,
   type LogisticsRegionGroup,
@@ -585,19 +587,54 @@ function InternalsPriceListPage() {
   }, [relevantLogisticsContracts]);
 
   const logisticsSuppliers = useMemo(() => {
-    const map = new Map<string, { name: string; incoterm: string; origin: string; currency: string; exchangeRate: number }>();
+    const map = new Map<
+      string,
+      {
+        key: string;
+        name: string;
+        variantLabel: string | null;
+        incoterms: string[];
+        origin: string;
+        currency: string;
+        exchangeRate: number;
+      }
+    >();
     relevantLogisticsContracts.forEach((c) => {
-      if (!map.has(c.supplierName)) {
-        map.set(c.supplierName, {
+      const key = getLogisticsSupplierColumnKey(c);
+      const variantLabel = extractLogisticsVariantLabel(c);
+      const incoterm = (c.incoterm || "DAP").toUpperCase();
+      const existing = map.get(key);
+      if (existing) {
+        if (!existing.incoterms.includes(incoterm)) {
+          existing.incoterms.push(incoterm);
+        }
+      } else {
+        map.set(key, {
+          key,
           name: c.supplierName,
-          incoterm: c.incoterm || "DAP",
+          variantLabel,
+          incoterms: [incoterm],
           origin: c.originCountry || "EU",
           currency: (c.currency || "EUR").toUpperCase(),
           exchangeRate: Number(c.exchangeRate) || 1.0,
         });
       }
     });
-    return Array.from(map.values());
+    const variantRank = (v: string | null): number => {
+      if (!v) return 99;
+      const lower = v.toLowerCase();
+      if (lower.includes("with avanti")) return 1;
+      if (lower.includes("with / without")) return 2;
+      if (lower.includes("without")) return 3;
+      if (lower.includes("toplift")) return 1;
+      return 10;
+    };
+    return Array.from(map.values()).sort((a, b) => {
+      if (a.name === b.name) {
+        return variantRank(a.variantLabel) - variantRank(b.variantLabel);
+      }
+      return a.name.localeCompare(b.name);
+    });
   }, [relevantLogisticsContracts]);
 
   const logisticsDestinations = useMemo(() => {
@@ -682,10 +719,12 @@ function InternalsPriceListPage() {
   }, [logisticsDestinations, effectiveLogisticsRegionFilter, effectiveLogisticsCountryFilter, logisticsSearch]);
 
   const fineGrainedMaxTruckQty = useMemo<number | null>(() => {
-    if (relevantLogisticsContracts.length === 0) return null;
+    const visibleContracts = filteredLogisticsDestinationEntries.flatMap((e) => e.contracts);
+    const source = visibleContracts.length > 0 ? visibleContracts : relevantLogisticsContracts;
+    if (source.length === 0) return null;
     let maxTierMin = 0;
     let hasFineSchedule = false;
-    for (const c of relevantLogisticsContracts) {
+    for (const c of source) {
       const tiers = c.tiers || [];
       if (tiers.length >= 6) {
         hasFineSchedule = true;
@@ -695,9 +734,20 @@ function InternalsPriceListPage() {
       }
     }
     return hasFineSchedule && maxTierMin > 0 ? maxTierMin : null;
-  }, [relevantLogisticsContracts]);
+  }, [filteredLogisticsDestinationEntries, relevantLogisticsContracts]);
 
   const logisticsVolumePresets = useMemo(() => {
+    if (fineGrainedMaxTruckQty !== null && fineGrainedMaxTruckQty >= 24) {
+      return [
+        { label: "1", qty: 1 },
+        { label: "4", qty: 4 },
+        { label: "5", qty: 5 },
+        { label: "6", qty: 6 },
+        { label: "8", qty: 8 },
+        { label: "10", qty: 10 },
+        { label: "24", qty: 24 },
+      ];
+    }
     if (fineGrainedMaxTruckQty !== null && fineGrainedMaxTruckQty >= 20) {
       return [
         { label: "1", qty: 1 },
@@ -5880,22 +5930,27 @@ function InternalsPriceListPage() {
                             Location
                           </th>
 
-                          {/* 1 Column per Supplier Offering Logistics */}
+                          {/* 1 Column per Supplier + Product/Rail Variant */}
                           {logisticsSuppliers.map((sup) => (
                             <th
-                              key={sup.name}
-                              className="px-3 py-2.5 font-semibold text-right border-l border-border min-w-[175px]"
+                              key={sup.key}
+                              className="px-3 py-2.5 font-semibold text-right border-l border-border min-w-[185px]"
                             >
                               <div className="flex flex-col items-end gap-0.5">
                                 <span
-                                  className="font-bold text-foreground text-xs truncate max-w-[165px]"
+                                  className="font-bold text-foreground text-xs truncate max-w-[175px]"
                                   title={sup.name}
                                 >
                                   {sup.name}
                                 </span>
+                                {sup.variantLabel && (
+                                  <span className="text-[11px] font-semibold text-primary leading-tight">
+                                    {sup.variantLabel}
+                                  </span>
+                                )}
                                 <span className="text-[10px] font-normal text-muted-foreground">
-                                  <strong className="font-mono text-primary uppercase">
-                                    {sup.incoterm || "DAP"}
+                                  <strong className="font-mono text-foreground/80 uppercase">
+                                    {sup.incoterms.join(" / ")}
                                   </strong>{" "}
                                   · {sup.origin} (€/tower)
                                 </span>
@@ -5940,7 +5995,9 @@ function InternalsPriceListPage() {
                             );
 
                             const supplierOffers = logisticsSuppliers.map((sup) => {
-                              const contract = contractsForDest.find((c) => c.supplierName === sup.name);
+                              const contract = contractsForDest.find(
+                                (c) => getLogisticsSupplierColumnKey(c) === sup.key
+                              );
                               if (!contract) {
                                 return { sup, contract: null, sim: null };
                               }
@@ -5983,7 +6040,7 @@ function InternalsPriceListPage() {
                                   if (!contract || !sim || sim.unitCostEur === null) {
                                     return (
                                       <td
-                                        key={sup.name}
+                                        key={sup.key}
                                         className="px-3 py-2 text-right border-l border-border text-muted-foreground/45 font-mono text-xs"
                                       >
                                         —
@@ -5994,10 +6051,12 @@ function InternalsPriceListPage() {
                                   const isBest =
                                     minCost !== null &&
                                     Math.abs(sim.unitCostEur - minCost) < 0.01;
+                                  const showIncotermTag =
+                                    sup.incoterms.length > 1 && Boolean(contract.incoterm);
 
                                   return (
                                     <td
-                                      key={sup.name}
+                                      key={sup.key}
                                       className={`px-3 py-2 text-right border-l border-border align-middle ${
                                         sim.isZeroCostIncluded
                                           ? "bg-emerald-500/[0.06]"
@@ -6017,6 +6076,11 @@ function InternalsPriceListPage() {
                                         </div>
                                       ) : (
                                         <div className="inline-flex items-center justify-end gap-1.5">
+                                          {showIncotermTag && (
+                                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold uppercase bg-muted text-muted-foreground border border-border/70">
+                                              {contract.incoterm}
+                                            </span>
+                                          )}
                                           {isBest && hasMultipleOffers && (
                                             <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-600 text-white">
                                               Best

@@ -830,6 +830,14 @@ function resolveCountryScore(
     ["italy", ["italy", "italia", "ita", "it"]],
     ["greece", ["greece", "ellada", "grc", "gr"]],
     ["turkey", ["turkey", "turkiye", "tur", "tr"]],
+    ["china", ["china", "chn", "cn"]],
+    ["vietnam", ["vietnam", "vnm", "vn", "vt"]],
+    ["indonesia", ["indonesia", "idn", "id"]],
+    ["south korea", ["south korea", "korea", "kor", "kr"]],
+    ["united states", ["united states", "usa", "us"]],
+    ["canada", ["canada", "can", "ca"]],
+    ["mexico", ["mexico", "mex", "mx"]],
+    ["argentina", ["argentina", "arg", "ar"]],
   ];
   for (const [, aliases] of countryAliases) {
     const tHit = aliases.some((a) => matchesWholePhrase(target, a));
@@ -863,6 +871,15 @@ function matchesTowerManufacturerSpecificRoute(
       return 130;
     }
     if ((tmNorm.includes("portugal") || tmNorm.includes("pt")) && (destNorm.includes("portugal") || destNorm.includes("pt"))) {
+      return 130;
+    }
+    if ((tmNorm.includes("china") || tmNorm.includes("cn")) && (destNorm.includes("china") || destNorm.includes("cn"))) {
+      return 130;
+    }
+    if ((tmNorm.includes("vietnam") || tmNorm.includes("vn") || tmNorm.includes("vt")) && (destNorm.includes("vietnam") || destNorm.includes("vn") || destNorm.includes("vt"))) {
+      return 130;
+    }
+    if ((tmNorm.includes("usa") || tmNorm.includes("us")) && (destNorm.includes("usa") || destNorm.includes("us"))) {
       return 130;
     }
   }
@@ -899,6 +916,9 @@ function matchesTowerManufacturerSpecificRoute(
   if (tmNorm.includes("smb") && destNorm.includes("smb")) return 125;
   if (tmNorm.includes("max bogl") && destNorm.includes("max bogl")) return 125;
   if (tmNorm.includes("alu me") && destNorm.includes("alu me")) return 125;
+  if (tmNorm.includes("dajin") && destNorm.includes("dajin")) return 125;
+  if (matchesWholePhrase(tmNorm, "tsp") && matchesWholePhrase(destNorm, "tsp")) return 125;
+  if (tmNorm.includes("kenertec") && destNorm.includes("kenertec")) return 125;
   if ((tmNorm.includes("gri spain") || tmNorm.includes("gri galicia")) && (destNorm.includes("gri spain") || destNorm.includes("gri galicia"))) {
     return 125;
   }

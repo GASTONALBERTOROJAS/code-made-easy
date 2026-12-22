@@ -101,6 +101,40 @@ export function compareLogisticsRegions(a: LogisticsRegionGroup, b: LogisticsReg
 }
 
 /**
+ * Extracts a concise product/scope variant label (e.g. "With Avanti rail",
+ * "With / without rail", "Without rail", "TOPlift Z2") for supplier column headers.
+ */
+export function extractLogisticsVariantLabel(
+  contract: Pick<InternalsLogisticsContract, "notes" | "category" | "originCountry">
+): string | null {
+  const notes = contract.notes || "";
+  const explicitMatch = notes.match(/Variant:\s*([^|]+)/i);
+  if (explicitMatch && explicitMatch[1].trim()) {
+    return explicitMatch[1].trim();
+  }
+  if (/Hailo EMEA Ladder/i.test(notes)) {
+    return "With Avanti rail";
+  }
+  if (/Hailo APAC Ladder/i.test(notes)) {
+    return "With / without rail";
+  }
+  if (/Hailo US Ladder/i.test(notes)) {
+    return "Without rail";
+  }
+  if (/TOPlift Z2/i.test(notes)) {
+    return "TOPlift Z2";
+  }
+  return null;
+}
+
+export function getLogisticsSupplierColumnKey(
+  contract: Pick<InternalsLogisticsContract, "supplierName" | "notes" | "category" | "originCountry">
+): string {
+  const variant = extractLogisticsVariantLabel(contract);
+  return variant ? `${contract.supplierName}::${variant}` : contract.supplierName;
+}
+
+/**
  * Splits a normalized destination name (e.g. "KGW — Schwerin") into separate
  * Tower Manufacturer and Location columns for clean tabular display.
  */

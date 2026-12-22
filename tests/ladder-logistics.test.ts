@@ -2,6 +2,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   classifyLogisticsRegion,
+  extractLogisticsVariantLabel,
+  getLogisticsSupplierColumnKey,
   simulateLogisticsContractCost,
   splitDestinationLabel,
 } from "../src/lib/ladder-logistics";
@@ -288,5 +290,138 @@ describe("Hailo EMEA Ladder Logistics (2027)", () => {
       logisticsAgreements: catalogAgreements,
     });
     assert.equal(rLiftLeak.found, false);
+  });
+
+  it("extracts ladder variant labels and resolves Hailo APAC China/Vietnam/Indonesia routes", () => {
+    const emeaVariant = extractLogisticsVariantLabel({
+      notes: "Region: Germany | Valid: 2027 | Source: Hailo EMEA Ladder (1-8 sets)",
+      category: "Ladder",
+      originCountry: "Germany",
+    });
+    const apacVariant = extractLogisticsVariantLabel({
+      notes: "Region: Asia-Pacific | Variant: With / without rail | Valid: 2027 | Source: Hailo APAC Ladder",
+      category: "Ladder",
+      originCountry: "China",
+    });
+    assert.equal(emeaVariant, "With Avanti rail");
+    assert.equal(apacVariant, "With / without rail");
+    assert.notEqual(
+      getLogisticsSupplierColumnKey({
+        supplierName: "Hailo",
+        notes: "Source: Hailo EMEA Ladder",
+        category: "Ladder",
+        originCountry: "Germany",
+      }),
+      getLogisticsSupplierColumnKey({
+        supplierName: "Hailo",
+        notes: "Variant: With / without rail | Source: Hailo APAC Ladder",
+        category: "Ladder",
+        originCountry: "China",
+      })
+    );
+
+    const csWindCn: CatalogLogisticsAgreement = {
+      id: "LOG-2027-HAILO-LADDER-CN-CSWIND",
+      supplierId: "SUP-hailo",
+      supplierName: "Hailo",
+      category: "Ladder",
+      logisticsProvider: "Hailo China",
+      incoterm: "DAP",
+      deliveryDestinationType: "to_tower_manufacturer",
+      destinationName: "CSWind China — Lianyungang",
+      originCountry: "China",
+      destinationCountry: "China",
+      transitTimeWeeks: null,
+      currency: "EUR",
+      exchangeRate: 1,
+      status: "active",
+      tiers: [
+        { id: "t6", minQuantity: 6, maxQuantity: 6, costPerSet: 94.8795, currency: "EUR", notes: "shipment_eur=569.28" },
+        { id: "t24", minQuantity: 24, maxQuantity: null, costPerSet: 33.7349, currency: "EUR", notes: "shipment_eur=809.64" },
+      ],
+    };
+
+    const csWindVn: CatalogLogisticsAgreement = {
+      id: "LOG-2027-HAILO-LADDER-VN-CSWIND",
+      supplierId: "SUP-hailo",
+      supplierName: "Hailo",
+      category: "Ladder",
+      logisticsProvider: "Hailo China",
+      incoterm: "CIF",
+      deliveryDestinationType: "to_tower_manufacturer",
+      destinationName: "CSWind Vietnam — Baria-Vungtau",
+      originCountry: "China",
+      destinationCountry: "Vietnam",
+      transitTimeWeeks: null,
+      currency: "EUR",
+      exchangeRate: 1,
+      status: "active",
+      tiers: [
+        { id: "v5", minQuantity: 5, maxQuantity: 5, costPerSet: 429.028, currency: "EUR", notes: "shipment_eur=2145.14" },
+        { id: "v10", minQuantity: 10, maxQuantity: null, costPerSet: 327.6728, currency: "EUR", notes: "shipment_eur=3276.73" },
+      ],
+    };
+
+    const kenertecId: CatalogLogisticsAgreement = {
+      id: "LOG-2027-HAILO-LADDER-ID-KENERTEC",
+      supplierId: "SUP-hailo",
+      supplierName: "Hailo",
+      category: "Ladder",
+      logisticsProvider: "Hailo China",
+      incoterm: "CIF",
+      deliveryDestinationType: "to_tower_manufacturer",
+      destinationName: "Kenertec — Banten",
+      originCountry: "China",
+      destinationCountry: "Indonesia",
+      transitTimeWeeks: null,
+      currency: "EUR",
+      exchangeRate: 1,
+      status: "active",
+      tiers: [
+        { id: "k10", minQuantity: 10, maxQuantity: null, costPerSet: 347.3292, currency: "EUR", notes: "shipment_eur=3473.29" },
+      ],
+    };
+
+    const rCn = resolveLogisticsAgreementForLot({
+      supplierName: "Hailo",
+      category: "Ladder",
+      deliveryDestination: "Tower Manufacturer",
+      towerManufacturer: "CSWind China",
+      towerManufacturerCountry: "China",
+      projectCountry: "Australia",
+      setsAssigned: 6,
+      logisticsAgreements: [csWindCn, csWindVn, kenertecId],
+    });
+    assert.equal(rCn.found, true);
+    assert.equal(rCn.logisticsContractId, "LOG-2027-HAILO-LADDER-CN-CSWIND");
+    assert.equal(rCn.costPerSet, 94.88);
+
+    const rVn = resolveLogisticsAgreementForLot({
+      supplierName: "Hailo",
+      category: "Ladder",
+      deliveryDestination: "Tower Manufacturer",
+      towerManufacturer: "CSWind Vietnam",
+      towerManufacturerCountry: "Vietnam",
+      projectCountry: "Australia",
+      setsAssigned: 5,
+      logisticsAgreements: [csWindCn, csWindVn, kenertecId],
+    });
+    assert.equal(rVn.found, true);
+    assert.equal(rVn.logisticsContractId, "LOG-2027-HAILO-LADDER-VN-CSWIND");
+    assert.equal(rVn.costPerSet, 429.03);
+
+    const rId15 = resolveLogisticsAgreementForLot({
+      supplierName: "Hailo",
+      category: "Ladder",
+      deliveryDestination: "Tower Manufacturer",
+      towerManufacturer: "Kenertec",
+      towerManufacturerCountry: "Indonesia",
+      projectCountry: "Australia",
+      setsAssigned: 15,
+      logisticsAgreements: [csWindCn, csWindVn, kenertecId],
+    });
+    assert.equal(rId15.found, true);
+    assert.equal(rId15.logisticsContractId, "LOG-2027-HAILO-LADDER-ID-KENERTEC");
+    assert.equal(rId15.costPerSet, 347.33);
   });
 });
