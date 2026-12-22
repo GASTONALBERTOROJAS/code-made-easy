@@ -1,6 +1,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { simulateLogisticsContractCost } from "../src/lib/ladder-logistics";
+import {
+  extractLogisticsVariantLabel,
+  getLogisticsSupplierColumnKey,
+  simulateLogisticsContractCost,
+} from "../src/lib/ladder-logistics";
 import {
   resolveLogisticsAgreementForLot,
   type CatalogLogisticsAgreement,
@@ -224,5 +228,46 @@ describe("Hailo EMEA Service Lift Logistics (2027)", () => {
       logisticsAgreements: catalogAgreements,
     });
     assert.equal(rAtesUnquoted.found, false);
+  });
+
+  it("extracts Accessories-Set TOPlift L2+ variant and resolves Dajin China Service Lift tiers", () => {
+    const dajinAcc: InternalsLogisticsContract = {
+      id: "LOG-2027-HAILO-LIFT-CN-DAJIN-ACC",
+      supplyContractId: null,
+      supplierName: "Hailo",
+      category: "Service Lift",
+      logisticsProvider: "Hailo China",
+      incoterm: "DAP",
+      deliveryDestinationType: "to_tower_manufacturer",
+      destinationName: "Dajin — Penglai (Yantai)",
+      originCountry: "China",
+      destinationCountry: "China",
+      transitTimeWeeks: null,
+      currency: "EUR",
+      exchangeRate: 1,
+      status: "active",
+      notes:
+        "Region: Asia-Pacific | Variant: Accessories-Set TOPlift L2+ | Valid: 2027 | FX: 8.3 RMB/EUR",
+      tiers: [
+        { id: "a1", logisticsContractId: "LOG-2027-HAILO-LIFT-CN-DAJIN-ACC", minQuantity: 1, maxQuantity: 1, costPerSet: 324.7229, currency: "EUR", notes: "shipment_eur=324.72" },
+        { id: "a4", logisticsContractId: "LOG-2027-HAILO-LIFT-CN-DAJIN-ACC", minQuantity: 4, maxQuantity: 4, costPerSet: 319.0843, currency: "EUR", notes: "shipment_eur=1276.34" },
+        { id: "a6", logisticsContractId: "LOG-2027-HAILO-LIFT-CN-DAJIN-ACC", minQuantity: 6, maxQuantity: 6, costPerSet: 195.4699, currency: "EUR", notes: "shipment_eur=1172.82" },
+        { id: "a11", logisticsContractId: "LOG-2027-HAILO-LIFT-CN-DAJIN-ACC", minQuantity: 11, maxQuantity: 11, costPerSet: 140.5301, currency: "EUR", notes: "shipment_eur=1545.83" },
+        { id: "a24", logisticsContractId: "LOG-2027-HAILO-LIFT-CN-DAJIN-ACC", minQuantity: 24, maxQuantity: null, costPerSet: 137.147, currency: "EUR", notes: "shipment_eur=3291.53" },
+      ],
+    };
+
+    assert.equal(extractLogisticsVariantLabel(dajinAcc), "Accessories-Set TOPlift L2+");
+    assert.notEqual(
+      getLogisticsSupplierColumnKey(dajinAcc),
+      getLogisticsSupplierColumnKey(siag)
+    );
+
+    assertClose(simulateLogisticsContractCost(dajinAcc, 1).unitCostEur, 324.72, 0.005);
+    assertClose(simulateLogisticsContractCost(dajinAcc, 4).unitCostEur, 319.08, 0.005);
+    assertClose(simulateLogisticsContractCost(dajinAcc, 6).unitCostEur, 195.47, 0.005);
+    assertClose(simulateLogisticsContractCost(dajinAcc, 11).unitCostEur, 140.53, 0.005);
+    assertClose(simulateLogisticsContractCost(dajinAcc, 24).unitCostEur, 137.15, 0.005);
+    assertClose(simulateLogisticsContractCost(dajinAcc, 30).unitCostEur, 137.15, 0.005);
   });
 });
