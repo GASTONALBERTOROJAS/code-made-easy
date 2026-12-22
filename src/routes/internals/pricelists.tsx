@@ -542,8 +542,6 @@ function InternalsPriceListPage() {
   const [logisticsViewMode, setLogisticsViewMode] = useState<"matrix" | "cards" | "registry">("matrix");
   const [logisticsRegionFilter, setLogisticsRegionFilter] = useState<"ALL" | LogisticsRegionGroup>("ALL");
   const [logisticsCountryFilter, setLogisticsCountryFilter] = useState<string>("ALL");
-  const [logisticsDisplayMode, setLogisticsDisplayMode] = useState<"unit" | "shipment">("unit");
-  const [expandedLogisticsDest, setExpandedLogisticsDest] = useState<string | null>(null);
 
   const relevantLogisticsContracts = useMemo(() => {
     if (!logisticsContracts) return [];
@@ -682,18 +680,6 @@ function InternalsPriceListPage() {
       );
     });
   }, [logisticsDestinations, effectiveLogisticsRegionFilter, effectiveLogisticsCountryFilter, logisticsSearch]);
-
-  const groupedLogisticsDestinations = useMemo(() => {
-    const groups = new Map<LogisticsRegionGroup, typeof filteredLogisticsDestinationEntries>();
-    for (const entry of filteredLogisticsDestinationEntries) {
-      const arr = groups.get(entry.region) || [];
-      arr.push(entry);
-      groups.set(entry.region, arr);
-    }
-    return Array.from(groups.entries())
-      .sort((a, b) => compareLogisticsRegions(a[0], b[0]))
-      .map(([region, items]) => ({ region, items }));
-  }, [filteredLogisticsDestinationEntries]);
 
   const isFineGrainedTruckSchedule = useMemo(() => {
     if (relevantLogisticsContracts.length === 0) return false;
@@ -5762,7 +5748,7 @@ function InternalsPriceListPage() {
               </div>
             </div>
 
-            {/* Row 2: Project Volume Simulator & Display Mode Toggle (€/Tower vs Total Shipment) */}
+            {/* Row 2: Project Volume Simulator */}
             {relevantLogisticsContracts.length > 0 && (
               <div className="px-3.5 py-2.5 bg-primary/[0.04] border-t border-border/70 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 flex-wrap">
@@ -5809,35 +5795,11 @@ function InternalsPriceListPage() {
                   )}
                 </div>
 
-                {/* Display Mode Toggle: Cost per Tower (€/set) vs Total Shipment (€) */}
                 {logisticsViewMode === "matrix" && (
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-semibold text-muted-foreground">Show:</span>
-                    <div className="flex items-center gap-1 bg-background p-0.5 rounded-lg border border-border/80">
-                      <button
-                        type="button"
-                        onClick={() => setLogisticsDisplayMode("unit")}
-                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer ${
-                          logisticsDisplayMode === "unit"
-                            ? "bg-primary text-primary-foreground shadow-xs font-semibold"
-                            : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                        }`}
-                      >
-                        Cost / Tower (€/set)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setLogisticsDisplayMode("shipment")}
-                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer ${
-                          logisticsDisplayMode === "shipment"
-                            ? "bg-primary text-primary-foreground shadow-xs font-semibold"
-                            : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                        }`}
-                      >
-                        Total Shipment (€)
-                      </button>
-                    </div>
-                  </div>
+                  <span className="text-[11px] text-muted-foreground font-medium">
+                    Logistics cost per tower (EUR/set) · {filteredLogisticsDestinationEntries.length} route
+                    {filteredLogisticsDestinationEntries.length === 1 ? "" : "s"}
+                  </span>
                 )}
               </div>
             )}
@@ -5879,76 +5841,53 @@ function InternalsPriceListPage() {
             </Card>
           ) : (
             <div className="space-y-4">
-              {/* VIEW 1: REGIONAL FREIGHT MATRIX (OPTION 1 — DEFAULT) */}
+              {/* VIEW 1: COMPACT FLAT COMPARISON TABLE (ALTERNATIVE 2 — DEFAULT) */}
               {logisticsViewMode === "matrix" && (
                 <Card className="overflow-hidden border-border shadow-xs">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs border-collapse">
-                      <thead className="bg-muted/80 backdrop-blur-sm sticky top-0 z-10 border-b border-border shadow-xs">
+                      <thead className="bg-primary/[0.06] sticky top-0 z-10 border-b border-border">
                         <tr>
-                          <th className="p-3 font-semibold text-foreground min-w-[200px]">
-                            <div className="flex items-center gap-1.5">
-                              <Building2 className="w-3.5 h-3.5 text-primary" />
-                              <span>Tower Manufacturer</span>
-                            </div>
-                            <div className="text-[10px] font-normal text-muted-foreground mt-0.5">
-                              Click row to inspect 1–8+ tiers
-                            </div>
+                          <th className="px-3 py-2.5 font-semibold text-primary uppercase tracking-wider text-[11px] w-[115px]">
+                            Region
                           </th>
-
-                          <th className="p-3 font-semibold text-foreground border-l border-border min-w-[180px]">
-                            <div className="flex items-center gap-1.5">
-                              <Globe className="w-3.5 h-3.5 text-primary" />
-                              <span>Location</span>
-                            </div>
-                            <div className="text-[10px] font-normal text-muted-foreground mt-0.5">
-                              City, Country
-                            </div>
+                          <th className="px-3 py-2.5 font-semibold text-foreground border-l border-border min-w-[190px]">
+                            Tower Manufacturer
+                          </th>
+                          <th className="px-3 py-2.5 font-semibold text-foreground border-l border-border min-w-[190px]">
+                            Location
                           </th>
 
                           {/* 1 Column per Supplier Offering Logistics */}
                           {logisticsSuppliers.map((sup) => (
                             <th
                               key={sup.name}
-                              className="p-3 font-semibold text-center border-l border-border min-w-[210px]"
+                              className="px-3 py-2.5 font-semibold text-right border-l border-border min-w-[175px]"
                             >
-                              <div className="flex flex-col items-center gap-1">
+                              <div className="flex flex-col items-end gap-0.5">
                                 <span
-                                  className="font-bold text-foreground text-xs truncate max-w-[180px]"
+                                  className="font-bold text-foreground text-xs truncate max-w-[165px]"
                                   title={sup.name}
                                 >
                                   {sup.name}
                                 </span>
-                                <div className="w-12 h-px bg-border/80 my-0.5" />
-                                <div className="flex items-center justify-center gap-2 text-[10px] text-muted-foreground">
-                                  <span>
-                                    Incoterm:{" "}
-                                    <strong className="font-mono text-primary uppercase">
-                                      {sup.incoterm || "DAP"}
-                                    </strong>
-                                  </span>
-                                  <span>·</span>
-                                  <span>Origin: {sup.origin}</span>
-                                </div>
-                                {sup.currency && sup.currency !== "EUR" && (
-                                  <span
-                                    className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold uppercase bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20"
-                                    title={`Contract currency: ${sup.currency} (Exchange Rate: ${sup.exchangeRate} to EUR)`}
-                                  >
-                                    {sup.currency}
-                                  </span>
-                                )}
+                                <span className="text-[10px] font-normal text-muted-foreground">
+                                  <strong className="font-mono text-primary uppercase">
+                                    {sup.incoterm || "DAP"}
+                                  </strong>{" "}
+                                  · {sup.origin} (€/tower)
+                                </span>
                               </div>
                             </th>
                           ))}
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border">
-                        {groupedLogisticsDestinations.length === 0 ? (
+                        {filteredLogisticsDestinationEntries.length === 0 ? (
                           <tr>
                             <td
-                              colSpan={logisticsSuppliers.length + 2}
-                              className="p-12 text-center text-muted-foreground"
+                              colSpan={logisticsSuppliers.length + 3}
+                              className="p-10 text-center text-muted-foreground"
                             >
                               <p className="text-sm font-semibold text-foreground">
                                 No matching destinations found
@@ -5971,318 +5910,117 @@ function InternalsPriceListPage() {
                             </td>
                           </tr>
                         ) : (
-                          groupedLogisticsDestinations.map(({ region, items }) => (
-                            <Fragment key={region}>
-                              {/* Region Group Header */}
-                              <tr className="bg-primary/[0.06] border-y border-primary/15">
-                                <td
-                                  colSpan={logisticsSuppliers.length + 2}
-                                  className="px-3 py-2 border-l-4 border-l-primary"
-                                >
-                                  <div className="flex items-center justify-between">
-                                    <span className="text-[11px] font-bold uppercase tracking-wider text-primary">
-                                      {region}
-                                    </span>
-                                    <span className="text-[10px] font-medium text-muted-foreground">
-                                      {items.length} destination{items.length === 1 ? "" : "s"}
-                                    </span>
-                                  </div>
+                          filteredLogisticsDestinationEntries.map((entry) => {
+                            const { destName, country, region, contracts: contractsForDest } = entry;
+                            const { manufacturer, location } = splitDestinationLabel(
+                              destName,
+                              country
+                            );
+
+                            const supplierOffers = logisticsSuppliers.map((sup) => {
+                              const contract = contractsForDest.find((c) => c.supplierName === sup.name);
+                              if (!contract) {
+                                return { sup, contract: null, sim: null };
+                              }
+                              const sim = simulateLogisticsContractCost(contract, logisticsSelectedQty);
+                              return { sup, contract, sim };
+                            });
+
+                            const validUnitCosts = supplierOffers
+                              .filter((o) => o.sim && o.sim.unitCostEur !== null)
+                              .map((o) => o.sim!.unitCostEur as number);
+
+                            const minCost =
+                              validUnitCosts.length > 0 ? Math.min(...validUnitCosts) : null;
+                            const hasMultipleOffers = validUnitCosts.length > 1;
+
+                            return (
+                              <tr
+                                key={destName}
+                                className="even:bg-muted/20 hover:bg-primary/[0.04] transition-colors"
+                              >
+                                {/* Column 1: Region */}
+                                <td className="px-3 py-2 align-middle">
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-primary/10 text-primary">
+                                    {region}
+                                  </span>
                                 </td>
-                              </tr>
 
-                              {items.map((entry) => {
-                                const { destName, country, contracts: contractsForDest } = entry;
-                                const isExpanded = expandedLogisticsDest === destName;
-                                const { manufacturer, location } = splitDestinationLabel(
-                                  destName,
-                                  country
-                                );
+                                {/* Column 2: Tower Manufacturer */}
+                                <td className="px-3 py-2 align-middle border-l border-border font-semibold text-foreground text-xs">
+                                  {manufacturer}
+                                </td>
 
-                                const supplierOffers = logisticsSuppliers.map((sup) => {
-                                  const contract = contractsForDest.find((c) => c.supplierName === sup.name);
-                                  if (!contract) {
-                                    return {
-                                      sup,
-                                      contract: null,
-                                      sim: null,
-                                      rawCurrency: "EUR",
-                                      rawFx: 1.0,
-                                      isForeign: false,
-                                    };
+                                {/* Column 3: Location */}
+                                <td className="px-3 py-2 align-middle border-l border-border text-xs text-muted-foreground">
+                                  {location}
+                                </td>
+
+                                {/* Supplier Unit Cost Cells (€/tower only) */}
+                                {supplierOffers.map(({ sup, contract, sim }) => {
+                                  if (!contract || !sim || sim.unitCostEur === null) {
+                                    return (
+                                      <td
+                                        key={sup.name}
+                                        className="px-3 py-2 text-right border-l border-border text-muted-foreground/45 font-mono text-xs"
+                                      >
+                                        —
+                                      </td>
+                                    );
                                   }
-                                  const sim = simulateLogisticsContractCost(contract, logisticsSelectedQty);
-                                  const rawCurrency = (contract.currency || "EUR").toUpperCase();
-                                  const rawFx = Number(contract.exchangeRate) || 1.0;
-                                  const isForeign = rawCurrency !== "EUR" && rawFx > 0 && rawFx !== 1.0;
 
-                                  return {
-                                    sup,
-                                    contract,
-                                    sim,
-                                    rawCurrency,
-                                    rawFx,
-                                    isForeign,
-                                  };
-                                });
+                                  const isBest =
+                                    minCost !== null &&
+                                    Math.abs(sim.unitCostEur - minCost) < 0.01;
 
-                                const validUnitCosts = supplierOffers
-                                  .filter((o) => o.sim && o.sim.unitCostEur !== null)
-                                  .map((o) => o.sim!.unitCostEur as number);
-
-                                const minCost =
-                                  validUnitCosts.length > 0 ? Math.min(...validUnitCosts) : null;
-                                const hasMultipleOffers = validUnitCosts.length > 1;
-
-                                return (
-                                  <Fragment key={destName}>
-                                    <tr
-                                      onClick={() =>
-                                        setExpandedLogisticsDest(isExpanded ? null : destName)
-                                      }
-                                      className={`cursor-pointer transition-colors ${
-                                        isExpanded ? "bg-primary/[0.03]" : "hover:bg-muted/30"
+                                  return (
+                                    <td
+                                      key={sup.name}
+                                      className={`px-3 py-2 text-right border-l border-border align-middle ${
+                                        sim.isZeroCostIncluded
+                                          ? "bg-emerald-500/[0.06]"
+                                          : isBest && hasMultipleOffers
+                                            ? "bg-emerald-500/10 dark:bg-emerald-950/25"
+                                            : ""
                                       }`}
                                     >
-                                      {/* Column 1: Tower Manufacturer */}
-                                      <td className="px-3 py-2.5 align-middle">
-                                        <div className="flex items-center gap-2">
-                                          <span className="text-muted-foreground shrink-0">
-                                            {isExpanded ? (
-                                              <ChevronDown className="w-3.5 h-3.5 text-primary" />
-                                            ) : (
-                                              <ChevronRight className="w-3.5 h-3.5" />
-                                            )}
+                                      {sim.isZeroCostIncluded ? (
+                                        <div className="inline-flex items-center justify-end gap-1.5">
+                                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                                            Included
                                           </span>
-                                          <span className="font-semibold text-foreground text-xs">
-                                            {manufacturer}
+                                          <span className="font-mono font-bold text-xs text-emerald-700 dark:text-emerald-400">
+                                            0.00 €
                                           </span>
                                         </div>
-                                      </td>
-
-                                      {/* Column 2: Location */}
-                                      <td className="px-3 py-2.5 align-middle border-l border-border text-xs text-muted-foreground">
-                                        {location}
-                                      </td>
-
-                                      {/* Supplier Offer Cells */}
-                                      {supplierOffers.map(
-                                        ({ sup, contract, sim, rawCurrency, rawFx, isForeign }) => {
-                                          if (!contract || !sim || sim.unitCostEur === null) {
-                                            return (
-                                              <td
-                                                key={sup.name}
-                                                className="p-3 text-center border-l border-border bg-muted/10"
-                                              >
-                                                <span className="text-muted-foreground/50 text-[11px] italic font-medium">
-                                                  — Not Offered —
-                                                </span>
-                                              </td>
-                                            );
-                                          }
-
-                                          const isBest =
-                                            minCost !== null &&
-                                            Math.abs(sim.unitCostEur - minCost) < 0.01;
-                                          const primaryValue =
-                                            logisticsDisplayMode === "unit"
-                                              ? sim.unitCostEur
-                                              : (sim.totalShipmentEur ?? sim.unitCostEur * logisticsSelectedQty);
-                                          const secondaryValue =
-                                            logisticsDisplayMode === "unit"
-                                              ? (sim.totalShipmentEur ?? sim.unitCostEur * logisticsSelectedQty)
-                                              : sim.unitCostEur;
-
-                                          return (
-                                            <td
-                                              key={sup.name}
-                                              className={`p-3 text-center border-l border-border transition-colors ${
-                                                sim.isZeroCostIncluded
-                                                  ? "bg-emerald-500/[0.06]"
-                                                  : isBest && hasMultipleOffers
-                                                    ? "bg-emerald-500/10 dark:bg-emerald-950/25"
-                                                    : ""
-                                              }`}
-                                            >
-                                              <div className="flex flex-col items-center justify-center gap-0.5">
-                                                {sim.isZeroCostIncluded ? (
-                                                  <>
-                                                    <div className="font-mono font-bold text-sm text-emerald-700 dark:text-emerald-400">
-                                                      0.00 €
-                                                    </div>
-                                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
-                                                      <CheckCircle2 className="w-2.5 h-2.5" />
-                                                      No additional cost
-                                                    </span>
-                                                  </>
-                                                ) : (
-                                                  <>
-                                                    <div
-                                                      className={`font-mono font-bold text-sm ${
-                                                        isBest && hasMultipleOffers
-                                                          ? "text-emerald-700 dark:text-emerald-400"
-                                                          : "text-foreground"
-                                                      }`}
-                                                    >
-                                                      {primaryValue.toLocaleString("en-US", {
-                                                        minimumFractionDigits: 2,
-                                                        maximumFractionDigits: 2,
-                                                      })}{" "}
-                                                      €
-                                                    </div>
-
-                                                    <div className="text-[10px] text-muted-foreground font-mono">
-                                                      {logisticsDisplayMode === "unit"
-                                                        ? `Shipment: ${secondaryValue.toLocaleString("en-US", {
-                                                            minimumFractionDigits: 2,
-                                                            maximumFractionDigits: 2,
-                                                          })} €`
-                                                        : `${secondaryValue.toLocaleString("en-US", {
-                                                            minimumFractionDigits: 2,
-                                                            maximumFractionDigits: 2,
-                                                          })} €/tower`}
-                                                    </div>
-
-                                                    {isForeign && sim.tier && (
-                                                      <div className="text-[10px] text-muted-foreground font-mono">
-                                                        {sim.tier.costPerSet.toLocaleString("en-US", {
-                                                          minimumFractionDigits: 2,
-                                                          maximumFractionDigits: 2,
-                                                        })}{" "}
-                                                        {rawCurrency} (@{rawFx})
-                                                      </div>
-                                                    )}
-
-                                                    <div className="flex items-center justify-center gap-1.5 flex-wrap mt-0.5">
-                                                      {isBest && hasMultipleOffers && (
-                                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-600 text-white shadow-2xs">
-                                                          Best Offer
-                                                        </span>
-                                                      )}
-                                                      <span className="text-[10px] text-muted-foreground font-mono">
-                                                        ({sim.tierLabel})
-                                                      </span>
-                                                    </div>
-                                                  </>
-                                                )}
-
-                                                <div
-                                                  className="mt-1"
-                                                  onClick={(e) => e.stopPropagation()}
-                                                >
-                                                  {renderTransitTimeEditor(
-                                                    contract.id,
-                                                    contract.transitTimeWeeks
-                                                  )}
-                                                </div>
-                                              </div>
-                                            </td>
-                                          );
-                                        }
+                                      ) : (
+                                        <div className="inline-flex items-center justify-end gap-1.5">
+                                          {isBest && hasMultipleOffers && (
+                                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-600 text-white">
+                                              Best
+                                            </span>
+                                          )}
+                                          <span
+                                            className={`font-mono font-semibold text-xs ${
+                                              isBest && hasMultipleOffers
+                                                ? "text-emerald-700 dark:text-emerald-400 font-bold"
+                                                : "text-foreground"
+                                            }`}
+                                          >
+                                            {sim.unitCostEur.toLocaleString("en-US", {
+                                              minimumFractionDigits: 2,
+                                              maximumFractionDigits: 2,
+                                            })}{" "}
+                                            €
+                                          </span>
+                                        </div>
                                       )}
-                                    </tr>
-
-                                    {/* Inline Expandable 1–8+ Tier Breakdown Drawer */}
-                                    {isExpanded && (
-                                      <tr className="bg-muted/25">
-                                        <td
-                                          colSpan={logisticsSuppliers.length + 2}
-                                          className="px-4 py-3 border-l-4 border-l-primary/50"
-                                        >
-                                          <div className="space-y-3">
-                                            {supplierOffers
-                                              .filter((o) => o.contract !== null)
-                                              .map(({ sup, contract }) => {
-                                                const sortedTiers = [...(contract!.tiers || [])].sort(
-                                                  (a, b) => a.minQuantity - b.minQuantity
-                                                );
-                                                return (
-                                                  <div key={sup.name} className="space-y-1.5">
-                                                    <div className="flex items-center justify-between text-[11px]">
-                                                      <span className="font-semibold text-foreground">
-                                                        {sup.name} — Full Volume Scale ({destName})
-                                                      </span>
-                                                      <span className="text-muted-foreground">
-                                                        1 tower = 1 set · 8+ towers apply 8-set unit rate
-                                                      </span>
-                                                    </div>
-                                                    <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-1.5">
-                                                      {sortedTiers.map((tier) => {
-                                                        const simTier = simulateLogisticsContractCost(
-                                                          contract!,
-                                                          tier.minQuantity
-                                                        );
-                                                        const isCurrentActive =
-                                                          logisticsSelectedQty >= tier.minQuantity &&
-                                                          (tier.maxQuantity === null ||
-                                                            tier.maxQuantity === undefined ||
-                                                            logisticsSelectedQty <= tier.maxQuantity);
-                                                        const label =
-                                                          tier.maxQuantity === null ||
-                                                          tier.maxQuantity === undefined
-                                                            ? `${tier.minQuantity}+ sets`
-                                                            : tier.minQuantity === tier.maxQuantity
-                                                              ? `${tier.minQuantity} set${tier.minQuantity === 1 ? "" : "s"}`
-                                                              : `${tier.minQuantity}–${tier.maxQuantity}`;
-                                                        return (
-                                                          <button
-                                                            key={tier.id || `${tier.minQuantity}`}
-                                                            type="button"
-                                                            onClick={(e) => {
-                                                              e.stopPropagation();
-                                                              setLogisticsSelectedQty(tier.minQuantity);
-                                                            }}
-                                                            className={`p-2 rounded-md border text-left transition-all cursor-pointer ${
-                                                              isCurrentActive
-                                                                ? "border-primary bg-primary/10 shadow-2xs"
-                                                                : "border-border bg-card hover:border-primary/40"
-                                                            }`}
-                                                          >
-                                                            <div
-                                                              className={`text-[10px] font-semibold ${
-                                                                isCurrentActive
-                                                                  ? "text-primary"
-                                                                  : "text-muted-foreground"
-                                                              }`}
-                                                            >
-                                                              {label}
-                                                            </div>
-                                                            <div className="font-mono font-bold text-xs text-foreground mt-0.5">
-                                                              {simTier.unitCostEur !== null
-                                                                ? `${simTier.unitCostEur.toLocaleString("en-US", {
-                                                                    minimumFractionDigits: 2,
-                                                                    maximumFractionDigits: 2,
-                                                                  })} €`
-                                                                : "-"}
-                                                            </div>
-                                                            <div className="font-mono text-[10px] text-muted-foreground">
-                                                              {simTier.isZeroCostIncluded
-                                                                ? "Included"
-                                                                : simTier.totalShipmentEur !== null
-                                                                  ? `Tot: ${simTier.totalShipmentEur.toLocaleString(
-                                                                      "en-US",
-                                                                      {
-                                                                        minimumFractionDigits: 2,
-                                                                        maximumFractionDigits: 2,
-                                                                      }
-                                                                    )} €`
-                                                                  : ""}
-                                                            </div>
-                                                          </button>
-                                                        );
-                                                      })}
-                                                    </div>
-                                                  </div>
-                                                );
-                                              })}
-                                          </div>
-                                        </td>
-                                      </tr>
-                                    )}
-                                  </Fragment>
-                                );
-                              })}
-                            </Fragment>
-                          ))
+                                    </td>
+                                  );
+                                })}
+                              </tr>
+                            );
+                          })
                         )}
                       </tbody>
                     </table>
