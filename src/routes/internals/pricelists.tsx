@@ -49,7 +49,6 @@ import {
   classifyLogisticsRegion,
   compareLogisticsRegions,
   extractLogisticsVariantLabel,
-  getLogisticsSupplierColumnKey,
   simulateLogisticsContractCost,
   splitDestinationLabel,
   type LogisticsRegionGroup,
@@ -590,51 +589,33 @@ function InternalsPriceListPage() {
     const map = new Map<
       string,
       {
-        key: string;
         name: string;
-        variantLabel: string | null;
         incoterms: string[];
-        origin: string;
         currency: string;
         exchangeRate: number;
       }
     >();
     relevantLogisticsContracts.forEach((c) => {
-      const key = getLogisticsSupplierColumnKey(c);
-      const variantLabel = extractLogisticsVariantLabel(c);
       const incoterm = (c.incoterm || "DAP").toUpperCase();
-      const existing = map.get(key);
+      const existing = map.get(c.supplierName);
       if (existing) {
         if (!existing.incoterms.includes(incoterm)) {
           existing.incoterms.push(incoterm);
         }
       } else {
-        map.set(key, {
-          key,
+        map.set(c.supplierName, {
           name: c.supplierName,
-          variantLabel,
           incoterms: [incoterm],
-          origin: c.originCountry || "EU",
           currency: (c.currency || "EUR").toUpperCase(),
           exchangeRate: Number(c.exchangeRate) || 1.0,
         });
       }
     });
-    const variantRank = (v: string | null): number => {
-      if (!v) return 99;
-      const lower = v.toLowerCase();
-      if (lower.includes("with avanti")) return 1;
-      if (lower.includes("with / without")) return 2;
-      if (lower.includes("without")) return 3;
-      if (lower.includes("toplift")) return 1;
-      return 10;
-    };
-    return Array.from(map.values()).sort((a, b) => {
-      if (a.name === b.name) {
-        return variantRank(a.variantLabel) - variantRank(b.variantLabel);
-      }
-      return a.name.localeCompare(b.name);
-    });
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [relevantLogisticsContracts]);
+
+  const hasLogisticsScopeColumn = useMemo(() => {
+    return relevantLogisticsContracts.some((c) => extractLogisticsVariantLabel(c) !== null);
   }, [relevantLogisticsContracts]);
 
   const logisticsDestinations = useMemo(() => {
@@ -5926,33 +5907,33 @@ function InternalsPriceListPage() {
                           <th className="px-3 py-2.5 font-semibold text-foreground border-l border-border min-w-[190px]">
                             Tower Manufacturer
                           </th>
-                          <th className="px-3 py-2.5 font-semibold text-foreground border-l border-border min-w-[190px]">
+                          <th className="px-3 py-2.5 font-semibold text-foreground border-l border-border min-w-[180px]">
                             Location
                           </th>
+                          {hasLogisticsScopeColumn && (
+                            <th className="px-3 py-2.5 font-semibold text-foreground border-l border-border min-w-[175px]">
+                              Scope / Type
+                            </th>
+                          )}
 
-                          {/* 1 Column per Supplier + Product/Rail Variant */}
+                          {/* 1 Column per Supplier */}
                           {logisticsSuppliers.map((sup) => (
                             <th
-                              key={sup.key}
-                              className="px-3 py-2.5 font-semibold text-right border-l border-border min-w-[185px]"
+                              key={sup.name}
+                              className="px-3 py-2.5 font-semibold text-right border-l border-border min-w-[170px]"
                             >
                               <div className="flex flex-col items-end gap-0.5">
                                 <span
-                                  className="font-bold text-foreground text-xs truncate max-w-[175px]"
+                                  className="font-bold text-foreground text-xs truncate max-w-[160px]"
                                   title={sup.name}
                                 >
                                   {sup.name}
                                 </span>
-                                {sup.variantLabel && (
-                                  <span className="text-[11px] font-semibold text-primary leading-tight">
-                                    {sup.variantLabel}
-                                  </span>
-                                )}
                                 <span className="text-[10px] font-normal text-muted-foreground">
-                                  <strong className="font-mono text-foreground/80 uppercase">
+                                  <strong className="font-mono text-primary uppercase">
                                     {sup.incoterms.join(" / ")}
                                   </strong>{" "}
-                                  · {sup.origin} (€/tower)
+                                  · €/tower
                                 </span>
                               </div>
                             </th>
@@ -5963,7 +5944,7 @@ function InternalsPriceListPage() {
                         {filteredLogisticsDestinationEntries.length === 0 ? (
                           <tr>
                             <td
-                              colSpan={logisticsSuppliers.length + 3}
+                              colSpan={logisticsSuppliers.length + (hasLogisticsScopeColumn ? 4 : 3)}
                               className="p-10 text-center text-muted-foreground"
                             >
                               <p className="text-sm font-semibold text-foreground">
@@ -5993,10 +5974,17 @@ function InternalsPriceListPage() {
                               destName,
                               country
                             );
+                            const scopeLabels = Array.from(
+                              new Set(
+                                contractsForDest
+                                  .map((c) => extractLogisticsVariantLabel(c))
+                                  .filter((v): v is string => Boolean(v))
+                              )
+                            );
 
                             const supplierOffers = logisticsSuppliers.map((sup) => {
                               const contract = contractsForDest.find(
-                                (c) => getLogisticsSupplierColumnKey(c) === sup.key
+                                (c) => c.supplierName === sup.name
                               );
                               if (!contract) {
                                 return { sup, contract: null, sim: null };
@@ -6035,12 +6023,25 @@ function InternalsPriceListPage() {
                                   {location}
                                 </td>
 
+                                {/* Column 4 (conditional): Scope / Type */}
+                                {hasLogisticsScopeColumn && (
+                                  <td className="px-3 py-2 align-middle border-l border-border text-xs">
+                                    {scopeLabels.length > 0 ? (
+                                      <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-muted/70 text-foreground border border-border/70">
+                                        {scopeLabels.join(" · ")}
+                                      </span>
+                                    ) : (
+                                      <span className="text-muted-foreground/50">—</span>
+                                    )}
+                                  </td>
+                                )}
+
                                 {/* Supplier Unit Cost Cells (€/tower only) */}
                                 {supplierOffers.map(({ sup, contract, sim }) => {
                                   if (!contract || !sim || sim.unitCostEur === null) {
                                     return (
                                       <td
-                                        key={sup.key}
+                                        key={sup.name}
                                         className="px-3 py-2 text-right border-l border-border text-muted-foreground/45 font-mono text-xs"
                                       >
                                         —
@@ -6056,7 +6057,7 @@ function InternalsPriceListPage() {
 
                                   return (
                                     <td
-                                      key={sup.key}
+                                      key={sup.name}
                                       className={`px-3 py-2 text-right border-l border-border align-middle ${
                                         sim.isZeroCostIncluded
                                           ? "bg-emerald-500/[0.06]"
