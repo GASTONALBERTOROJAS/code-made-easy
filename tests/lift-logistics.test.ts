@@ -1,0 +1,228 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { simulateLogisticsContractCost } from "../src/lib/ladder-logistics";
+import {
+  resolveLogisticsAgreementForLot,
+  type CatalogLogisticsAgreement,
+} from "../src/lib/internals-assignment-engine";
+import type { InternalsLogisticsContract } from "../src/lib/types";
+
+function makeLiftContract(params: {
+  id: string;
+  destinationName: string;
+  destinationCountry: string;
+  region: string;
+  shipments20: number[];
+}): InternalsLogisticsContract {
+  const { id, destinationName, destinationCountry, region, shipments20 } = params;
+  return {
+    id,
+    supplyContractId: null,
+    supplierName: "Hailo",
+    category: "Service Lift",
+    logisticsProvider: "Hailo Wind Systems",
+    incoterm: "DAP",
+    deliveryDestinationType: "to_tower_manufacturer",
+    destinationName,
+    originCountry: "Germany",
+    destinationCountry,
+    transitTimeWeeks: null,
+    currency: "EUR",
+    exchangeRate: 1,
+    status: "active",
+    notes: `Region: ${region} | Valid: 2027 | Source: Hailo EMEA Service Lift TOPlift Z2 (1-20 sets, 20+ uses 20-set unit rate)`,
+    tiers: shipments20.map((ship, idx) => {
+      const qty = idx + 1;
+      return {
+        id: `TIER-${id}-${qty}`,
+        logisticsContractId: id,
+        minQuantity: qty,
+        maxQuantity: qty === 20 ? null : qty,
+        costPerSet: Number((ship / qty).toFixed(4)),
+        currency: "EUR",
+        notes: `shipment_eur=${ship.toFixed(2)} | Total truck shipment EUR`,
+      };
+    }),
+  };
+}
+
+function assertClose(actual: number | null | undefined, expected: number, eps = 0.01) {
+  assert.ok(actual !== null && actual !== undefined, `Expected number near ${expected}, got ${actual}`);
+  assert.ok(Math.abs(actual - expected) <= eps, `Expected ${actual} to be within ${eps} of ${expected}`);
+}
+
+describe("Hailo EMEA Service Lift Logistics (2027)", () => {
+  const siag = makeLiftContract({
+    id: "LOG-2027-HAILO-LIFT-DE-SIAG",
+    destinationName: "SIAG Germany — Leipzig",
+    destinationCountry: "Germany",
+    region: "Germany",
+    shipments20: [
+      547.74, 547.74, 547.74, 547.74, 590.7, 590.7, 601.44, 601.44, 622.92, 622.92,
+      633.66, 633.66, 687.36, 687.36, 735.69, 735.69, 784.02, 784.02, 1020.3, 1020.3,
+    ],
+  });
+
+  const kgw = makeLiftContract({
+    id: "LOG-2027-HAILO-LIFT-DE-KGW",
+    destinationName: "KGW — Schwerin",
+    destinationCountry: "Germany",
+    region: "Germany",
+    shipments20: [
+      569.22, 569.22, 569.22, 569.22, 655.14, 655.14, 665.88, 665.88, 676.62, 676.62,
+      708.84, 708.84, 837.72, 837.72, 923.64, 923.64, 1041.78, 1041.78, 1278.06, 1278.06,
+    ],
+  });
+
+  const eiffage = makeLiftContract({
+    id: "LOG-2027-HAILO-LIFT-ES-EIFFAGE",
+    destinationName: "EIFFAGE — Albacete",
+    destinationCountry: "Spain",
+    region: "Europe",
+    shipments20: [
+      665.88, 665.88, 853.83, 853.83, 1052.52, 1052.52, 1245.84, 1245.84, 1439.16, 1439.16,
+      1632.48, 1632.48, 1825.8, 1825.8, 2019.12, 2019.12, 2212.44, 2212.44, 2405.76, 2405.76,
+    ],
+  });
+
+  const windarPoland = makeLiftContract({
+    id: "LOG-2027-HAILO-LIFT-PL-WINDAR",
+    destinationName: "WINDAR Poland — Legnica",
+    destinationCountry: "Poland",
+    region: "Europe",
+    shipments20: [
+      494.04, 494.04, 837.72, 837.72, 719.58, 719.58, 837.72, 837.72, 955.86, 955.86,
+      1020.3, 1020.3, 1095.48, 1095.48, 1159.92, 1159.92, 1235.1, 1235.1, 1288.8, 1288.8,
+    ],
+  });
+
+  const csWindTr = makeLiftContract({
+    id: "LOG-2027-HAILO-LIFT-TR-CSWIND",
+    destinationName: "CSWind Turkey — Izmir",
+    destinationCountry: "Turkey",
+    region: "Turkey",
+    shipments20: [
+      891.42, 891.42, 1224.36, 1224.36, 1664.7, 1664.7, 2019.12, 2019.12, 2405.76, 2405.76,
+      2706.48, 2706.48, 2974.98, 2974.98, 3222, 3222, 3576.42, 3576.42, 3920.1, 3920.1,
+    ],
+  });
+
+  const gesbey = makeLiftContract({
+    id: "LOG-2027-HAILO-LIFT-TR-GESBEY",
+    destinationName: "Gesbey — Gönen",
+    destinationCountry: "Turkey",
+    region: "Turkey",
+    shipments20: [
+      1213.62, 1213.62, 1546.56, 1546.56, 2051.34, 2051.34, 2470.2, 2470.2, 2921.28, 2921.28,
+      3286.44, 3286.44, 3554.94, 3554.94, 3801.96, 3801.96, 4156.38, 4156.38, 4564.5, 4564.5,
+    ],
+  });
+
+  it("verifies all 7 random Excel sample cross-checks and pair-tier differentiation", () => {
+    assertClose(simulateLogisticsContractCost(siag, 1).unitCostEur, 547.74, 0.005);
+    assertClose(simulateLogisticsContractCost(kgw, 1).unitCostEur, 569.22, 0.005);
+    assertClose(simulateLogisticsContractCost(kgw, 2).unitCostEur, 284.61, 0.005);
+    assertClose(simulateLogisticsContractCost(kgw, 6).unitCostEur, 109.19, 0.005);
+    assertClose(simulateLogisticsContractCost(eiffage, 10).unitCostEur, 143.916, 0.005);
+    assertClose(simulateLogisticsContractCost(windarPoland, 12).unitCostEur, 85.025, 0.005);
+    assertClose(simulateLogisticsContractCost(csWindTr, 8).unitCostEur, 252.39, 0.005);
+    assertClose(simulateLogisticsContractCost(gesbey, 20).unitCostEur, 228.225, 0.005);
+
+    // >20 towers rule: keep 20-set unit rate
+    const sim25 = simulateLogisticsContractCost(eiffage, 25);
+    assert.equal(sim25.usesMaxTierUnitRate, true);
+    assert.equal(sim25.tierLabel, "20+ sets");
+    assertClose(sim25.unitCostEur, 120.288, 0.005);
+  });
+
+  it("isolates Service Lift vs Ladder and fails closed for unquoted Ates Celik", () => {
+    const ladderCsWindTr: CatalogLogisticsAgreement = {
+      id: "LOG-2027-HAILO-LADDER-TR-CSWIND",
+      supplierId: "SUP-hailo",
+      supplierName: "Hailo",
+      category: "Ladder",
+      logisticsProvider: "Hailo Wind Systems",
+      incoterm: "DAP",
+      deliveryDestinationType: "to_tower_manufacturer",
+      destinationName: "CSWind Turkey — Izmir",
+      originCountry: "Germany",
+      destinationCountry: "Turkey",
+      transitTimeWeeks: null,
+      currency: "EUR",
+      exchangeRate: 1,
+      status: "active",
+      tiers: [{ id: "t1", minQuantity: 1, maxQuantity: null, costPerSet: 0, currency: "EUR", notes: "No additional costs" }],
+    };
+
+    const catalogAgreements: CatalogLogisticsAgreement[] = [
+      ladderCsWindTr,
+      ...[siag, kgw, eiffage, windarPoland, csWindTr, gesbey].map((c) => ({
+        id: c.id,
+        supplierId: "SUP-hailo",
+        supplierName: c.supplierName,
+        category: c.category ?? null,
+        logisticsProvider: c.logisticsProvider,
+        incoterm: c.incoterm,
+        deliveryDestinationType: c.deliveryDestinationType,
+        destinationName: c.destinationName,
+        originCountry: c.originCountry ?? null,
+        destinationCountry: c.destinationCountry ?? null,
+        transitTimeWeeks: c.transitTimeWeeks ?? null,
+        currency: c.currency,
+        exchangeRate: c.exchangeRate ?? 1,
+        status: c.status,
+        tiers: (c.tiers || []).map((t) => ({
+          id: t.id,
+          minQuantity: t.minQuantity,
+          maxQuantity: t.maxQuantity,
+          costPerSet: t.costPerSet,
+          currency: t.currency,
+          notes: t.notes ?? null,
+        })),
+      })),
+    ];
+
+    // Service Lift CSWind Turkey must resolve 252.39 EUR (NOT Ladder's 0.00 EUR)
+    const rLiftTr = resolveLogisticsAgreementForLot({
+      supplierName: "Hailo Wind Systems GmbH & Co. KG",
+      category: "Service Lift",
+      deliveryDestination: "Tower Manufacturer",
+      towerManufacturer: "CSWind Turkey",
+      towerManufacturerCountry: "Turkey",
+      projectCountry: "Turkey",
+      setsAssigned: 8,
+      logisticsAgreements: catalogAgreements,
+    });
+    assert.equal(rLiftTr.found, true);
+    assert.equal(rLiftTr.logisticsContractId, "LOG-2027-HAILO-LIFT-TR-CSWIND");
+    assert.equal(rLiftTr.costPerSet, 252.39);
+
+    // Ladder CSWind Turkey must resolve 0.00 EUR (NOT Service Lift's 252.39 EUR)
+    const rLadderTr = resolveLogisticsAgreementForLot({
+      supplierName: "Hailo",
+      category: "Ladder",
+      deliveryDestination: "Tower Manufacturer",
+      towerManufacturer: "CSWind Turkey",
+      towerManufacturerCountry: "Turkey",
+      projectCountry: "Turkey",
+      setsAssigned: 8,
+      logisticsAgreements: catalogAgreements,
+    });
+    assert.equal(rLadderTr.found, true);
+    assert.equal(rLadderTr.logisticsContractId, "LOG-2027-HAILO-LADDER-TR-CSWIND");
+    assert.equal(rLadderTr.costPerSet, 0);
+
+    // Fail-closed: Ates Celik is NOT quoted for Service Lift, must NOT fall back to Gesbey/CSWind Turkey
+    const rAtesUnquoted = resolveLogisticsAgreementForLot({
+      supplierName: "Hailo Wind Systems GmbH & Co. KG",
+      category: "Service Lift",
+      deliveryDestination: "Tower Manufacturer",
+      towerManufacturer: "Ates Celik",
+      towerManufacturerCountry: "Turkey",
+      projectCountry: "Turkey",
+      setsAssigned: 10,
+      logisticsAgreements: catalogAgreements,
+    });
+    assert.equal(rAtesUnquoted.found, false);
+  });
+});

@@ -993,10 +993,19 @@ export function resolveLogisticsAgreementForLot(params: {
       continue;
     }
 
+    const isTmSpecificRoute = (lc.destinationName || "").includes("—");
     let score = 0;
 
     if (deliveryDestination === "Tower Manufacturer" && hasAssignedFactory) {
-      score += matchesTowerManufacturerSpecificRoute(towerManufacturer, lc.destinationName || "");
+      const factoryScore = matchesTowerManufacturerSpecificRoute(towerManufacturer, lc.destinationName || "");
+      // Fail-closed: a TM-specific agreement (e.g. "Cimtas Gemlik — Bursa") must never fall back to a different TM in the same country.
+      if (isTmSpecificRoute && factoryScore === 0) {
+        continue;
+      }
+      score += factoryScore;
+    } else if (isTmSpecificRoute && deliveryDestination === "Tower Manufacturer" && !hasAssignedFactory) {
+      // Do not guess a specific TM route when the project has no assigned Tower Manufacturer yet.
+      continue;
     }
 
     if (countryAlignment === "exact") {

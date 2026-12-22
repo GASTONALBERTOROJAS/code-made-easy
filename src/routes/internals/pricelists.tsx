@@ -681,13 +681,35 @@ function InternalsPriceListPage() {
     });
   }, [logisticsDestinations, effectiveLogisticsRegionFilter, effectiveLogisticsCountryFilter, logisticsSearch]);
 
-  const isFineGrainedTruckSchedule = useMemo(() => {
-    if (relevantLogisticsContracts.length === 0) return false;
-    return relevantLogisticsContracts.some((c) => (c.tiers || []).length >= 6);
+  const fineGrainedMaxTruckQty = useMemo<number | null>(() => {
+    if (relevantLogisticsContracts.length === 0) return null;
+    let maxTierMin = 0;
+    let hasFineSchedule = false;
+    for (const c of relevantLogisticsContracts) {
+      const tiers = c.tiers || [];
+      if (tiers.length >= 6) {
+        hasFineSchedule = true;
+        for (const t of tiers) {
+          if (t.minQuantity > maxTierMin) maxTierMin = t.minQuantity;
+        }
+      }
+    }
+    return hasFineSchedule && maxTierMin > 0 ? maxTierMin : null;
   }, [relevantLogisticsContracts]);
 
   const logisticsVolumePresets = useMemo(() => {
-    if (isFineGrainedTruckSchedule) {
+    if (fineGrainedMaxTruckQty !== null && fineGrainedMaxTruckQty >= 20) {
+      return [
+        { label: "1", qty: 1 },
+        { label: "4", qty: 4 },
+        { label: "8", qty: 8 },
+        { label: "12", qty: 12 },
+        { label: "16", qty: 16 },
+        { label: "20", qty: 20 },
+        { label: "25 (20+)", qty: 25 },
+      ];
+    }
+    if (fineGrainedMaxTruckQty !== null) {
       return [
         { label: "1", qty: 1 },
         { label: "2", qty: 2 },
@@ -704,7 +726,7 @@ function InternalsPriceListPage() {
       { label: "10 Towers", qty: 10 },
       { label: "20+ Towers", qty: 20 },
     ];
-  }, [isFineGrainedTruckSchedule]);
+  }, [fineGrainedMaxTruckQty]);
 
   const hasAnyLogisticsTransit = useMemo(() => {
     return relevantLogisticsContracts.some((c) => c.transitTimeWeeks !== null && c.transitTimeWeeks !== undefined);
@@ -5788,9 +5810,9 @@ function InternalsPriceListPage() {
                       className="w-12 h-6 text-xs font-mono font-bold text-center bg-muted/40 border border-border/80 rounded text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                     />
                   </div>
-                  {isFineGrainedTruckSchedule && logisticsSelectedQty > 8 && (
+                  {fineGrainedMaxTruckQty !== null && logisticsSelectedQty > fineGrainedMaxTruckQty && (
                     <span className="text-[11px] text-primary font-medium bg-primary/10 px-2 py-0.5 rounded-md border border-primary/20">
-                      8+ rule active: 8-set unit rate applied per tower
+                      {fineGrainedMaxTruckQty}+ rule active: {fineGrainedMaxTruckQty}-set unit rate applied per tower
                     </span>
                   )}
                 </div>
