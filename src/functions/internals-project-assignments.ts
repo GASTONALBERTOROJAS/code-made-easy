@@ -175,6 +175,7 @@ export const getInternalsAssignmentCatalog = createServerFn({ method: "GET" }).h
       id: lc.id,
       supplierId: lc.supplierId || null,
       supplierName: lc.supplierName,
+      category: lc.category ?? null,
       logisticsProvider: lc.logisticsProvider,
       incoterm: lc.incoterm || "DAP",
       deliveryDestinationType: lc.deliveryDestinationType || "to_tower_manufacturer",

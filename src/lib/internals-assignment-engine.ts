@@ -16,6 +16,7 @@ import {
   type TowerLightingPriceConfig,
   type TowerLightingVolumeTier,
 } from "./tower-lighting-configs";
+import { doesCategoryMatch } from "./internals-isolation";
 
 export interface CatalogPricelistItemSummary {
   towerModel: string;
@@ -94,6 +95,7 @@ export interface CatalogLogisticsAgreement {
   id: string;
   supplierId: string | null;
   supplierName: string;
+  category?: string | null;
   logisticsProvider: string;
   incoterm: string;
   deliveryDestinationType: string; // "to_tower_manufacturer" | "direct_to_site"
@@ -800,18 +802,122 @@ export function pickLogisticsTier(
   return sorted[sorted.length - 1];
 }
 
+function normalizeMatchText(value: string): string {
+  return (value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function resolveCountryScore(
+  targetCountryText: string,
+  agreementCountryText: string
+): "exact" | "mismatch" | "unknown" {
+  const target = normalizeMatchText(targetCountryText);
+  const lcCountry = normalizeMatchText(agreementCountryText);
+  if (!target || !lcCountry) return "unknown";
+  if (target === lcCountry || lcCountry.includes(target) || target.includes(lcCountry)) {
+    return "exact";
+  }
+  const countryAliases: Array<[string, string[]]> = [
+    ["germany", ["germany", "deutschland", "deu", "de"]],
+    ["spain", ["spain", "espana", "esp", "es"]],
+    ["portugal", ["portugal", "prt", "pt"]],
+    ["poland", ["poland", "polen", "pol", "pl"]],
+    ["denmark", ["denmark", "danmark", "dnk", "dk"]],
+    ["italy", ["italy", "italia", "ita", "it"]],
+    ["greece", ["greece", "ellada", "grc", "gr"]],
+    ["turkey", ["turkey", "turkiye", "tur", "tr"]],
+  ];
+  for (const [, aliases] of countryAliases) {
+    const tHit = aliases.some((a) => matchesWholePhrase(target, a));
+    const lHit = aliases.some((a) => matchesWholePhrase(lcCountry, a));
+    if (tHit && lHit) return "exact";
+    if (tHit && !lHit) {
+      const otherHit = countryAliases.some(
+        ([, otherAliases]) =>
+          otherAliases !== aliases &&
+          otherAliases.some((oa) => matchesWholePhrase(lcCountry, oa))
+      );
+      if (otherHit) return "mismatch";
+    }
+  }
+  return "unknown";
+}
+
+function matchesTowerManufacturerSpecificRoute(
+  towerManufacturer: string,
+  destinationName: string
+): number {
+  const tmNorm = normalizeMatchText(towerManufacturer);
+  const destNorm = normalizeMatchText(destinationName);
+  if (!tmNorm || !destNorm) return 0;
+
+  const tmCompact = tmNorm.replace(/\s+/g, "");
+  const destCompact = destNorm.replace(/\s+/g, "");
+
+  if (tmCompact.includes("cswind") && destCompact.includes("cswind")) {
+    if ((tmNorm.includes("turkey") || tmNorm.includes("tr")) && destNorm.includes("tr")) return 130;
+    if ((tmNorm.includes("portugal") || tmNorm.includes("pt")) && destNorm.includes("pt")) return 130;
+  }
+
+  if (tmNorm.includes("cimtas") && destNorm.includes("cimtas")) {
+    if ((tmNorm.includes("go") || tmNorm.includes("golcuk") || tmNorm.includes("gemi")) && destNorm.includes("gemi")) {
+      return 130;
+    }
+    if ((tmNorm.includes("gemlik") || tmNorm.includes("celik") || tmNorm.includes("bursa")) && destNorm.includes("celik")) {
+      return 130;
+    }
+  }
+
+  if (tmNorm.includes("windar") && destNorm.includes("windar")) {
+    if (tmNorm.includes("aviles") && destNorm.includes("aviles")) return 130;
+    if ((tmNorm.includes("poland") || tmNorm.includes("legnica")) && destNorm.includes("legnica")) return 130;
+    return 95;
+  }
+
+  if (tmNorm.includes("ates") && destNorm.includes("ates")) return 125;
+  if (tmNorm.includes("gesbey") && destNorm.includes("gesbey")) return 125;
+  if (tmNorm.includes("haizea") && destNorm.includes("haizea")) return 125;
+  if (tmNorm.includes("eiffage") && destNorm.includes("eiffage")) return 125;
+  if (tmNorm.includes("welcon") && destNorm.includes("welcon")) return 125;
+  if (tmNorm.includes("baltic") && destNorm.includes("baltic")) return 125;
+  if (tmNorm.includes("martifer") && destNorm.includes("martifer")) return 125;
+  if (tmNorm.includes("pugliese") && destNorm.includes("pugliese")) return 125;
+  if (tmNorm.includes("emek") && destNorm.includes("emek")) return 125;
+  if (tmNorm.includes("kgw") && destNorm.includes("kgw")) return 125;
+  if (tmNorm.includes("siag") && destNorm.includes("siag")) return 125;
+  if (tmNorm.includes("smb") && destNorm.includes("smb")) return 125;
+  if (tmNorm.includes("max bogl") && destNorm.includes("max bogl")) return 125;
+  if (tmNorm.includes("alu me") && destNorm.includes("alu me")) return 125;
+  if (tmNorm.includes("gri galicia") && destNorm.includes("gri galicia")) return 125;
+
+  const factoryToken = tmNorm.split(/\s+/)[0] || "";
+  if (factoryToken.length >= 4 && destNorm.includes(factoryToken)) {
+    return 100;
+  }
+
+  return 0;
+}
+
 export function resolveLogisticsAgreementForLot(params: {
   supplierName: string;
+  category?: string | null;
   deliveryDestination: "Tower Manufacturer" | "Direct to Site";
   towerManufacturer: string;
+  towerManufacturerCountry?: string | null;
   projectCountry: string;
   setsAssigned: number;
   logisticsAgreements: CatalogLogisticsAgreement[];
 }): LogisticsAgreementMatch {
   const {
     supplierName,
+    category,
     deliveryDestination,
     towerManufacturer,
+    towerManufacturerCountry,
     projectCountry,
     setsAssigned,
     logisticsAgreements,
@@ -819,26 +925,35 @@ export function resolveLogisticsAgreementForLot(params: {
 
   const targetType =
     deliveryDestination === "Direct to Site" ? "direct_to_site" : "to_tower_manufacturer";
-  // For Tower Manufacturer deliveries, match strictly on the Tower Manufacturer factory/country (fallback to projectCountry only if unassigned)
   const hasAssignedFactory =
     Boolean(towerManufacturer) &&
     towerManufacturer.trim() !== "-" &&
     towerManufacturer.trim().toLowerCase() !== "sin asignar" &&
     towerManufacturer.trim().toLowerCase() !== "unassigned";
+  const targetCountryHint =
+    deliveryDestination === "Direct to Site"
+      ? projectCountry || ""
+      : (towerManufacturerCountry && towerManufacturerCountry.trim() !== "-"
+          ? towerManufacturerCountry.trim()
+          : "") ||
+        (hasAssignedFactory ? towerManufacturer.trim() : projectCountry || "");
   const targetGeoText =
     deliveryDestination === "Direct to Site"
       ? projectCountry || ""
-      : hasAssignedFactory
-        ? towerManufacturer.trim()
-        : projectCountry || "";
+      : `${hasAssignedFactory ? towerManufacturer.trim() : ""} ${targetCountryHint}`.trim() ||
+        projectCountry ||
+        "";
   const targetRegions = detectRegionBuckets(targetGeoText);
 
-  const supplierCandidates = logisticsAgreements.filter(
-    (lc) =>
-      (!lc.status || lc.status.toLowerCase() === "active") &&
-      suppliersMatch(supplierName, lc.supplierName) &&
-      lc.tiers.length > 0
-  );
+  const supplierCandidates = logisticsAgreements.filter((lc) => {
+    if (lc.status && lc.status.toLowerCase() !== "active") return false;
+    if (!suppliersMatch(supplierName, lc.supplierName)) return false;
+    if (!lc.tiers || lc.tiers.length === 0) return false;
+    if (category && category.trim() && lc.category && lc.category.trim()) {
+      if (!doesCategoryMatch(lc.category, category)) return false;
+    }
+    return true;
+  });
 
   if (supplierCandidates.length === 0) {
     return {
@@ -857,7 +972,6 @@ export function resolveLogisticsAgreementForLot(params: {
   let bestScore = -1;
 
   for (const lc of supplierCandidates) {
-    // Enforce destination type alignment (don't apply direct_to_site agreement to tower factory or vice versa unless global)
     const destCombined = `${lc.destinationName || ""} ${lc.destinationCountry || ""}`.trim();
     const destLower = destCombined.toLowerCase();
     const isGlobal = destLower.includes("global");
@@ -865,37 +979,37 @@ export function resolveLogisticsAgreementForLot(params: {
       continue;
     }
 
-    let score = 0;
-
-    // 1. Direct factory name match (e.g. "Haizea Wind (Spain)" vs "Haizea")
-    const factoryToken = (towerManufacturer || "").split(/[-,(]/)[0].trim().toLowerCase();
-    if (
-      deliveryDestination === "Tower Manufacturer" &&
-      factoryToken.length >= 4 &&
-      destLower.includes(factoryToken)
-    ) {
-      score += 100;
+    const countryAlignment = resolveCountryScore(targetCountryHint, lc.destinationCountry || "");
+    if (countryAlignment === "mismatch") {
+      continue;
     }
 
-    // 2. Exact region/country bucket match
-    const lcRegions = detectRegionBuckets(destCombined);
-    const exactNonEuRegion = lcRegions.find((r) => r !== "EU" && targetRegions.includes(r));
-    if (exactNonEuRegion) {
-      score += 70;
-    } else if (lcRegions.includes("EU") && targetRegions.includes("EU")) {
-      score += 35;
-    } else if (isGlobal) {
-      score += 15;
+    let score = 0;
+
+    if (deliveryDestination === "Tower Manufacturer" && hasAssignedFactory) {
+      score += matchesTowerManufacturerSpecificRoute(towerManufacturer, lc.destinationName || "");
+    }
+
+    if (countryAlignment === "exact") {
+      score += 80;
     } else {
-      // Destination geography does NOT match this project's route
-      continue;
+      const lcRegions = detectRegionBuckets(destCombined);
+      const exactNonEuRegion = lcRegions.find((r) => r !== "EU" && targetRegions.includes(r));
+      if (exactNonEuRegion) {
+        score += 70;
+      } else if (lcRegions.includes("EU") && targetRegions.includes("EU")) {
+        score += 35;
+      } else if (isGlobal) {
+        score += 15;
+      } else if (score === 0) {
+        continue;
+      }
     }
 
     if (lc.deliveryDestinationType === targetType) {
       score += 10;
     }
 
-    // Prefer more specific/recent 2027 agreements slightly on tie
     if (lc.id.includes("2027")) {
       score += 2;
     }

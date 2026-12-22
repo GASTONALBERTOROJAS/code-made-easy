@@ -367,6 +367,7 @@ export function ProjectComponentAssigner({
       const logistics = selectedOption
         ? resolveLogisticsAgreementForLot({
             supplierName: selectedOption.pricelist.supplierName,
+            category: canonicalCategory,
             deliveryDestination,
             towerManufacturer,
             projectCountry,

@@ -79,7 +79,9 @@ export function filterLogisticsContractsByCategory({
       !c.id.toLowerCase().includes(search) &&
       !cSup.includes(search) &&
       !(c.logisticsProvider || "").toLowerCase().includes(search) &&
-      !(c.destinationName || "").toLowerCase().includes(search)
+      !(c.destinationName || "").toLowerCase().includes(search) &&
+      !(c.destinationCountry || "").toLowerCase().includes(search) &&
+      !(c.notes || "").toLowerCase().includes(search)
     ) {
       return false;
     }
