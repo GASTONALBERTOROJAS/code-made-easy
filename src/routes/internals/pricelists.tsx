@@ -49,6 +49,7 @@ import {
   classifyLogisticsRegion,
   compareLogisticsRegions,
   extractLogisticsVariantLabel,
+  parseTsOnlyPackagingEur,
   simulateLogisticsContractCost,
   splitDestinationLabel,
   type LogisticsRegionGroup,
@@ -543,6 +544,7 @@ function InternalsPriceListPage() {
   const [logisticsViewMode, setLogisticsViewMode] = useState<"matrix" | "cards" | "registry">("matrix");
   const [logisticsRegionFilter, setLogisticsRegionFilter] = useState<"ALL" | LogisticsRegionGroup>("ALL");
   const [logisticsCountryFilter, setLogisticsCountryFilter] = useState<string>("ALL");
+  const [logisticsTowerType, setLogisticsTowerType] = useState<"TS" | "TCS">("TS");
 
   const relevantLogisticsContracts = useMemo(() => {
     if (!logisticsContracts) return [];
@@ -616,6 +618,10 @@ function InternalsPriceListPage() {
 
   const hasLogisticsScopeColumn = useMemo(() => {
     return relevantLogisticsContracts.some((c) => extractLogisticsVariantLabel(c) !== null);
+  }, [relevantLogisticsContracts]);
+
+  const hasLogisticsPackagingColumn = useMemo(() => {
+    return relevantLogisticsContracts.some((c) => parseTsOnlyPackagingEur(c.notes) > 0);
   }, [relevantLogisticsContracts]);
 
   const logisticsDestinations = useMemo(() => {
@@ -5849,10 +5855,36 @@ function InternalsPriceListPage() {
                 </div>
 
                 {logisticsViewMode === "matrix" && (
-                  <span className="text-[11px] text-muted-foreground font-medium">
-                    Logistics cost per tower (EUR/set) · {filteredLogisticsDestinationEntries.length} route
-                    {filteredLogisticsDestinationEntries.length === 1 ? "" : "s"}
-                  </span>
+                  <div className="flex items-center gap-3 flex-wrap">
+                    {hasLogisticsPackagingColumn && (
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-semibold text-muted-foreground">Tower Type:</span>
+                        <div className="flex items-center gap-0.5 bg-background p-0.5 rounded-lg border border-border/80">
+                          {(["TS", "TCS"] as const).map((tType) => {
+                            const active = logisticsTowerType === tType;
+                            return (
+                              <button
+                                key={tType}
+                                type="button"
+                                onClick={() => setLogisticsTowerType(tType)}
+                                className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer ${
+                                  active
+                                    ? "bg-primary text-primary-foreground shadow-xs font-semibold"
+                                    : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                                }`}
+                              >
+                                {tType}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                    <span className="text-[11px] text-muted-foreground font-medium">
+                      Logistics cost per tower (EUR/set) · {filteredLogisticsDestinationEntries.length} route
+                      {filteredLogisticsDestinationEntries.length === 1 ? "" : "s"}
+                    </span>
+                  </div>
                 )}
               </div>
             )}
@@ -5915,6 +5947,16 @@ function InternalsPriceListPage() {
                               Scope / Type
                             </th>
                           )}
+                          {hasLogisticsPackagingColumn && (
+                            <th className="px-3 py-2.5 font-semibold text-right text-foreground border-l border-border min-w-[140px]">
+                              <div className="flex flex-col items-end gap-0.5">
+                                <span>Packaging</span>
+                                <span className="text-[10px] font-normal text-muted-foreground">
+                                  TS only (excl. TCS)
+                                </span>
+                              </div>
+                            </th>
+                          )}
 
                           {/* 1 Column per Supplier */}
                           {logisticsSuppliers.map((sup) => (
@@ -5944,7 +5986,12 @@ function InternalsPriceListPage() {
                         {filteredLogisticsDestinationEntries.length === 0 ? (
                           <tr>
                             <td
-                              colSpan={logisticsSuppliers.length + (hasLogisticsScopeColumn ? 4 : 3)}
+                              colSpan={
+                                logisticsSuppliers.length +
+                                3 +
+                                (hasLogisticsScopeColumn ? 1 : 0) +
+                                (hasLogisticsPackagingColumn ? 1 : 0)
+                              }
                               className="p-10 text-center text-muted-foreground"
                             >
                               <p className="text-sm font-semibold text-foreground">
@@ -5989,9 +6036,18 @@ function InternalsPriceListPage() {
                               if (!contract) {
                                 return { sup, contract: null, sim: null };
                               }
-                              const sim = simulateLogisticsContractCost(contract, logisticsSelectedQty);
+                              const sim = simulateLogisticsContractCost(
+                                contract,
+                                logisticsSelectedQty,
+                                { towerType: logisticsTowerType }
+                              );
                               return { sup, contract, sim };
                             });
+
+                            const rowTsPackagingEur = contractsForDest.reduce(
+                              (maxVal, c) => Math.max(maxVal, parseTsOnlyPackagingEur(c.notes)),
+                              0
+                            );
 
                             const validUnitCosts = supplierOffers
                               .filter((o) => o.sim && o.sim.unitCostEur !== null)
@@ -6032,6 +6088,34 @@ function InternalsPriceListPage() {
                                       </span>
                                     ) : (
                                       <span className="text-muted-foreground/50">—</span>
+                                    )}
+                                  </td>
+                                )}
+
+                                {/* Column 5 (conditional): TS-only Packaging Cost */}
+                                {hasLogisticsPackagingColumn && (
+                                  <td className="px-3 py-2 text-right align-middle border-l border-border text-xs">
+                                    {rowTsPackagingEur > 0 ? (
+                                      logisticsTowerType === "TS" ? (
+                                        <div className="inline-flex items-center justify-end gap-1.5">
+                                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-semibold bg-primary/10 text-primary">
+                                            TS
+                                          </span>
+                                          <span className="font-mono font-medium text-foreground">
+                                            {rowTsPackagingEur.toLocaleString("en-US", {
+                                              minimumFractionDigits: 2,
+                                              maximumFractionDigits: 2,
+                                            })}{" "}
+                                            €
+                                          </span>
+                                        </div>
+                                      ) : (
+                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
+                                          Exempt (TCS)
+                                        </span>
+                                      )
+                                    ) : (
+                                      <span className="text-muted-foreground/45 font-mono">—</span>
                                     )}
                                   </td>
                                 )}

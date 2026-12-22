@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   extractLogisticsVariantLabel,
   getLogisticsSupplierColumnKey,
+  isTcsTowerModel,
+  parseTsOnlyPackagingEur,
   simulateLogisticsContractCost,
 } from "../src/lib/ladder-logistics";
 import {
@@ -269,5 +271,102 @@ describe("Hailo EMEA Service Lift Logistics (2027)", () => {
     assertClose(simulateLogisticsContractCost(dajinAcc, 11).unitCostEur, 140.53, 0.005);
     assertClose(simulateLogisticsContractCost(dajinAcc, 24).unitCostEur, 137.15, 0.005);
     assertClose(simulateLogisticsContractCost(dajinAcc, 30).unitCostEur, 137.15, 0.005);
+  });
+
+  it("applies fixed 327.20 EUR APAC packaging cost to TS towers and exempts TCS towers", () => {
+    const apacCsWindCn: InternalsLogisticsContract = {
+      id: "LOG-2027-HAILO-LIFT-APAC-CN-CSWIND",
+      supplyContractId: null,
+      supplierName: "Hailo",
+      category: "Service Lift",
+      logisticsProvider: "Hailo Wind Systems",
+      incoterm: "DAP",
+      deliveryDestinationType: "to_tower_manufacturer",
+      destinationName: "CSWind China — Lianyungang",
+      originCountry: "Germany",
+      destinationCountry: "China",
+      transitTimeWeeks: null,
+      currency: "EUR",
+      exchangeRate: 1,
+      status: "active",
+      notes:
+        "Region: Asia-Pacific | Variant: TOPlift Z2 | packaging_ts_eur=327.20 | Valid: 2027",
+      tiers: [
+        { id: "p6", logisticsContractId: "LOG-2027-HAILO-LIFT-APAC-CN-CSWIND", minQuantity: 6, maxQuantity: 6, costPerSet: 456.6667, currency: "EUR", notes: "shipment_eur=2740.00" },
+        { id: "p20", logisticsContractId: "LOG-2027-HAILO-LIFT-APAC-CN-CSWIND", minQuantity: 20, maxQuantity: null, costPerSet: 154.5, currency: "EUR", notes: "shipment_eur=3090.00" },
+      ],
+    };
+
+    assert.equal(parseTsOnlyPackagingEur(apacCsWindCn.notes), 327.2);
+    assert.equal(isTcsTowerModel("Tower N163/5.X TCS164-00 TiN 50HZ NCV"), true);
+    assert.equal(isTcsTowerModel("Tower N149/5.X IECS TS105-00 TiN 50HZ NCV"), false);
+
+    // Simulation: TS includes +327.20 EUR; TCS excludes it
+    const simTs = simulateLogisticsContractCost(apacCsWindCn, 6, { towerType: "TS" });
+    assertClose(simTs.freightOnlyEur, 456.67, 0.01);
+    assertClose(simTs.packagingCostEur, 327.2, 0.001);
+    assertClose(simTs.unitCostEur, 783.87, 0.01);
+
+    const simTcs = simulateLogisticsContractCost(apacCsWindCn, 6, { towerType: "TCS" });
+    assertClose(simTcs.freightOnlyEur, 456.67, 0.01);
+    assert.equal(simTcs.packagingCostEur, 0);
+    assertClose(simTcs.unitCostEur, 456.67, 0.01);
+
+    // End-to-end project assignment engine: TS adds 327.20 EUR, TCS exempts it
+    const catalogApac: CatalogLogisticsAgreement[] = [
+      {
+        id: apacCsWindCn.id,
+        supplierId: "SUP-hailo",
+        supplierName: "Hailo",
+        category: "Service Lift",
+        logisticsProvider: "Hailo Wind Systems",
+        incoterm: "DAP",
+        deliveryDestinationType: "to_tower_manufacturer",
+        destinationName: apacCsWindCn.destinationName,
+        originCountry: "Germany",
+        destinationCountry: "China",
+        transitTimeWeeks: null,
+        currency: "EUR",
+        exchangeRate: 1,
+        status: "active",
+        notes: apacCsWindCn.notes ?? null,
+        tiers: (apacCsWindCn.tiers || []).map((t) => ({
+          id: t.id,
+          minQuantity: t.minQuantity,
+          maxQuantity: t.maxQuantity,
+          costPerSet: t.costPerSet,
+          currency: t.currency,
+          notes: t.notes ?? null,
+        })),
+      },
+    ];
+
+    const resTs = resolveLogisticsAgreementForLot({
+      supplierName: "Hailo Wind Systems GmbH & Co. KG",
+      category: "Service Lift",
+      deliveryDestination: "Tower Manufacturer",
+      towerManufacturer: "CSWind China",
+      towerManufacturerCountry: "China",
+      towerModel: "Tower N149/5.X IECS TS105-00 TiN 50HZ NCV",
+      projectCountry: "Australia",
+      setsAssigned: 6,
+      logisticsAgreements: catalogApac,
+    });
+    assert.equal(resTs.found, true);
+    assert.equal(resTs.costPerSet, 783.87);
+
+    const resTcs = resolveLogisticsAgreementForLot({
+      supplierName: "Hailo Wind Systems GmbH & Co. KG",
+      category: "Service Lift",
+      deliveryDestination: "Tower Manufacturer",
+      towerManufacturer: "CSWind China",
+      towerManufacturerCountry: "China",
+      towerModel: "Tower N163/5.X IECS TCS164-00 TiN 50HZ NCV",
+      projectCountry: "Australia",
+      setsAssigned: 6,
+      logisticsAgreements: catalogApac,
+    });
+    assert.equal(resTcs.found, true);
+    assert.equal(resTcs.costPerSet, 456.67);
   });
 });

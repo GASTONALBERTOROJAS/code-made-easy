@@ -370,6 +370,7 @@ export function ProjectComponentAssigner({
             category: canonicalCategory,
             deliveryDestination,
             towerManufacturer,
+            towerModel: selectedTowerModel,
             projectCountry,
             setsAssigned: effectiveQty,
             logisticsAgreements,

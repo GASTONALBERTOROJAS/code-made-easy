@@ -186,6 +186,7 @@ export const getInternalsAssignmentCatalog = createServerFn({ method: "GET" }).h
       currency: lc.currency || "EUR",
       exchangeRate: lc.exchangeRate !== null && lc.exchangeRate !== undefined ? Number(lc.exchangeRate) : 1,
       status: lc.status || "active",
+      notes: lc.notes ?? null,
       tiers: tiersByContract.get(lc.id) || [],
     }));
 

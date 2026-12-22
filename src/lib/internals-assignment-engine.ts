@@ -17,6 +17,7 @@ import {
   type TowerLightingVolumeTier,
 } from "./tower-lighting-configs";
 import { doesCategoryMatch } from "./internals-isolation";
+import { isTcsTowerModel, parseTsOnlyPackagingEur } from "./ladder-logistics";
 
 export interface CatalogPricelistItemSummary {
   towerModel: string;
@@ -106,6 +107,7 @@ export interface CatalogLogisticsAgreement {
   currency: string;
   exchangeRate: number;
   status: string;
+  notes?: string | null;
   tiers: CatalogLogisticsTier[];
 }
 
@@ -937,6 +939,7 @@ export function resolveLogisticsAgreementForLot(params: {
   deliveryDestination: "Tower Manufacturer" | "Direct to Site";
   towerManufacturer: string;
   towerManufacturerCountry?: string | null;
+  towerModel?: string | null;
   projectCountry: string;
   setsAssigned: number;
   logisticsAgreements: CatalogLogisticsAgreement[];
@@ -947,6 +950,7 @@ export function resolveLogisticsAgreementForLot(params: {
     deliveryDestination,
     towerManufacturer,
     towerManufacturerCountry,
+    towerModel,
     projectCountry,
     setsAssigned,
     logisticsAgreements,
@@ -1086,7 +1090,9 @@ export function resolveLogisticsAgreementForLot(params: {
   }
 
   const fx = bestMatch.exchangeRate && bestMatch.exchangeRate > 0 ? bestMatch.exchangeRate : 1;
-  const costEur = Math.round(tier.costPerSet * fx * 100) / 100;
+  const tsPackagingEur =
+    !isTcsTowerModel(towerModel) ? parseTsOnlyPackagingEur(bestMatch.notes) : 0;
+  const costEur = Math.round((tier.costPerSet * fx + tsPackagingEur) * 100) / 100;
 
   return {
     found: true,

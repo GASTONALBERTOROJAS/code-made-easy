@@ -175,8 +175,32 @@ export function parseTierExactShipmentEur(notes: string | null | undefined): num
   return Number.isFinite(value) ? value : null;
 }
 
+/**
+ * Extracts fixed TS-only sea-freight packaging cost per tower (e.g. `packaging_ts_eur=327.20`).
+ * Returns 0 when not applicable.
+ */
+export function parseTsOnlyPackagingEur(notes: string | null | undefined): number {
+  if (!notes) return 0;
+  const match = notes.match(/packaging_ts_eur=([0-9]+(?:\.[0-9]+)?)/i);
+  if (!match) return 0;
+  const value = Number(match[1]);
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+/**
+ * Returns true if the tower model string refers to a TCS concrete hybrid tower
+ * (which is exempt from TS-only sea-freight packaging cost).
+ */
+export function isTcsTowerModel(towerModel: string | null | undefined): boolean {
+  if (!towerModel) return false;
+  return /\bTCS\d*/i.test(towerModel.trim());
+}
+
 export interface LogisticsSimulationResult {
   tier: InternalsLogisticsTier | null;
+  freightOnlyEur: number | null;
+  packagingCostEur: number;
+  hasTsOnlyPackaging: boolean;
   unitCostEur: number | null;
   totalShipmentEur: number | null;
   tierLabel: string;
@@ -187,17 +211,28 @@ export interface LogisticsSimulationResult {
 /**
  * Computes unit cost (€/tower) and total shipment cost (€) for a given tower quantity.
  * - For 1..8 sets on Hailo EMEA ladder tiers: returns exact Excel shipment cost and exact cost/qty.
- * - For > 8 sets: applies the 8+ tier unit cost per tower (`unitCostEur * qty`).
+ * - For > max sets: applies the max-tier unit cost per tower (`unitCostEur * qty`).
+ * - Applies fixed TS-only sea-freight packaging cost (e.g. 327.20 €/tower for APAC TOPlift Z2)
+ *   when `towerType` is "TS" (default), and exempts it (0 €) when `towerType` is "TCS".
  * - Preserves 0.00 EUR active routes (e.g. CS Wind TR "no additional costs") without treating them as missing.
  */
 export function simulateLogisticsContractCost(
   contract: Pick<InternalsLogisticsContract, "currency" | "exchangeRate" | "tiers" | "notes">,
-  quantity: number
+  quantity: number,
+  options?: { towerType?: "TS" | "TCS" }
 ): LogisticsSimulationResult {
+  const tsPackagingEur = parseTsOnlyPackagingEur(contract.notes);
+  const hasTsOnlyPackaging = tsPackagingEur > 0;
+  const isTcs = options?.towerType === "TCS";
+  const appliedPackagingEur = hasTsOnlyPackaging && !isTcs ? tsPackagingEur : 0;
+
   const tiers = Array.isArray(contract.tiers) ? [...contract.tiers].sort((a, b) => a.minQuantity - b.minQuantity) : [];
   if (tiers.length === 0) {
     return {
       tier: null,
+      freightOnlyEur: null,
+      packagingCostEur: appliedPackagingEur,
+      hasTsOnlyPackaging,
       unitCostEur: null,
       totalShipmentEur: null,
       tierLabel: "-",
@@ -217,34 +252,35 @@ export function simulateLogisticsContractCost(
   const isForeign = rawCurrency !== "EUR" && rawFx > 0 && rawFx !== 1.0;
 
   const rawCost = Number(matchingTier.costPerSet);
-  const unitCostEur = Number.isFinite(rawCost)
+  const freightOnlyEur = Number.isFinite(rawCost)
     ? isForeign
       ? rawCost / rawFx
       : rawCost
     : null;
+  const unitCostEur = freightOnlyEur !== null ? freightOnlyEur + appliedPackagingEur : null;
 
   const exactShipmentFromNote = parseTierExactShipmentEur(matchingTier.notes);
   const isOpenEndedMaxTier = matchingTier.maxQuantity === null || matchingTier.maxQuantity === undefined;
   const usesMaxTierUnitRate = isOpenEndedMaxTier && safeQty > matchingTier.minQuantity;
 
   let totalShipmentEur: number | null = null;
-  if (unitCostEur !== null) {
+  if (freightOnlyEur !== null) {
     if (
       !isForeign &&
       exactShipmentFromNote !== null &&
       safeQty === matchingTier.minQuantity
     ) {
-      totalShipmentEur = exactShipmentFromNote;
+      totalShipmentEur = exactShipmentFromNote + appliedPackagingEur * safeQty;
     } else if (
       !isForeign &&
       exactShipmentFromNote !== null &&
       isOpenEndedMaxTier &&
       safeQty > matchingTier.minQuantity
     ) {
-      // Exact unit rate from full truck (e.g. 525 / 8 * qty) to prevent rounding drift
-      totalShipmentEur = (exactShipmentFromNote / matchingTier.minQuantity) * safeQty;
+      totalShipmentEur =
+        (exactShipmentFromNote / matchingTier.minQuantity + appliedPackagingEur) * safeQty;
     } else {
-      totalShipmentEur = unitCostEur * safeQty;
+      totalShipmentEur = (freightOnlyEur + appliedPackagingEur) * safeQty;
     }
   }
 
@@ -263,6 +299,9 @@ export function simulateLogisticsContractCost(
 
   return {
     tier: matchingTier,
+    freightOnlyEur,
+    packagingCostEur: appliedPackagingEur,
+    hasTsOnlyPackaging,
     unitCostEur,
     totalShipmentEur,
     tierLabel,
