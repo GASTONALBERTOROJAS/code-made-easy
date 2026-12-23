@@ -904,10 +904,39 @@ function matchesTowerManufacturerSpecificRoute(
 
   if (tmNorm.includes("windar") && destNorm.includes("windar")) {
     if (tmNorm.includes("aviles") && destNorm.includes("aviles")) return 130;
+    if ((tmNorm.includes("lin") || tmNorm.includes("linares")) && (destNorm.includes("lin") || destNorm.includes("linares"))) {
+      return 130;
+    }
     if ((tmNorm.includes("poland") || tmNorm.includes("legnica")) && (destNorm.includes("poland") || destNorm.includes("legnica"))) {
       return 130;
     }
+    if ((tmNorm.includes("mexico") || tmNorm.includes("mex") || tmNorm.includes("altamira")) && (destNorm.includes("mexico") || destNorm.includes("altamira"))) {
+      return 130;
+    }
+    if (
+      (tmNorm.includes("aviles") || tmNorm.includes("lin") || tmNorm.includes("poland") || tmNorm.includes("mexico")) &&
+      (destNorm.includes("aviles") || destNorm.includes("lin") || destNorm.includes("legnica") || destNorm.includes("mexico"))
+    ) {
+      return 0;
+    }
     return 95;
+  }
+
+  if (tmNorm.includes("broadwind") && destNorm.includes("broadwind")) {
+    if (tmNorm.includes("mtw") && destNorm.includes("mtw")) return 130;
+    if (tmNorm.includes("abi") && destNorm.includes("abi")) return 130;
+    if ((tmNorm.includes("mtw") || tmNorm.includes("abi")) && (destNorm.includes("mtw") || destNorm.includes("abi"))) {
+      return 0;
+    }
+    return 120;
+  }
+
+  if (matchesWholePhrase(tmNorm, "tsp") && matchesWholePhrase(destNorm, "tsp")) {
+    const tmYang = tmNorm.includes("yangzhou") || tmNorm.includes("dongtai");
+    const destYang = destNorm.includes("yangzhou") || destNorm.includes("dongtai");
+    if (tmYang && destYang) return 130;
+    if (!tmYang && !destYang) return 130;
+    return 0;
   }
 
   if (tmNorm.includes("ates") && destNorm.includes("ates")) return 125;
@@ -925,14 +954,13 @@ function matchesTowerManufacturerSpecificRoute(
   if (tmNorm.includes("max bogl") && destNorm.includes("max bogl")) return 125;
   if (tmNorm.includes("alu me") && destNorm.includes("alu me")) return 125;
   if (tmNorm.includes("dajin") && destNorm.includes("dajin")) return 125;
-  if (matchesWholePhrase(tmNorm, "tsp") && matchesWholePhrase(destNorm, "tsp")) return 125;
   if (tmNorm.includes("kenertec") && destNorm.includes("kenertec")) return 125;
   if (tmNorm.includes("arcosa") && destNorm.includes("arcosa")) return 125;
-  if (tmNorm.includes("broadwind") && destNorm.includes("broadwind")) return 125;
   if (tmNorm.includes("marmen") && destNorm.includes("marmen")) return 125;
-  if (tmNorm.includes("gri usa") && destNorm.includes("gri usa")) return 125;
+  if (tmNorm.includes("gri calvino") && destNorm.includes("gri calvino")) return 130;
+  if (tmNorm.includes("gri usa") && destNorm.includes("gri usa")) return 130;
   if ((tmNorm.includes("gri spain") || tmNorm.includes("gri galicia")) && (destNorm.includes("gri spain") || destNorm.includes("gri galicia"))) {
-    return 125;
+    return 130;
   }
 
   const factoryToken = tmNorm.split(/\s+/)[0] || "";
