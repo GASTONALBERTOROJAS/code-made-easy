@@ -188,6 +188,30 @@ export function parseTsOnlyPackagingEur(notes: string | null | undefined): numbe
 }
 
 /**
+ * Extracts fixed USD sea-freight packaging cost per lift (e.g. `packaging_usd=1229.00`).
+ * Returns 0 when not applicable.
+ */
+export function parseFixedPackagingUsd(notes: string | null | undefined): number {
+  if (!notes) return 0;
+  const match = notes.match(/packaging_usd=([0-9]+(?:\.[0-9]+)?)/i);
+  if (!match) return 0;
+  const value = Number(match[1]);
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+/**
+ * Extracts minimum quantity threshold below which manual quote by Internals is mandatory
+ * (e.g. `min_qty_quote_required=17` for Hailo US -> APAC ocean freight).
+ */
+export function parseMinQtyQuoteRequired(notes: string | null | undefined): number | null {
+  if (!notes) return null;
+  const match = notes.match(/min_qty_quote_required=(\d+)/i);
+  if (!match) return null;
+  const value = Number(match[1]);
+  return Number.isInteger(value) && value > 0 ? value : null;
+}
+
+/**
  * Returns true if the tower model string refers to a TCS concrete hybrid tower
  * (which is exempt from TS-only sea-freight packaging cost).
  */
@@ -198,6 +222,13 @@ export function isTcsTowerModel(towerModel: string | null | undefined): boolean 
 
 export interface LogisticsSimulationResult {
   tier: InternalsLogisticsTier | null;
+  nativeCurrency: string;
+  requiresManualQuote: boolean;
+  minQtyRequired: number | null;
+  needsFxRate: boolean;
+  freightOnlyNative: number | null;
+  packagingNative: number;
+  unitCostNative: number | null;
   freightOnlyEur: number | null;
   packagingCostEur: number;
   hasTsOnlyPackaging: boolean;
@@ -209,29 +240,68 @@ export interface LogisticsSimulationResult {
 }
 
 /**
- * Computes unit cost (€/tower) and total shipment cost (€) for a given tower quantity.
- * - For 1..8 sets on Hailo EMEA ladder tiers: returns exact Excel shipment cost and exact cost/qty.
- * - For > max sets: applies the max-tier unit cost per tower (`unitCostEur * qty`).
- * - Applies fixed TS-only sea-freight packaging cost (e.g. 327.20 €/tower for APAC TOPlift Z2)
- *   when `towerType` is "TS" (default), and exempts it (0 €) when `towerType` is "TCS".
- * - Preserves 0.00 EUR active routes (e.g. CS Wind TR "no additional costs") without treating them as missing.
+ * Computes unit cost (€/tower and native currency) for a given tower quantity.
+ * - Enforces `min_qty_quote_required` fail-closed (returns `requiresManualQuote: true` when qty < min).
+ * - Applies fixed TS-only sea-freight packaging cost (327.20 EUR) when `towerType === "TS"` and exempts "TCS".
+ * - Applies fixed USD IPPC packaging cost (1,229 USD) on USD APAC ocean freight routes.
+ * - For USD contracts, converts to EUR ONLY when buyer explicitly supplies `usdToEurRate > 0`;
+ *   otherwise keeps `unitCostEur: null` and `needsFxRate: true` while exposing exact `unitCostNative` in USD.
  */
 export function simulateLogisticsContractCost(
   contract: Pick<InternalsLogisticsContract, "currency" | "exchangeRate" | "tiers" | "notes">,
   quantity: number,
-  options?: { towerType?: "TS" | "TCS" }
+  options?: { towerType?: "TS" | "TCS"; usdToEurRate?: number | null }
 ): LogisticsSimulationResult {
+  const nativeCurrency = (contract.currency || "EUR").toUpperCase();
+  const safeQty = Math.max(1, Math.round(quantity));
+  const minQtyRequired = parseMinQtyQuoteRequired(contract.notes);
   const tsPackagingEur = parseTsOnlyPackagingEur(contract.notes);
+  const usdPackaging = parseFixedPackagingUsd(contract.notes);
   const hasTsOnlyPackaging = tsPackagingEur > 0;
   const isTcs = options?.towerType === "TCS";
-  const appliedPackagingEur = hasTsOnlyPackaging && !isTcs ? tsPackagingEur : 0;
+  const appliedPackagingNative =
+    nativeCurrency === "USD"
+      ? usdPackaging
+      : hasTsOnlyPackaging && !isTcs
+        ? tsPackagingEur
+        : 0;
 
-  const tiers = Array.isArray(contract.tiers) ? [...contract.tiers].sort((a, b) => a.minQuantity - b.minQuantity) : [];
+  if (minQtyRequired !== null && safeQty < minQtyRequired) {
+    return {
+      tier: null,
+      nativeCurrency,
+      requiresManualQuote: true,
+      minQtyRequired,
+      needsFxRate: false,
+      freightOnlyNative: null,
+      packagingNative: appliedPackagingNative,
+      unitCostNative: null,
+      freightOnlyEur: null,
+      packagingCostEur: nativeCurrency === "EUR" ? appliedPackagingNative : 0,
+      hasTsOnlyPackaging,
+      unitCostEur: null,
+      totalShipmentEur: null,
+      tierLabel: `< ${minQtyRequired} (manual quote)`,
+      isZeroCostIncluded: false,
+      usesMaxTierUnitRate: false,
+    };
+  }
+
+  const tiers = Array.isArray(contract.tiers)
+    ? [...contract.tiers].sort((a, b) => a.minQuantity - b.minQuantity)
+    : [];
   if (tiers.length === 0) {
     return {
       tier: null,
+      nativeCurrency,
+      requiresManualQuote: false,
+      minQtyRequired,
+      needsFxRate: false,
+      freightOnlyNative: null,
+      packagingNative: appliedPackagingNative,
+      unitCostNative: null,
       freightOnlyEur: null,
-      packagingCostEur: appliedPackagingEur,
+      packagingCostEur: nativeCurrency === "EUR" ? appliedPackagingNative : 0,
       hasTsOnlyPackaging,
       unitCostEur: null,
       totalShipmentEur: null,
@@ -241,46 +311,73 @@ export function simulateLogisticsContractCost(
     };
   }
 
-  const safeQty = Math.max(1, Math.round(quantity));
   const matchingTier =
     tiers.find(
-      (t) => safeQty >= t.minQuantity && (t.maxQuantity === null || t.maxQuantity === undefined || safeQty <= t.maxQuantity)
+      (t) =>
+        safeQty >= t.minQuantity &&
+        (t.maxQuantity === null || t.maxQuantity === undefined || safeQty <= t.maxQuantity)
     ) || tiers[tiers.length - 1];
 
-  const rawCurrency = (contract.currency || "EUR").toUpperCase();
-  const rawFx = Number(contract.exchangeRate) || 1.0;
-  const isForeign = rawCurrency !== "EUR" && rawFx > 0 && rawFx !== 1.0;
-
   const rawCost = Number(matchingTier.costPerSet);
-  const freightOnlyEur = Number.isFinite(rawCost)
-    ? isForeign
-      ? rawCost / rawFx
-      : rawCost
-    : null;
-  const unitCostEur = freightOnlyEur !== null ? freightOnlyEur + appliedPackagingEur : null;
+  const freightOnlyNative = Number.isFinite(rawCost) ? rawCost : null;
+  const unitCostNative =
+    freightOnlyNative !== null ? freightOnlyNative + appliedPackagingNative : null;
+
+  let freightOnlyEur: number | null = null;
+  let packagingCostEur = 0;
+  let unitCostEur: number | null = null;
+  let needsFxRate = false;
+
+  if (nativeCurrency === "EUR") {
+    freightOnlyEur = freightOnlyNative;
+    packagingCostEur = appliedPackagingNative;
+    unitCostEur = unitCostNative;
+  } else if (nativeCurrency === "USD") {
+    const buyerFx =
+      options?.usdToEurRate !== null &&
+      options?.usdToEurRate !== undefined &&
+      Number.isFinite(options.usdToEurRate) &&
+      options.usdToEurRate > 0
+        ? options.usdToEurRate
+        : null;
+    if (buyerFx !== null && freightOnlyNative !== null && unitCostNative !== null) {
+      freightOnlyEur = freightOnlyNative / buyerFx;
+      packagingCostEur = appliedPackagingNative / buyerFx;
+      unitCostEur = unitCostNative / buyerFx;
+    } else {
+      needsFxRate = true;
+    }
+  } else {
+    const rawFx = Number(contract.exchangeRate) || 1.0;
+    const divisor = rawFx > 0 && rawFx !== 1.0 ? rawFx : 1.0;
+    freightOnlyEur = freightOnlyNative !== null ? freightOnlyNative / divisor : null;
+    packagingCostEur = appliedPackagingNative / divisor;
+    unitCostEur = unitCostNative !== null ? unitCostNative / divisor : null;
+  }
 
   const exactShipmentFromNote = parseTierExactShipmentEur(matchingTier.notes);
-  const isOpenEndedMaxTier = matchingTier.maxQuantity === null || matchingTier.maxQuantity === undefined;
+  const isOpenEndedMaxTier =
+    matchingTier.maxQuantity === null || matchingTier.maxQuantity === undefined;
   const usesMaxTierUnitRate = isOpenEndedMaxTier && safeQty > matchingTier.minQuantity;
 
   let totalShipmentEur: number | null = null;
-  if (freightOnlyEur !== null) {
+  if (unitCostEur !== null && freightOnlyEur !== null) {
     if (
-      !isForeign &&
+      nativeCurrency === "EUR" &&
       exactShipmentFromNote !== null &&
       safeQty === matchingTier.minQuantity
     ) {
-      totalShipmentEur = exactShipmentFromNote + appliedPackagingEur * safeQty;
+      totalShipmentEur = exactShipmentFromNote + packagingCostEur * safeQty;
     } else if (
-      !isForeign &&
+      nativeCurrency === "EUR" &&
       exactShipmentFromNote !== null &&
       isOpenEndedMaxTier &&
       safeQty > matchingTier.minQuantity
     ) {
       totalShipmentEur =
-        (exactShipmentFromNote / matchingTier.minQuantity + appliedPackagingEur) * safeQty;
+        (exactShipmentFromNote / matchingTier.minQuantity + packagingCostEur) * safeQty;
     } else {
-      totalShipmentEur = (freightOnlyEur + appliedPackagingEur) * safeQty;
+      totalShipmentEur = unitCostEur * safeQty;
     }
   }
 
@@ -291,16 +388,23 @@ export function simulateLogisticsContractCost(
       : `${matchingTier.minQuantity}–${matchingTier.maxQuantity} sets`;
 
   const isZeroCostIncluded =
-    unitCostEur !== null &&
-    unitCostEur === 0 &&
+    unitCostNative !== null &&
+    unitCostNative === 0 &&
     ((matchingTier.notes || "").toLowerCase().includes("no additional cost") ||
       (contract.notes || "").toLowerCase().includes("no additional cost") ||
       matchingTier.costPerSet === 0);
 
   return {
     tier: matchingTier,
+    nativeCurrency,
+    requiresManualQuote: false,
+    minQtyRequired,
+    needsFxRate,
+    freightOnlyNative,
+    packagingNative: appliedPackagingNative,
+    unitCostNative,
     freightOnlyEur,
-    packagingCostEur: appliedPackagingEur,
+    packagingCostEur,
     hasTsOnlyPackaging,
     unitCostEur,
     totalShipmentEur,

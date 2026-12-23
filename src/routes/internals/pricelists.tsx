@@ -49,6 +49,7 @@ import {
   classifyLogisticsRegion,
   compareLogisticsRegions,
   extractLogisticsVariantLabel,
+  parseFixedPackagingUsd,
   parseTsOnlyPackagingEur,
   simulateLogisticsContractCost,
   splitDestinationLabel,
@@ -545,6 +546,37 @@ function InternalsPriceListPage() {
   const [logisticsRegionFilter, setLogisticsRegionFilter] = useState<"ALL" | LogisticsRegionGroup>("ALL");
   const [logisticsCountryFilter, setLogisticsCountryFilter] = useState<string>("ALL");
   const [logisticsTowerType, setLogisticsTowerType] = useState<"TS" | "TCS">("TS");
+  const [logisticsUsdFxInput, setLogisticsUsdFxInput] = useState<string>(() => {
+    const saved = safeInitialIndices.find((m) => m.id === "logistics_usd_eur");
+    return saved && Number(saved.rate) > 0 ? String(saved.rate) : "";
+  });
+  const [isSavingLogisticsFx, setIsSavingLogisticsFx] = useState(false);
+
+  const savedLogisticsUsdEur = useMemo<number | null>(() => {
+    const idx = (marketIndices || safeInitialIndices).find((m) => m.id === "logistics_usd_eur");
+    if (idx && Number(idx.rate) > 0) return Number(idx.rate);
+    const parsed = Number(logisticsUsdFxInput);
+    return logisticsUsdFxInput.trim() !== "" && Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  }, [marketIndices, safeInitialIndices, logisticsUsdFxInput]);
+
+  const handleSaveLogisticsUsdFx = async () => {
+    const rate = Number(logisticsUsdFxInput);
+    if (!Number.isFinite(rate) || rate <= 0) {
+      toast.error("Enter a valid positive EUR/USD exchange rate (e.g. 1.09)");
+      return;
+    }
+    setIsSavingLogisticsFx(true);
+    try {
+      await updateInternalsMarketIndex({ data: { id: "logistics_usd_eur", rate } });
+      await queryClient.invalidateQueries({ queryKey: ["internals-market-indices"] });
+      toast.success(`Logistics FX saved: 1 EUR = ${rate.toFixed(4)} USD`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to save FX rate";
+      toast.error(msg);
+    } finally {
+      setIsSavingLogisticsFx(false);
+    }
+  };
 
   const relevantLogisticsContracts = useMemo(() => {
     if (!logisticsContracts) return [];
@@ -621,7 +653,17 @@ function InternalsPriceListPage() {
   }, [relevantLogisticsContracts]);
 
   const hasLogisticsPackagingColumn = useMemo(() => {
+    return relevantLogisticsContracts.some(
+      (c) => parseTsOnlyPackagingEur(c.notes) > 0 || parseFixedPackagingUsd(c.notes) > 0
+    );
+  }, [relevantLogisticsContracts]);
+
+  const hasTsOnlyPackagingRoutes = useMemo(() => {
     return relevantLogisticsContracts.some((c) => parseTsOnlyPackagingEur(c.notes) > 0);
+  }, [relevantLogisticsContracts]);
+
+  const hasUsdLogisticsRoutes = useMemo(() => {
+    return relevantLogisticsContracts.some((c) => (c.currency || "EUR").toUpperCase() === "USD");
   }, [relevantLogisticsContracts]);
 
   const logisticsDestinations = useMemo(() => {
@@ -5856,7 +5898,7 @@ function InternalsPriceListPage() {
 
                 {logisticsViewMode === "matrix" && (
                   <div className="flex items-center gap-3 flex-wrap">
-                    {hasLogisticsPackagingColumn && (
+                    {hasTsOnlyPackagingRoutes && (
                       <div className="flex items-center gap-1.5">
                         <span className="text-[11px] font-semibold text-muted-foreground">Tower Type:</span>
                         <div className="flex items-center gap-0.5 bg-background p-0.5 rounded-lg border border-border/80">
@@ -5880,8 +5922,35 @@ function InternalsPriceListPage() {
                         </div>
                       </div>
                     )}
+
+                    {hasUsdLogisticsRoutes && (
+                      <div className="flex items-center gap-1.5 bg-background px-2 py-0.5 rounded-lg border border-border/80">
+                        <span className="text-[11px] font-semibold text-primary">FX (1 EUR =</span>
+                        <input
+                          type="number"
+                          step="0.0001"
+                          min="0.01"
+                          placeholder="Not set"
+                          value={logisticsUsdFxInput}
+                          onChange={(e) => setLogisticsUsdFxInput(e.target.value)}
+                          className="w-16 h-6 text-xs font-mono font-bold text-center bg-muted/40 border border-border/80 rounded text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                        />
+                        <span className="text-[11px] font-semibold text-muted-foreground">USD)</span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={isSavingLogisticsFx}
+                          onClick={() => void handleSaveLogisticsUsdFx()}
+                          className="h-6 px-2 text-[11px] font-semibold cursor-pointer"
+                        >
+                          {isSavingLogisticsFx ? "..." : "Save FX"}
+                        </Button>
+                      </div>
+                    )}
+
                     <span className="text-[11px] text-muted-foreground font-medium">
-                      Logistics cost per tower (EUR/set) · {filteredLogisticsDestinationEntries.length} route
+                      {filteredLogisticsDestinationEntries.length} route
                       {filteredLogisticsDestinationEntries.length === 1 ? "" : "s"}
                     </span>
                   </div>
@@ -5948,11 +6017,11 @@ function InternalsPriceListPage() {
                             </th>
                           )}
                           {hasLogisticsPackagingColumn && (
-                            <th className="px-3 py-2.5 font-semibold text-right text-foreground border-l border-border min-w-[140px]">
+                            <th className="px-3 py-2.5 font-semibold text-right text-foreground border-l border-border min-w-[150px]">
                               <div className="flex flex-col items-end gap-0.5">
                                 <span>Packaging</span>
                                 <span className="text-[10px] font-normal text-muted-foreground">
-                                  TS only (excl. TCS)
+                                  APAC Sea Freight
                                 </span>
                               </div>
                             </th>
@@ -6039,13 +6108,20 @@ function InternalsPriceListPage() {
                               const sim = simulateLogisticsContractCost(
                                 contract,
                                 logisticsSelectedQty,
-                                { towerType: logisticsTowerType }
+                                {
+                                  towerType: logisticsTowerType,
+                                  usdToEurRate: savedLogisticsUsdEur,
+                                }
                               );
                               return { sup, contract, sim };
                             });
 
                             const rowTsPackagingEur = contractsForDest.reduce(
                               (maxVal, c) => Math.max(maxVal, parseTsOnlyPackagingEur(c.notes)),
+                              0
+                            );
+                            const rowUsdPackaging = contractsForDest.reduce(
+                              (maxVal, c) => Math.max(maxVal, parseFixedPackagingUsd(c.notes)),
                               0
                             );
 
@@ -6092,10 +6168,22 @@ function InternalsPriceListPage() {
                                   </td>
                                 )}
 
-                                {/* Column 5 (conditional): TS-only Packaging Cost */}
+                                {/* Column 5 (conditional): APAC Packaging Cost */}
                                 {hasLogisticsPackagingColumn && (
                                   <td className="px-3 py-2 text-right align-middle border-l border-border text-xs">
-                                    {rowTsPackagingEur > 0 ? (
+                                    {rowUsdPackaging > 0 ? (
+                                      <div className="inline-flex items-center justify-end gap-1.5">
+                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-400">
+                                          IPPC
+                                        </span>
+                                        <span className="font-mono font-medium text-foreground">
+                                          ${rowUsdPackaging.toLocaleString("en-US", {
+                                            minimumFractionDigits: 2,
+                                            maximumFractionDigits: 2,
+                                          })}
+                                        </span>
+                                      </div>
+                                    ) : rowTsPackagingEur > 0 ? (
                                       logisticsTowerType === "TS" ? (
                                         <div className="inline-flex items-center justify-end gap-1.5">
                                           <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-semibold bg-primary/10 text-primary">
@@ -6120,9 +6208,33 @@ function InternalsPriceListPage() {
                                   </td>
                                 )}
 
-                                {/* Supplier Unit Cost Cells (€/tower only) */}
+                                {/* Supplier Unit Cost Cells (EUR or native USD / Manual Quote) */}
                                 {supplierOffers.map(({ sup, contract, sim }) => {
-                                  if (!contract || !sim || sim.unitCostEur === null) {
+                                  if (!contract || !sim) {
+                                    return (
+                                      <td
+                                        key={sup.name}
+                                        className="px-3 py-2 text-right border-l border-border text-muted-foreground/45 font-mono text-xs"
+                                      >
+                                        —
+                                      </td>
+                                    );
+                                  }
+
+                                  if (sim.requiresManualQuote) {
+                                    return (
+                                      <td
+                                        key={sup.name}
+                                        className="px-3 py-2 text-right border-l border-border align-middle bg-amber-500/[0.06]"
+                                      >
+                                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
+                                          Manual quote (&lt; {sim.minQtyRequired} lifts)
+                                        </span>
+                                      </td>
+                                    );
+                                  }
+
+                                  if (sim.unitCostEur === null && sim.unitCostNative === null) {
                                     return (
                                       <td
                                         key={sup.name}
@@ -6135,6 +6247,7 @@ function InternalsPriceListPage() {
 
                                   const isBest =
                                     minCost !== null &&
+                                    sim.unitCostEur !== null &&
                                     Math.abs(sim.unitCostEur - minCost) < 0.01;
                                   const showIncotermTag =
                                     sup.incoterms.length > 1 && Boolean(contract.incoterm);
@@ -6159,6 +6272,21 @@ function InternalsPriceListPage() {
                                             0.00 €
                                           </span>
                                         </div>
+                                      ) : sim.nativeCurrency === "USD" && sim.needsFxRate && sim.unitCostNative !== null ? (
+                                        <div className="inline-flex items-center justify-end gap-1.5">
+                                          {showIncotermTag && (
+                                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold uppercase bg-muted text-muted-foreground border border-border/70">
+                                              {contract.incoterm}
+                                            </span>
+                                          )}
+                                          <span className="font-mono font-semibold text-xs text-foreground">
+                                            ${sim.unitCostNative.toLocaleString("en-US", {
+                                              minimumFractionDigits: 2,
+                                              maximumFractionDigits: 2,
+                                            })}{" "}
+                                            USD
+                                          </span>
+                                        </div>
                                       ) : (
                                         <div className="inline-flex items-center justify-end gap-1.5">
                                           {showIncotermTag && (
@@ -6171,6 +6299,14 @@ function InternalsPriceListPage() {
                                               Best
                                             </span>
                                           )}
+                                          {sim.nativeCurrency === "USD" && sim.unitCostNative !== null && (
+                                            <span className="font-mono text-[10px] text-muted-foreground">
+                                              (${sim.unitCostNative.toLocaleString("en-US", {
+                                                minimumFractionDigits: 2,
+                                                maximumFractionDigits: 2,
+                                              })})
+                                            </span>
+                                          )}
                                           <span
                                             className={`font-mono font-semibold text-xs ${
                                               isBest && hasMultipleOffers
@@ -6178,7 +6314,7 @@ function InternalsPriceListPage() {
                                                 : "text-foreground"
                                             }`}
                                           >
-                                            {sim.unitCostEur.toLocaleString("en-US", {
+                                            {(sim.unitCostEur ?? 0).toLocaleString("en-US", {
                                               minimumFractionDigits: 2,
                                               maximumFractionDigits: 2,
                                             })}{" "}

@@ -580,6 +580,7 @@ export const updateInternalsMarketIndex = createServerFn({ method: "POST" })
       const defaults: Record<string, { name: string; unit: string; source: string }> = {
         eur_usd: { name: "EUR / USD Exchange Rate", unit: "USD/EUR", source: "XE.com / Manual" },
         eur_rmb: { name: "EUR / CNY Exchange Rate", unit: "CNY/EUR", source: "XE.com / Manual" },
+        logistics_usd_eur: { name: "Logistics EUR / USD Exchange Rate", unit: "USD/EUR", source: "Buyer Defined" },
         copper_lme: { name: "Copper LME Cash", unit: "EUR/100kg", source: "LME" },
       };
       const meta = defaults[data.id] || { name: data.id, unit: "RATE", source: "Manual" };

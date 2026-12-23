@@ -17,7 +17,12 @@ import {
   type TowerLightingVolumeTier,
 } from "./tower-lighting-configs";
 import { doesCategoryMatch } from "./internals-isolation";
-import { isTcsTowerModel, parseTsOnlyPackagingEur } from "./ladder-logistics";
+import {
+  isTcsTowerModel,
+  parseFixedPackagingUsd,
+  parseMinQtyQuoteRequired,
+  parseTsOnlyPackagingEur,
+} from "./ladder-logistics";
 
 export interface CatalogPricelistItemSummary {
   towerModel: string;
@@ -64,6 +69,7 @@ export interface AnchorCageFetResolution {
 export interface FxRatesConfig {
   eurUsd: number;
   eurCny: number;
+  logisticsUsdEur?: number | null;
 }
 
 export interface CatalogPricelistOption {
@@ -921,6 +927,10 @@ function matchesTowerManufacturerSpecificRoute(
   if (tmNorm.includes("dajin") && destNorm.includes("dajin")) return 125;
   if (matchesWholePhrase(tmNorm, "tsp") && matchesWholePhrase(destNorm, "tsp")) return 125;
   if (tmNorm.includes("kenertec") && destNorm.includes("kenertec")) return 125;
+  if (tmNorm.includes("arcosa") && destNorm.includes("arcosa")) return 125;
+  if (tmNorm.includes("broadwind") && destNorm.includes("broadwind")) return 125;
+  if (tmNorm.includes("marmen") && destNorm.includes("marmen")) return 125;
+  if (tmNorm.includes("gri usa") && destNorm.includes("gri usa")) return 125;
   if ((tmNorm.includes("gri spain") || tmNorm.includes("gri galicia")) && (destNorm.includes("gri spain") || destNorm.includes("gri galicia"))) {
     return 125;
   }
@@ -942,6 +952,7 @@ export function resolveLogisticsAgreementForLot(params: {
   towerModel?: string | null;
   projectCountry: string;
   setsAssigned: number;
+  logisticsUsdEurRate?: number | null;
   logisticsAgreements: CatalogLogisticsAgreement[];
 }): LogisticsAgreementMatch {
   const {
@@ -953,6 +964,7 @@ export function resolveLogisticsAgreementForLot(params: {
     towerModel,
     projectCountry,
     setsAssigned,
+    logisticsUsdEurRate,
     logisticsAgreements,
   } = params;
 
@@ -1075,6 +1087,21 @@ export function resolveLogisticsAgreementForLot(params: {
     };
   }
 
+  const minQtyRequired = parseMinQtyQuoteRequired(bestMatch.notes);
+  if (minQtyRequired !== null && setsAssigned < minQtyRequired) {
+    // Fail-closed: below minimum container capacity (e.g. <17 lifts on Hailo US -> APAC), Internals must quote manually
+    return {
+      found: false,
+      logisticsContractId: null,
+      logisticsProvider: null,
+      destinationName: null,
+      incoterm: null,
+      tierLabel: null,
+      costPerSet: 0,
+      currency: bestMatch.currency || "EUR",
+    };
+  }
+
   const tier = pickLogisticsTier(bestMatch.tiers, setsAssigned);
   if (!tier) {
     return {
@@ -1086,6 +1113,34 @@ export function resolveLogisticsAgreementForLot(params: {
       tierLabel: null,
       costPerSet: 0,
       currency: bestMatch.currency || "EUR",
+    };
+  }
+
+  const contractCurrency = (tier.currency || bestMatch.currency || "EUR").toUpperCase();
+  if (contractCurrency === "USD") {
+    const packagingUsd = parseFixedPackagingUsd(bestMatch.notes);
+    const totalUsd = tier.costPerSet + packagingUsd;
+    if (logisticsUsdEurRate && Number.isFinite(logisticsUsdEurRate) && logisticsUsdEurRate > 0) {
+      return {
+        found: true,
+        logisticsContractId: bestMatch.id,
+        logisticsProvider: bestMatch.logisticsProvider,
+        destinationName: bestMatch.destinationName,
+        incoterm: bestMatch.incoterm,
+        tierLabel: formatTierLabel(tier),
+        costPerSet: Math.round((totalUsd / logisticsUsdEurRate) * 100) / 100,
+        currency: "EUR",
+      };
+    }
+    return {
+      found: true,
+      logisticsContractId: bestMatch.id,
+      logisticsProvider: bestMatch.logisticsProvider,
+      destinationName: bestMatch.destinationName,
+      incoterm: bestMatch.incoterm,
+      tierLabel: formatTierLabel(tier),
+      costPerSet: Math.round(totalUsd * 100) / 100,
+      currency: "USD",
     };
   }
 
@@ -1102,7 +1157,7 @@ export function resolveLogisticsAgreementForLot(params: {
     incoterm: bestMatch.incoterm,
     tierLabel: formatTierLabel(tier),
     costPerSet: costEur,
-    currency: tier.currency || bestMatch.currency || "EUR",
+    currency: contractCurrency,
   };
 }
 

@@ -105,10 +105,15 @@ export const getInternalsAssignmentCatalog = createServerFn({ method: "GET" }).h
     );
     const eurUsdRow = indicesRows.find((idx) => idx.id === "eur_usd");
     const eurCnyRow = indicesRows.find((idx) => idx.id === "eur_rmb");
+    const logisticsUsdEurRow = indicesRows.find((idx) => idx.id === "logistics_usd_eur");
     const copperLmeEurPerKg = copperRow ? Number(copperRow.rate) / 100 : 8.5;
     const fxRates: FxRatesConfig = {
       eurUsd: eurUsdRow && Number(eurUsdRow.rate) > 0 ? Number(eurUsdRow.rate) : 1.16,
       eurCny: eurCnyRow && Number(eurCnyRow.rate) > 0 ? Number(eurCnyRow.rate) : 7.9,
+      logisticsUsdEur:
+        logisticsUsdEurRow && Number(logisticsUsdEurRow.rate) > 0
+          ? Number(logisticsUsdEurRow.rate)
+          : null,
     };
 
     const itemsByPricelist = new Map<string, CatalogPricelistOption["items"]>();

@@ -373,6 +373,7 @@ export function ProjectComponentAssigner({
             towerModel: selectedTowerModel,
             projectCountry,
             setsAssigned: effectiveQty,
+            logisticsUsdEurRate: fxRates.logisticsUsdEur ?? null,
             logisticsAgreements,
           })
         : {
