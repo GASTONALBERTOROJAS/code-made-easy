@@ -627,14 +627,20 @@ function InternalsPriceListPage() {
         incoterms: string[];
         currency: string;
         exchangeRate: number;
+        hasPackaging: boolean;
       }
     >();
     relevantLogisticsContracts.forEach((c) => {
       const incoterm = (c.incoterm || "DAP").toUpperCase();
+      const contractHasPackaging =
+        parseTsOnlyPackagingEur(c.notes) > 0 || parseFixedPackagingUsd(c.notes) > 0;
       const existing = map.get(c.supplierName);
       if (existing) {
         if (!existing.incoterms.includes(incoterm)) {
           existing.incoterms.push(incoterm);
+        }
+        if (contractHasPackaging) {
+          existing.hasPackaging = true;
         }
       } else {
         map.set(c.supplierName, {
@@ -642,6 +648,7 @@ function InternalsPriceListPage() {
           incoterms: [incoterm],
           currency: (c.currency || "EUR").toUpperCase(),
           exchangeRate: Number(c.exchangeRate) || 1.0,
+          hasPackaging: contractHasPackaging,
         });
       }
     });
@@ -653,10 +660,8 @@ function InternalsPriceListPage() {
   }, [relevantLogisticsContracts]);
 
   const hasLogisticsPackagingColumn = useMemo(() => {
-    return relevantLogisticsContracts.some(
-      (c) => parseTsOnlyPackagingEur(c.notes) > 0 || parseFixedPackagingUsd(c.notes) > 0
-    );
-  }, [relevantLogisticsContracts]);
+    return logisticsSuppliers.some((s) => s.hasPackaging);
+  }, [logisticsSuppliers]);
 
   const hasTsOnlyPackagingRoutes = useMemo(() => {
     return relevantLogisticsContracts.some((c) => parseTsOnlyPackagingEur(c.notes) > 0);
@@ -6002,64 +6007,118 @@ function InternalsPriceListPage() {
                     <table className="w-full text-left text-xs border-collapse">
                       <thead className="bg-primary/[0.06] sticky top-0 z-10 border-b border-border">
                         <tr>
-                          <th className="px-3 py-2.5 font-semibold text-primary uppercase tracking-wider text-[11px] w-[115px]">
+                          <th
+                            rowSpan={hasLogisticsPackagingColumn ? 2 : 1}
+                            className="px-3 py-2.5 font-semibold text-primary uppercase tracking-wider text-[11px] w-[115px] align-middle"
+                          >
                             Region
                           </th>
-                          <th className="px-3 py-2.5 font-semibold text-foreground border-l border-border min-w-[190px]">
+                          <th
+                            rowSpan={hasLogisticsPackagingColumn ? 2 : 1}
+                            className="px-3 py-2.5 font-semibold text-foreground border-l border-border min-w-[190px] align-middle"
+                          >
                             Tower Manufacturer
                           </th>
-                          <th className="px-3 py-2.5 font-semibold text-foreground border-l border-border min-w-[180px]">
+                          <th
+                            rowSpan={hasLogisticsPackagingColumn ? 2 : 1}
+                            className="px-3 py-2.5 font-semibold text-foreground border-l border-border min-w-[180px] align-middle"
+                          >
                             Location
                           </th>
                           {hasLogisticsScopeColumn && (
-                            <th className="px-3 py-2.5 font-semibold text-foreground border-l border-border min-w-[175px]">
+                            <th
+                              rowSpan={hasLogisticsPackagingColumn ? 2 : 1}
+                              className="px-3 py-2.5 font-semibold text-foreground border-l border-border min-w-[175px] align-middle"
+                            >
                               Scope / Type
                             </th>
                           )}
-                          {hasLogisticsPackagingColumn && (
-                            <th className="px-3 py-2.5 font-semibold text-right text-foreground border-l border-border min-w-[150px]">
-                              <div className="flex flex-col items-end gap-0.5">
-                                <span>Packaging</span>
-                                <span className="text-[10px] font-normal text-muted-foreground">
-                                  APAC Sea Freight
-                                </span>
-                              </div>
-                            </th>
-                          )}
 
-                          {/* 1 Column per Supplier */}
-                          {logisticsSuppliers.map((sup) => (
-                            <th
-                              key={sup.name}
-                              className="px-3 py-2.5 font-semibold text-right border-l border-border min-w-[170px]"
-                            >
-                              <div className="flex flex-col items-end gap-0.5">
-                                <span
-                                  className="font-bold text-foreground text-xs truncate max-w-[160px]"
-                                  title={sup.name}
-                                >
-                                  {sup.name}
-                                </span>
-                                <span className="text-[10px] font-normal text-muted-foreground">
-                                  <strong className="font-mono text-primary uppercase">
-                                    {sup.incoterms.join(" / ")}
-                                  </strong>{" "}
-                                  · €/tower
-                                </span>
-                              </div>
-                            </th>
-                          ))}
+                          {/* Supplier columns: grouped 2-column header (Packaging + Logistics Cost) only for suppliers with packaging */}
+                          {logisticsSuppliers.map((sup) =>
+                            sup.hasPackaging ? (
+                              <th
+                                key={sup.name}
+                                colSpan={2}
+                                className="px-3 py-2 font-semibold text-center border-l-2 border-primary/25 border-b border-border bg-primary/[0.08]"
+                              >
+                                <div className="flex flex-col items-center gap-0.5">
+                                  <span
+                                    className="font-bold text-foreground text-xs truncate max-w-[260px]"
+                                    title={sup.name}
+                                  >
+                                    {sup.name}
+                                  </span>
+                                  <span className="text-[10px] font-normal text-muted-foreground">
+                                    <strong className="font-mono text-primary uppercase">
+                                      {sup.incoterms.join(" / ")}
+                                    </strong>{" "}
+                                    · €/tower
+                                  </span>
+                                </div>
+                              </th>
+                            ) : (
+                              <th
+                                key={sup.name}
+                                rowSpan={hasLogisticsPackagingColumn ? 2 : 1}
+                                className="px-3 py-2.5 font-semibold text-right border-l border-border min-w-[170px] align-middle"
+                              >
+                                <div className="flex flex-col items-end gap-0.5">
+                                  <span
+                                    className="font-bold text-foreground text-xs truncate max-w-[160px]"
+                                    title={sup.name}
+                                  >
+                                    {sup.name}
+                                  </span>
+                                  <span className="text-[10px] font-normal text-muted-foreground">
+                                    <strong className="font-mono text-primary uppercase">
+                                      {sup.incoterms.join(" / ")}
+                                    </strong>{" "}
+                                    · €/tower
+                                  </span>
+                                </div>
+                              </th>
+                            )
+                          )}
                         </tr>
+                        {hasLogisticsPackagingColumn && (
+                          <tr>
+                            {logisticsSuppliers
+                              .filter((sup) => sup.hasPackaging)
+                              .map((sup) => (
+                                <Fragment key={`${sup.name}-sub`}>
+                                  <th className="px-3 py-1.5 font-semibold text-right border-l-2 border-primary/25 bg-primary/[0.04] min-w-[135px]">
+                                    <div className="flex flex-col items-end gap-0.5">
+                                      <span className="text-[11px] text-foreground">Packaging</span>
+                                      <span className="text-[9px] font-normal text-muted-foreground">
+                                        APAC Sea Freight
+                                      </span>
+                                    </div>
+                                  </th>
+                                  <th className="px-3 py-1.5 font-semibold text-right border-l border-border bg-primary/[0.04] min-w-[165px]">
+                                    <div className="flex flex-col items-end gap-0.5">
+                                      <span className="text-[11px] text-foreground">Logistics Cost</span>
+                                      <span className="text-[9px] font-normal text-muted-foreground">
+                                        Total / tower (incl. pkg)
+                                      </span>
+                                    </div>
+                                  </th>
+                                </Fragment>
+                              ))}
+                          </tr>
+                        )}
                       </thead>
                       <tbody className="divide-y divide-border">
                         {filteredLogisticsDestinationEntries.length === 0 ? (
                           <tr>
                             <td
                               colSpan={
-                                logisticsSuppliers.length +
+                                logisticsSuppliers.reduce(
+                                  (acc, s) => acc + (s.hasPackaging ? 2 : 1),
+                                  0
+                                ) +
                                 3 +
-                                (hasLogisticsScopeColumn ? 1 : 0) +
-                                (hasLogisticsPackagingColumn ? 1 : 0)
+                                (hasLogisticsScopeColumn ? 1 : 0)
                               }
                               className="p-10 text-center text-muted-foreground"
                             >
@@ -6116,15 +6175,6 @@ function InternalsPriceListPage() {
                               return { sup, contract, sim };
                             });
 
-                            const rowTsPackagingEur = contractsForDest.reduce(
-                              (maxVal, c) => Math.max(maxVal, parseTsOnlyPackagingEur(c.notes)),
-                              0
-                            );
-                            const rowUsdPackaging = contractsForDest.reduce(
-                              (maxVal, c) => Math.max(maxVal, parseFixedPackagingUsd(c.notes)),
-                              0
-                            );
-
                             const validUnitCosts = supplierOffers
                               .filter((o) => o.sim && o.sim.unitCostEur !== null)
                               .map((o) => o.sim!.unitCostEur as number);
@@ -6168,80 +6218,86 @@ function InternalsPriceListPage() {
                                   </td>
                                 )}
 
-                                {/* Column 5 (conditional): APAC Packaging Cost */}
-                                {hasLogisticsPackagingColumn && (
-                                  <td className="px-3 py-2 text-right align-middle border-l border-border text-xs">
-                                    {rowUsdPackaging > 0 ? (
-                                      <div className="inline-flex items-center justify-end gap-1.5">
-                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-400">
-                                          IPPC
-                                        </span>
-                                        <span className="font-mono font-medium text-foreground">
-                                          ${rowUsdPackaging.toLocaleString("en-US", {
-                                            minimumFractionDigits: 2,
-                                            maximumFractionDigits: 2,
-                                          })}
-                                        </span>
-                                      </div>
-                                    ) : rowTsPackagingEur > 0 ? (
-                                      logisticsTowerType === "TS" ? (
+                                {/* Supplier Cells (optional supplier-specific Packaging sub-column + Logistics Cost cell) */}
+                                {supplierOffers.map(({ sup, contract, sim }) => {
+                                  const supTsPkgEur = contract
+                                    ? parseTsOnlyPackagingEur(contract.notes)
+                                    : 0;
+                                  const supUsdPkg = contract
+                                    ? parseFixedPackagingUsd(contract.notes)
+                                    : 0;
+
+                                  const packagingCell = sup.hasPackaging ? (
+                                    <td className="px-3 py-2 text-right align-middle border-l-2 border-primary/25 text-xs">
+                                      {supUsdPkg > 0 ? (
                                         <div className="inline-flex items-center justify-end gap-1.5">
-                                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-semibold bg-primary/10 text-primary">
-                                            TS
+                                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-400">
+                                            IPPC
                                           </span>
                                           <span className="font-mono font-medium text-foreground">
-                                            {rowTsPackagingEur.toLocaleString("en-US", {
+                                            ${supUsdPkg.toLocaleString("en-US", {
                                               minimumFractionDigits: 2,
                                               maximumFractionDigits: 2,
-                                            })}{" "}
-                                            €
+                                            })}
                                           </span>
                                         </div>
+                                      ) : supTsPkgEur > 0 ? (
+                                        logisticsTowerType === "TS" ? (
+                                          <div className="inline-flex items-center justify-end gap-1.5">
+                                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-semibold bg-primary/10 text-primary">
+                                              TS
+                                            </span>
+                                            <span className="font-mono font-medium text-foreground">
+                                              {supTsPkgEur.toLocaleString("en-US", {
+                                                minimumFractionDigits: 2,
+                                                maximumFractionDigits: 2,
+                                              })}{" "}
+                                              €
+                                            </span>
+                                          </div>
+                                        ) : (
+                                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
+                                            Exempt (TCS)
+                                          </span>
+                                        )
                                       ) : (
-                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
-                                          Exempt (TCS)
-                                        </span>
-                                      )
-                                    ) : (
-                                      <span className="text-muted-foreground/45 font-mono">—</span>
-                                    )}
-                                  </td>
-                                )}
+                                        <span className="text-muted-foreground/45 font-mono">—</span>
+                                      )}
+                                    </td>
+                                  ) : null;
 
-                                {/* Supplier Unit Cost Cells (EUR or native USD / Manual Quote) */}
-                                {supplierOffers.map(({ sup, contract, sim }) => {
                                   if (!contract || !sim) {
                                     return (
-                                      <td
-                                        key={sup.name}
-                                        className="px-3 py-2 text-right border-l border-border text-muted-foreground/45 font-mono text-xs"
-                                      >
-                                        —
-                                      </td>
+                                      <Fragment key={sup.name}>
+                                        {packagingCell}
+                                        <td className="px-3 py-2 text-right border-l border-border text-muted-foreground/45 font-mono text-xs">
+                                          —
+                                        </td>
+                                      </Fragment>
                                     );
                                   }
 
                                   if (sim.requiresManualQuote) {
                                     return (
-                                      <td
-                                        key={sup.name}
-                                        className="px-3 py-2 text-right border-l border-border align-middle bg-amber-500/[0.06]"
-                                      >
-                                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
-                                          Manual quote (&lt; {sim.minQtyRequired} lifts)
-                                        </span>
-                                      </td>
+                                      <Fragment key={sup.name}>
+                                        {packagingCell}
+                                        <td className="px-3 py-2 text-right border-l border-border align-middle bg-amber-500/[0.06]">
+                                          <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
+                                            Manual quote (&lt; {sim.minQtyRequired} lifts)
+                                          </span>
+                                        </td>
+                                      </Fragment>
                                     );
                                   }
 
                                   if (sim.unitCostEur === null && sim.unitCostNative === null) {
                                     return (
-                                      <td
-                                        key={sup.name}
-                                        className="px-3 py-2 text-right border-l border-border text-muted-foreground/45 font-mono text-xs"
-                                      >
-                                        —
-                                      </td>
+                                      <Fragment key={sup.name}>
+                                        {packagingCell}
+                                        <td className="px-3 py-2 text-right border-l border-border text-muted-foreground/45 font-mono text-xs">
+                                          —
+                                        </td>
+                                      </Fragment>
                                     );
                                   }
 
@@ -6253,76 +6309,78 @@ function InternalsPriceListPage() {
                                     sup.incoterms.length > 1 && Boolean(contract.incoterm);
 
                                   return (
-                                    <td
-                                      key={sup.name}
-                                      className={`px-3 py-2 text-right border-l border-border align-middle ${
-                                        sim.isZeroCostIncluded
-                                          ? "bg-emerald-500/[0.06]"
-                                          : isBest && hasMultipleOffers
-                                            ? "bg-emerald-500/10 dark:bg-emerald-950/25"
-                                            : ""
-                                      }`}
-                                    >
-                                      {sim.isZeroCostIncluded ? (
-                                        <div className="inline-flex items-center justify-end gap-1.5">
-                                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                                            Included
-                                          </span>
-                                          <span className="font-mono font-bold text-xs text-emerald-700 dark:text-emerald-400">
-                                            0.00 €
-                                          </span>
-                                        </div>
-                                      ) : sim.nativeCurrency === "USD" && sim.needsFxRate && sim.unitCostNative !== null ? (
-                                        <div className="inline-flex items-center justify-end gap-1.5">
-                                          {showIncotermTag && (
-                                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold uppercase bg-muted text-muted-foreground border border-border/70">
-                                              {contract.incoterm}
+                                    <Fragment key={sup.name}>
+                                      {packagingCell}
+                                      <td
+                                        className={`px-3 py-2 text-right border-l border-border align-middle ${
+                                          sim.isZeroCostIncluded
+                                            ? "bg-emerald-500/[0.06]"
+                                            : isBest && hasMultipleOffers
+                                              ? "bg-emerald-500/10 dark:bg-emerald-950/25"
+                                              : ""
+                                        }`}
+                                      >
+                                        {sim.isZeroCostIncluded ? (
+                                          <div className="inline-flex items-center justify-end gap-1.5">
+                                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                                              Included
                                             </span>
-                                          )}
-                                          <span className="font-mono font-semibold text-xs text-foreground">
-                                            ${sim.unitCostNative.toLocaleString("en-US", {
-                                              minimumFractionDigits: 2,
-                                              maximumFractionDigits: 2,
-                                            })}{" "}
-                                            USD
-                                          </span>
-                                        </div>
-                                      ) : (
-                                        <div className="inline-flex items-center justify-end gap-1.5">
-                                          {showIncotermTag && (
-                                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold uppercase bg-muted text-muted-foreground border border-border/70">
-                                              {contract.incoterm}
+                                            <span className="font-mono font-bold text-xs text-emerald-700 dark:text-emerald-400">
+                                              0.00 €
                                             </span>
-                                          )}
-                                          {isBest && hasMultipleOffers && (
-                                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-600 text-white">
-                                              Best
-                                            </span>
-                                          )}
-                                          {sim.nativeCurrency === "USD" && sim.unitCostNative !== null && (
-                                            <span className="font-mono text-[10px] text-muted-foreground">
-                                              (${sim.unitCostNative.toLocaleString("en-US", {
+                                          </div>
+                                        ) : sim.nativeCurrency === "USD" && sim.needsFxRate && sim.unitCostNative !== null ? (
+                                          <div className="inline-flex items-center justify-end gap-1.5">
+                                            {showIncotermTag && (
+                                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold uppercase bg-muted text-muted-foreground border border-border/70">
+                                                {contract.incoterm}
+                                              </span>
+                                            )}
+                                            <span className="font-mono font-semibold text-xs text-foreground">
+                                              ${sim.unitCostNative.toLocaleString("en-US", {
                                                 minimumFractionDigits: 2,
                                                 maximumFractionDigits: 2,
-                                              })})
+                                              })}{" "}
+                                              USD
                                             </span>
-                                          )}
-                                          <span
-                                            className={`font-mono font-semibold text-xs ${
-                                              isBest && hasMultipleOffers
-                                                ? "text-emerald-700 dark:text-emerald-400 font-bold"
-                                                : "text-foreground"
-                                            }`}
-                                          >
-                                            {(sim.unitCostEur ?? 0).toLocaleString("en-US", {
-                                              minimumFractionDigits: 2,
-                                              maximumFractionDigits: 2,
-                                            })}{" "}
-                                            €
-                                          </span>
-                                        </div>
-                                      )}
-                                    </td>
+                                          </div>
+                                        ) : (
+                                          <div className="inline-flex items-center justify-end gap-1.5">
+                                            {showIncotermTag && (
+                                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold uppercase bg-muted text-muted-foreground border border-border/70">
+                                                {contract.incoterm}
+                                              </span>
+                                            )}
+                                            {isBest && hasMultipleOffers && (
+                                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-600 text-white">
+                                                Best
+                                              </span>
+                                            )}
+                                            {sim.nativeCurrency === "USD" && sim.unitCostNative !== null && (
+                                              <span className="font-mono text-[10px] text-muted-foreground">
+                                                (${sim.unitCostNative.toLocaleString("en-US", {
+                                                  minimumFractionDigits: 2,
+                                                  maximumFractionDigits: 2,
+                                                })})
+                                              </span>
+                                            )}
+                                            <span
+                                              className={`font-mono font-semibold text-xs ${
+                                                isBest && hasMultipleOffers
+                                                  ? "text-emerald-700 dark:text-emerald-400 font-bold"
+                                                  : "text-foreground"
+                                              }`}
+                                            >
+                                              {(sim.unitCostEur ?? 0).toLocaleString("en-US", {
+                                                minimumFractionDigits: 2,
+                                                maximumFractionDigits: 2,
+                                              })}{" "}
+                                              €
+                                            </span>
+                                          </div>
+                                        )}
+                                      </td>
+                                    </Fragment>
                                   );
                                 })}
                               </tr>
