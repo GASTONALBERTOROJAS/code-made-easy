@@ -11,7 +11,7 @@ pr:
 variables:
   nodeVersion: "24.x"
   agentPool: "pool-vega-mdp-vega-agent-sdc-001"
-  azureServiceConnectionDev: "sc-vega-agent-noprod"
+  azureServiceConnectionDev: "sc-ado-vega-dev"
   webAppNameDev: "wa-vega-dev-sdc-001"
   artifactName: "vega-erp-drop"
 
@@ -37,6 +37,9 @@ stages:
 
           - script: npm run typecheck
             displayName: "TypeScript typecheck"
+
+          - script: npm test
+            displayName: "Run regression tests"
 
           - script: npm run build
             displayName: "Build client and SSR bundles"

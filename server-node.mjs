@@ -85,6 +85,21 @@ const httpServer = http.createServer(async (req, res) => {
     const host = (Array.isArray(rawHost) ? rawHost[0] : rawHost).split(",")[0].trim();
     const requestUrl = new URL(req.url || "/", `${proto}://${host}`);
 
+    if (requestUrl.pathname === "/health" && (req.method === "GET" || req.method === "HEAD")) {
+      const body = JSON.stringify({
+        status: "ok",
+        service: "vega-erp",
+        timestamp: new Date().toISOString(),
+      });
+      res.writeHead(200, {
+        "content-type": "application/json; charset=utf-8",
+        "content-length": Buffer.byteLength(body),
+        "cache-control": "no-store",
+      });
+      res.end(req.method === "HEAD" ? undefined : body);
+      return;
+    }
+
     if (tryServeStatic(req, res, requestUrl.pathname)) {
       return;
     }
