@@ -57,7 +57,15 @@ import {
   extendRfqValidity,
   getRfqAuditLogs,
   retrieveLatestRfqDrawings,
+  getRfqQuoteVersions,
+  getSubmittedQuotationsOverview,
+  requestRevisedQuote,
 } from "@/functions/conversion-rfqs";
+import type { RfqQuotationVersionRecord } from "@/lib/rfq-quote-versions";
+import {
+  SubmittedQuotationsOverviewTable,
+  RfqQuotationVersionsInspector,
+} from "@/components/conversion/submitted-quotations-panel";
 import { useRole } from "@/lib/role";
 import { useNotifications } from "@/lib/hooks/use-notifications";
 import { notifyMissingDirectBuyPrices } from "@/functions/direct-buy-price-requests";
@@ -383,6 +391,7 @@ interface Rfq {
   drawingSummary?: string | null;
   isSnapshotFrozen?: boolean;
   catalogUpdateAlert?: RfqCatalogUpdateAlert;
+  quoteVersionCount?: number;
 }
 
 interface Project {
@@ -1667,16 +1676,54 @@ function ConversionPage() {
   const [portalFlangeCurrency, setPortalFlangeCurrency] = useState<string>("EUR");
   const [portalFlangeFxRate, setPortalFlangeFxRate] = useState<number>(1.0);
 
-  // Audit Logs State
+  // Audit Logs & Quotation Versions State
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [selectedRfqVersions, setSelectedRfqVersions] = useState<RfqQuotationVersionRecord[]>([]);
+  const [isLoadingRfqVersions, setIsLoadingRfqVersions] = useState(false);
+  const [selectedRfqDetailTab, setSelectedRfqDetailTab] = useState<string>("overview");
+  const [selectedVersionNumber, setSelectedVersionNumber] = useState<number | null>(null);
+  const pendingInspectVersionRef = useRef<number | null>(null);
+  const [showSubmittedQuotesView, setShowSubmittedQuotesView] = useState(false);
+  const [submittedQuotations, setSubmittedQuotations] = useState<RfqQuotationVersionRecord[]>([]);
+  const [isLoadingSubmittedQuotes, setIsLoadingSubmittedQuotes] = useState(false);
+  const [isRequestRevisionModalOpen, setIsRequestRevisionModalOpen] = useState(false);
+  const [revisionDaysInput, setRevisionDaysInput] = useState("7");
+  const [revisionReasonInput, setRevisionReasonInput] = useState("");
+  const [isRequestingRevision, setIsRequestingRevision] = useState(false);
 
   useEffect(() => {
     if (selectedRfq) {
       getRfqAuditLogs({ data: { rfqId: selectedRfq.id } }).then(setAuditLogs);
+      setIsLoadingRfqVersions(true);
+      const targetVer = pendingInspectVersionRef.current;
+      pendingInspectVersionRef.current = null;
+      if (targetVer !== null) {
+        setSelectedRfqDetailTab("versions");
+        setSelectedVersionNumber(targetVer);
+      } else {
+        setSelectedRfqDetailTab("overview");
+        setSelectedVersionNumber(null);
+      }
+      getRfqQuoteVersions({ data: { rfqId: selectedRfq.id } })
+        .then((vers) => setSelectedRfqVersions(vers))
+        .catch(() => setSelectedRfqVersions([]))
+        .finally(() => setIsLoadingRfqVersions(false));
     } else {
       setAuditLogs([]);
+      setSelectedRfqVersions([]);
+      setSelectedVersionNumber(null);
+      setSelectedRfqDetailTab("overview");
     }
   }, [selectedRfq]);
+
+  useEffect(() => {
+    if (!showSubmittedQuotesView) return;
+    setIsLoadingSubmittedQuotes(true);
+    getSubmittedQuotationsOverview()
+      .then((rows) => setSubmittedQuotations(rows))
+      .catch(() => setSubmittedQuotations([]))
+      .finally(() => setIsLoadingSubmittedQuotes(false));
+  }, [showSubmittedQuotesView, rfqs]);
 
   // Email Dispatch & GSM Validity Extension State
   const { currentUser } = useRole();
@@ -5560,18 +5607,25 @@ function ConversionPage() {
 
             const awardedCount = allRfqs.filter((r) => r.status === "Adjudicado").length;
             const draftRfqsCount = allRfqs.filter((r) => r.status === "Borrador").length;
+            const submittedQuotesRfqCount = allRfqs.filter(
+              (r) =>
+                (r.quoteVersionCount ?? 0) > 0 ||
+                Boolean(r.submittedAt) ||
+                r.status === "Cotizado" ||
+                r.status === "Adjudicado"
+            ).length;
 
             return (
               <>
                 {/* 1. COMPACT KPI & FILTER STRIP */}
                 <div className="flex flex-wrap items-center justify-between gap-2 p-1.5 px-3 rounded-lg border border-border/80 bg-muted/20 backdrop-blur-sm shrink-0">
                   {/* Status Pills */}
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1 flex-wrap">
                     <button
                       type="button"
-                      onClick={() => { setRfqFilter("all"); setFilterStatus("all"); }}
+                      onClick={() => { setShowSubmittedQuotesView(false); setRfqFilter("all"); setFilterStatus("all"); }}
                       className={`h-7 px-2.5 rounded-md text-xs font-medium transition-all ${
-                        rfqFilter === "all" && filterStatus === "all"
+                        !showSubmittedQuotesView && rfqFilter === "all" && filterStatus === "all"
                           ? "bg-primary text-primary-foreground shadow-xs font-semibold"
                           : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
                       }`}
@@ -5580,9 +5634,9 @@ function ConversionPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => { setRfqFilter("pending"); setFilterStatus("all"); }}
+                      onClick={() => { setShowSubmittedQuotesView(false); setRfqFilter("pending"); setFilterStatus("all"); }}
                       className={`h-7 px-2.5 rounded-md text-xs font-medium transition-all ${
-                        rfqFilter === "pending"
+                        !showSubmittedQuotesView && rfqFilter === "pending"
                           ? "bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 font-semibold"
                           : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
                       }`}
@@ -5591,9 +5645,9 @@ function ConversionPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => { setRfqFilter("all"); setFilterStatus("Cotizado"); }}
+                      onClick={() => { setShowSubmittedQuotesView(false); setRfqFilter("all"); setFilterStatus("Cotizado"); }}
                       className={`h-7 px-2.5 rounded-md text-xs font-medium transition-all ${
-                        filterStatus === "Cotizado"
+                        !showSubmittedQuotesView && filterStatus === "Cotizado"
                           ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 font-semibold"
                           : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
                       }`}
@@ -5602,9 +5656,9 @@ function ConversionPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => { setRfqFilter("all"); setFilterStatus("Adjudicado"); }}
+                      onClick={() => { setShowSubmittedQuotesView(false); setRfqFilter("all"); setFilterStatus("Adjudicado"); }}
                       className={`h-7 px-2.5 rounded-md text-xs font-medium transition-all ${
-                        filterStatus === "Adjudicado"
+                        !showSubmittedQuotesView && filterStatus === "Adjudicado"
                           ? "bg-primary/20 text-primary border border-primary/30 font-semibold"
                           : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
                       }`}
@@ -5613,14 +5667,27 @@ function ConversionPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => { setRfqFilter("all"); setFilterStatus("Borrador"); }}
+                      onClick={() => { setShowSubmittedQuotesView(false); setRfqFilter("all"); setFilterStatus("Borrador"); }}
                       className={`h-7 px-2.5 rounded-md text-xs font-medium transition-all ${
-                        filterStatus === "Borrador"
+                        !showSubmittedQuotesView && filterStatus === "Borrador"
                           ? "bg-purple-500/20 text-purple-600 dark:text-purple-400 border border-purple-500/30 font-semibold"
                           : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
                       }`}
                     >
                       Drafts ({draftRfqsCount})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowSubmittedQuotesView(true)}
+                      className={`h-7 px-2.5 rounded-md text-xs font-medium transition-all flex items-center gap-1.5 ${
+                        showSubmittedQuotesView
+                          ? "bg-[#0D3A6B] text-white shadow-xs font-semibold"
+                          : "text-[#0D3A6B] dark:text-blue-300 border border-[#0D3A6B]/30 hover:bg-[#0D3A6B]/10"
+                      }`}
+                      title="Overview of all officially submitted supplier quotations and retained previous versions"
+                    >
+                      <History className="h-3.5 w-3.5" />
+                      <span>Submitted Quotes ({submittedQuotesRfqCount})</span>
                     </button>
                   </div>
 
@@ -5698,7 +5765,23 @@ function ConversionPage() {
                   </div>
                 </div>
 
-                {/* 2. MAIN TABLE CARD (Fills 100% remaining viewport height) */}
+                {/* 2. MAIN TABLE CARD OR SUBMITTED QUOTATIONS OVERVIEW */}
+                {showSubmittedQuotesView ? (
+                  <SubmittedQuotationsOverviewTable
+                    versions={submittedQuotations}
+                    loading={isLoadingSubmittedQuotes}
+                    searchQuery={filterProject}
+                    onInspectVersion={(rfqId, versionNumber) => {
+                      const targetRfq = rfqs.find((r) => r.id === rfqId);
+                      if (!targetRfq) {
+                        toast.error(`RFQ ${rfqId} not found in current list.`);
+                        return;
+                      }
+                      pendingInspectVersionRef.current = versionNumber;
+                      setSelectedRfq(targetRfq);
+                    }}
+                  />
+                ) : (
                 <Card className="flex-1 min-h-0 flex flex-col bg-card/60 border border-border/80 shadow-sm rounded-lg overflow-hidden">
                   <div className="flex-1 min-h-0 overflow-y-auto">
                     <Table className="relative w-full border-collapse">
@@ -6583,6 +6666,7 @@ function ConversionPage() {
                     </div>
                   </div>
                 </Card>
+                )}
               </>
             );
           })()}
@@ -7013,7 +7097,11 @@ function ConversionPage() {
             </div>
 
             {/* Tabbed Content Area (Eliminates long vertical scroll) */}
-            <Tabs defaultValue="overview" className="flex-1 flex flex-col min-h-0">
+            <Tabs
+              value={selectedRfqDetailTab}
+              onValueChange={setSelectedRfqDetailTab}
+              className="flex-1 flex flex-col min-h-0"
+            >
               <div className="px-6 pt-2.5 border-b border-border/60 bg-background shrink-0">
                 <TabsList className="h-9 bg-muted/60 p-1 gap-1">
                   <TabsTrigger value="overview" className="text-xs h-7 px-3.5">
@@ -7024,6 +7112,18 @@ function ConversionPage() {
                   </TabsTrigger>
                   <TabsTrigger value="conversion" className="text-xs h-7 px-3.5">
                     Conversion Breakdown
+                  </TabsTrigger>
+                  <TabsTrigger value="versions" className="text-xs h-7 px-3.5 gap-1.5">
+                    <History className="h-3.5 w-3.5" />
+                    <span>Quotation Versions</span>
+                    {selectedRfqVersions.length > 0 && (
+                      <Badge
+                        variant="outline"
+                        className="text-[9px] h-4 px-1 font-mono bg-[#0D3A6B]/10 text-[#0D3A6B] dark:text-blue-300 border-[#0D3A6B]/30"
+                      >
+                        {selectedRfqVersions.length}
+                      </Badge>
+                    )}
                   </TabsTrigger>
                 </TabsList>
               </div>
@@ -7700,6 +7800,16 @@ function ConversionPage() {
                 })()}
               </div>
               </TabsContent>
+
+              {/* TAB 4: RETAINED QUOTATION VERSIONS */}
+              <TabsContent value="versions" className="flex-1 overflow-y-auto p-6 m-0 space-y-4">
+                <RfqQuotationVersionsInspector
+                  versions={selectedRfqVersions}
+                  loading={isLoadingRfqVersions}
+                  selectedVersionNumber={selectedVersionNumber}
+                  onSelectVersionNumber={setSelectedVersionNumber}
+                />
+              </TabsContent>
             </Tabs>
 
             <SheetFooter className="px-6 py-4 border-t border-border bg-muted/10 shrink-0 flex flex-wrap gap-2 justify-between">
@@ -7751,6 +7861,23 @@ function ConversionPage() {
                     Expires: {selectedRfq.tokenExpiresAt.slice(0, 10)}
                   </span>
                 )}
+                {selectedRfqVersions.length > 0 &&
+                  selectedRfq.status !== "Adjudicado" &&
+                  selectedRfq.status !== "Borrador" && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        setRevisionDaysInput("7");
+                        setRevisionReasonInput("");
+                        setIsRequestRevisionModalOpen(true);
+                      }}
+                      className="border-[#0D3A6B]/40 text-[#0D3A6B] dark:text-blue-300 hover:bg-[#0D3A6B]/10 text-xs h-9 px-3.5 rounded-lg flex items-center gap-1.5 font-semibold"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Request Revised Quote (v{selectedRfqVersions.length + 1})
+                    </Button>
+                  )}
                 {selectedRfq.status === "En Revisión" && (
                   <Button
                     onClick={async () => {
@@ -8486,6 +8613,117 @@ function ConversionPage() {
             >
               <Clock className="h-3.5 w-3.5 mr-1.5" />
               {isExtendingValidity ? "Extending..." : "Confirm Validity Extension"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* DIALOG: REQUEST REVISED QUOTE (BAFO / NEXT VERSION) */}
+      <Dialog open={isRequestRevisionModalOpen} onOpenChange={setIsRequestRevisionModalOpen}>
+        <DialogContent className="sm:max-w-md bg-background border-border text-foreground">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <RotateCcw className="h-4 w-4 text-[#0D3A6B] dark:text-blue-400" />
+              Request Revised Quotation
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Reopen the Supplier Portal for <strong>{selectedRfq?.manufacturer}</strong> on{" "}
+              <span className="font-mono">{selectedRfq?.id}</span>. Version{" "}
+              <strong>v{selectedRfqVersions.length}</strong> stays preserved and immutable;{" "}
+              <strong>v{selectedRfqVersions.length + 1}</strong> is only created if and when the
+              supplier officially submits a revised offer.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2 text-xs">
+            <div className="space-y-1">
+              <label className="font-semibold text-foreground block">
+                Portal Submission Window (Days)
+              </label>
+              <Input
+                type="number"
+                min={1}
+                max={60}
+                value={revisionDaysInput}
+                onChange={(e) => setRevisionDaysInput(e.target.value)}
+                className="h-8 text-xs font-mono"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="font-semibold text-foreground block">
+                Revision Note / Instructions to Supplier (optional)
+              </label>
+              <Input
+                value={revisionReasonInput}
+                onChange={(e) => setRevisionReasonInput(e.target.value)}
+                placeholder="e.g. BAFO round — review conversion rates and delivery schedule"
+                className="h-8 text-xs"
+              />
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsRequestRevisionModalOpen(false)}
+              disabled={isRequestingRevision}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={isRequestingRevision || !selectedRfq}
+              onClick={async () => {
+                if (!selectedRfq) return;
+                const days = Math.max(1, Math.min(60, Math.round(Number(revisionDaysInput) || 7)));
+                setIsRequestingRevision(true);
+                try {
+                  const res = await requestRevisedQuote({
+                    data: {
+                      rfqId: selectedRfq.id,
+                      additionalDays: days,
+                      reason: revisionReasonInput.trim() || undefined,
+                      origin: typeof window !== "undefined" ? window.location.origin : undefined,
+                      requestedBy: currentUser?.name || "Nordex Conversion GSM",
+                    },
+                  });
+                  setRfqs((prev) =>
+                    prev.map((r) =>
+                      r.id === selectedRfq.id
+                        ? {
+                            ...r,
+                            status: "En Re-negociación",
+                            submittedAt: null,
+                            tokenExpiresAt: res.newExpiresAt,
+                          }
+                        : r
+                    )
+                  );
+                  setSelectedRfq({
+                    ...selectedRfq,
+                    status: "En Re-negociación",
+                    submittedAt: null,
+                    tokenExpiresAt: res.newExpiresAt,
+                  });
+                  getRfqAuditLogs({ data: { rfqId: selectedRfq.id } }).then(setAuditLogs);
+                  toast.success(
+                    `Portal reopened for revised quotation (v${res.retainedVersionCount} retained; deadline ${res.newExpiresAt.slice(0, 10)}).${
+                      res.emailSent ? " Supplier notified via email." : ""
+                    }`
+                  );
+                  setIsRequestRevisionModalOpen(false);
+                } catch (err: unknown) {
+                  toast.error(
+                    "Could not request revised quote: " +
+                      (err instanceof Error ? err.message : String(err))
+                  );
+                } finally {
+                  setIsRequestingRevision(false);
+                }
+              }}
+              className="bg-[#0D3A6B] hover:bg-[#0A2E55] text-white font-semibold"
+            >
+              <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
+              {isRequestingRevision ? "Reopening..." : "Reopen Portal for Revised Quote"}
             </Button>
           </DialogFooter>
         </DialogContent>

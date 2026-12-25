@@ -45,6 +45,14 @@ import {
   resolveTowerDrawingsByModelNames,
   type TowerDrawingResolution,
 } from "@/server/tower-drawings";
+import {
+  backfillLegacySubmittedQuotations,
+  getQuoteVersionCountsByRfqId,
+  listAllSubmittedQuotationVersions,
+  listQuoteVersionsForRfq,
+  recordSubmittedQuotationVersion,
+} from "@/server/rfq-quote-versions";
+import type { RfqQuotationVersionRecord } from "@/lib/rfq-quote-versions";
 import { loadMtfPlateWeightsMap, resolveMtfPlateWeight } from "@/server/steel-mtf-weights";
 import {
   computeDefaultGrossSteel,
@@ -178,6 +186,10 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
 
   const bomItems = await db.select().from(dbConversionRfqBomItems);
   const convItems = await db.select().from(dbConversionRfqConversionItems);
+  await backfillLegacySubmittedQuotations().catch(() => 0);
+  const quoteVersionCounts = await getQuoteVersionCountsByRfqId().catch(
+    () => new Map<string, number>()
+  );
 
   const allModelNames = Array.from(
     new Set(rfqs.flatMap((rfq) => extractModelNamesFromRfqModelString(rfq.model)))
@@ -301,6 +313,7 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
       (rfq.additionalCosts as AdditionalCostItem[] | null | undefined) ?? []
     ),
     proposedSchedule: (rfq.proposedSchedule as SupplierScheduleProposal | null) ?? null,
+    quoteVersionCount: quoteVersionCounts.get(rfq.id) ?? 0,
     };
   });
 });
@@ -862,16 +875,69 @@ export const submitRfqPortalQuote = createServerFn({ method: "POST" })
       }
     }
   
+    const updatedConvItems = await db
+      .select()
+      .from(dbConversionRfqConversionItems)
+      .where(eq(dbConversionRfqConversionItems.rfqId, data.rfqId))
+      .orderBy(asc(dbConversionRfqConversionItems.sortOrder));
+
+    const recordedVer = await recordSubmittedQuotationVersion({
+      rfqId: data.rfqId,
+      submittedAtIso: new Date().toISOString(),
+      submittedBy: "Nordex Supply Chain (Internal Simulator)",
+      submissionSource: "internal_simulator",
+      revisionNote: "Submitted via Internal Quotation Simulator",
+      supplierErpRef: rfq.supplierErpRef ?? null,
+      offeredIncoterm: data.offeredIncoterm ?? rfq.offeredIncoterm ?? null,
+      conversionCurrency: data.conversionCurrency ?? rfq.conversionCurrency ?? "EUR",
+      conversionTargetCurrency:
+        data.conversionTargetCurrency ?? rfq.conversionTargetCurrency ?? "EUR",
+      conversionExchangeRate:
+        data.conversionExchangeRate ?? rfq.conversionExchangeRate ?? 1.0,
+      flangeCurrency: data.flangeCurrency ?? rfq.flangeCurrency ?? "EUR",
+      flangeExchangeRate: data.flangeExchangeRate ?? rfq.flangeExchangeRate ?? 1.0,
+      quoteValidityDays: rfq.quoteValidityDays ?? null,
+      quoteValidUntil: rfq.quoteValidUntil ?? null,
+      directBuyTotal,
+      handlingFeeAmount,
+      conversionTotal,
+      towerCost,
+      totalLandedCost,
+      conversionItems: updatedConvItems.map((c) => ({
+        name: c.name,
+        cost: Number(c.cost) || 0,
+        comments: c.comments ?? null,
+      })),
+      additionalCosts: sanitizeAdditionalCosts(
+        (rfq.additionalCosts as AdditionalCostItem[] | null | undefined) ?? []
+      ),
+      internalsContracts: rfq.internalsContracts,
+      proposedSchedule: (rfq.proposedSchedule as SupplierScheduleProposal | null) ?? null,
+      grossSteelTonnage:
+        data.grossSteelTonnage !== undefined && data.grossSteelTonnage !== null
+          ? Number(data.grossSteelTonnage)
+          : rfq.grossSteelTonnage ?? null,
+      hasDiscount: Boolean(data.hasDiscount ?? rfq.hasDiscount),
+      discountTerms: data.discountTerms ?? rfq.discountTerms ?? null,
+      steelTariff: data.steelTariff ?? rfq.steelTariff ?? null,
+      project: rfq.project || "Unknown Project",
+      manufacturer: rfq.manufacturerName || "Unknown Supplier",
+      model: rfq.model || "Unknown Model",
+      qty: Number(rfq.qty) || 1,
+      drawingSnapshot: (rfq.drawingSnapshot as RfqDrawingSnapshot | null) ?? null,
+      tcoSnapshot: rfq.tcoSnapshot ?? null,
+    });
+
     await db.insert(dbConversionRfqAuditLog).values({
       id: crypto.randomUUID(),
       rfqId: data.rfqId,
-      action: "Internal Simulator Quotation",
-      newValue: `Status: Under Review (Landed Cost: €${Math.round(totalLandedCost).toLocaleString()})`,
+      action: `Internal Simulator Quotation (v${recordedVer.versionNumber})`,
+      newValue: `Status: Under Review · v${recordedVer.versionNumber} (Landed Cost: €${Math.round(totalLandedCost).toLocaleString()})`,
       justification: "Quotation entered with standardized Landed Cost and Handling Fee calculation",
       userName: "Nordex Supply Chain"
     });
 
-    return { success: true };
+    return { success: true, versionNumber: recordedVer.versionNumber };
   });
 
 export const updateRfqStatus = createServerFn({ method: "POST" }).inputValidator((d: { rfqId: string; status: string; rejectionReason?: string; capable?: boolean; awardedQty?: number; justification?: string }) => d).handler(async ({ data }) => {
@@ -2312,17 +2378,84 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
       .where(eq(dbConversionRfqs.id, rfq.id));
       
     await syncPortalConversionItems(rfq.id, data.conversionItems);
-    
+
     const isBaselineAcceptance = Boolean(rfq.prefillMatchTier && data.conversionItems.length > 0);
     const justificationText = isBaselineAcceptance
       ? `Supplier accepted the pre-filled baseline quotation (${rfq.prefillMatchTier === 'cra' ? 'CRA Agreement' : 'Historical SPOT'}) in the Supplier Portal (Incoterm FCA)`
       : "Supplier submitted their costs via the Supplier Portal";
-    
+
+    const recordedVer = await recordSubmittedQuotationVersion({
+      rfqId: rfq.id,
+      submittedAtIso,
+      submittedBy:
+        data.submittedCopyEmail?.trim() ||
+        rfq.dispatchedToEmail ||
+        rfq.manufacturerName ||
+        "Supplier (External)",
+      submissionSource: "supplier_portal",
+      revisionNote: isBaselineAcceptance
+        ? `Baseline accepted (${rfq.prefillMatchTier === "cra" ? "CRA" : "Historical SPOT"})`
+        : "Submitted via Supplier Portal",
+      supplierErpRef: data.supplierErpRef ?? rfq.supplierErpRef ?? null,
+      offeredIncoterm: data.offeredIncoterm ?? rfq.offeredIncoterm ?? null,
+      conversionCurrency: data.conversionCurrency ?? rfq.conversionCurrency ?? "EUR",
+      conversionTargetCurrency:
+        data.conversionTargetCurrency ?? rfq.conversionTargetCurrency ?? "EUR",
+      conversionExchangeRate:
+        data.conversionExchangeRate !== undefined && data.conversionExchangeRate !== null
+          ? Number(data.conversionExchangeRate)
+          : rfq.conversionExchangeRate ?? 1.0,
+      flangeCurrency: data.flangeCurrency ?? rfq.flangeCurrency ?? "EUR",
+      flangeExchangeRate:
+        data.flangeExchangeRate !== undefined && data.flangeExchangeRate !== null
+          ? Number(data.flangeExchangeRate)
+          : rfq.flangeExchangeRate ?? 1.0,
+      quoteValidityDays: validDays,
+      quoteValidUntil,
+      directBuyTotal,
+      handlingFeeAmount,
+      conversionTotal,
+      towerCost,
+      totalLandedCost,
+      conversionItems: data.conversionItems.map((it, idx) => ({
+        name: it.name || `Operation ${idx + 1}`,
+        category: it.category ?? null,
+        localCost: it.localCost !== undefined ? Number(it.localCost) : null,
+        cost: Number(it.cost) || 0,
+        comments: it.comments ?? null,
+        isDynamicOther: Boolean(it.isDynamicOther),
+      })),
+      additionalCosts: sanitizedAdditionalCosts,
+      internalsContracts:
+        Array.isArray(data.internalsContracts) && data.internalsContracts.length > 0
+          ? data.internalsContracts
+          : rfq.internalsContracts,
+      proposedSchedule:
+        data.proposedSchedule !== undefined
+          ? data.proposedSchedule
+          : (rfq.proposedSchedule as SupplierScheduleProposal | null) ?? null,
+      grossSteelTonnage:
+        data.grossSteelTonnage !== undefined && data.grossSteelTonnage !== null
+          ? Number(data.grossSteelTonnage)
+          : rfq.grossSteelTonnage ?? null,
+      hasDiscount: Boolean(data.hasDiscount ?? rfq.hasDiscount),
+      discountTerms: data.discountTerms ?? rfq.discountTerms ?? null,
+      steelTariff: data.steelTariff ?? rfq.steelTariff ?? null,
+      project: rfq.project || "Unknown Project",
+      manufacturer: rfq.manufacturerName || "Unknown Supplier",
+      model: rfq.model || "Unknown Model",
+      qty: Number(rfq.qty) || 1,
+      drawingSnapshot: (rfq.drawingSnapshot as RfqDrawingSnapshot | null) ?? null,
+      tcoSnapshot: rfq.tcoSnapshot ?? null,
+    });
+
     await db.insert(dbConversionRfqAuditLog).values({
       id: crypto.randomUUID(),
       rfqId: rfq.id,
-      action: isBaselineAcceptance ? "Baseline Accepted (External Portal)" : "Quotation Received (External Portal)",
-      newValue: `Status: Quoted (Landed Cost: €${Math.round(totalLandedCost).toLocaleString()})`,
+      action: isBaselineAcceptance
+        ? `Baseline Accepted (v${recordedVer.versionNumber} · External Portal)`
+        : `Quotation Received (v${recordedVer.versionNumber} · External Portal)`,
+      newValue: `Status: Quoted · v${recordedVer.versionNumber} (Landed Cost: €${Math.round(totalLandedCost).toLocaleString()})`,
       justification: justificationText,
       userName: "Supplier (External)"
     });
@@ -2720,5 +2853,148 @@ export const retrieveLatestRfqDrawings = createServerFn({ method: "POST" })
       snapshot: freshSnapshot,
       refreshed: true,
       isFrozen: false,
+    };
+  });
+
+const rfqQuoteVersionsInputSchema = z.object({
+  rfqId: z.string().min(1),
+});
+
+export type RfqQuoteVersionsInput = z.infer<typeof rfqQuoteVersionsInputSchema>;
+
+export const getRfqQuoteVersions = createServerFn({ method: "GET" })
+  .inputValidator((d: RfqQuoteVersionsInput) => rfqQuoteVersionsInputSchema.parse(d))
+  .handler(async ({ data }): Promise<RfqQuotationVersionRecord[]> => {
+    return listQuoteVersionsForRfq(data.rfqId);
+  });
+
+export const getSubmittedQuotationsOverview = createServerFn({ method: "GET" }).handler(
+  async (): Promise<RfqQuotationVersionRecord[]> => {
+    return listAllSubmittedQuotationVersions();
+  }
+);
+
+const requestRevisedQuoteSchema = z.object({
+  rfqId: z.string().min(1),
+  additionalDays: z.number().int().min(1).max(60).default(7),
+  reason: z.string().max(600).optional(),
+  origin: z.string().optional(),
+  requestedBy: z.string().min(1).max(120).default("Nordex Conversion GSM"),
+});
+
+export type RequestRevisedQuoteInput = z.infer<typeof requestRevisedQuoteSchema>;
+
+export interface RequestRevisedQuoteResult {
+  success: boolean;
+  rfqId: string;
+  retainedVersionCount: number;
+  newExpiresAt: string;
+  magicLink: string;
+  emailSent: boolean;
+  recipients: string[];
+}
+
+/**
+ * Re-opens the supplier portal for a revised quotation round (e.g. BAFO) while retaining
+ * all previously submitted versions (v1, v2...) intact and immutable.
+ * Does NOT create a new version row — a new version is only recorded when the supplier submits.
+ */
+export const requestRevisedQuote = createServerFn({ method: "POST" })
+  .inputValidator((d: RequestRevisedQuoteInput) => requestRevisedQuoteSchema.parse(d))
+  .handler(async ({ data }): Promise<RequestRevisedQuoteResult> => {
+    await ensureQuoteEmailColumns();
+    const rfqRows = await db
+      .select()
+      .from(dbConversionRfqs)
+      .where(eq(dbConversionRfqs.id, data.rfqId))
+      .limit(1);
+    const rfq = rfqRows[0];
+    if (!rfq) throw new Error("RFQ not found");
+    if (rfq.status === "Adjudicado") {
+      throw new Error("Cannot request a revised quotation on an already awarded RFQ.");
+    }
+
+    const existingVersions = await listQuoteVersionsForRfq(rfq.id);
+    if (existingVersions.length === 0) {
+      throw new Error(
+        "A revised quotation can only be requested after the supplier has submitted at least one official quotation."
+      );
+    }
+
+    const token = rfq.accessToken || crypto.randomUUID();
+    const newExpiry = new Date();
+    newExpiry.setDate(newExpiry.getDate() + data.additionalDays);
+    const newExpiryIso = newExpiry.toISOString();
+    const reasonText =
+      data.reason?.trim() || "Revised quotation round requested by Nordex Procurement";
+
+    await db
+      .update(dbConversionRfqs)
+      .set({
+        accessToken: token,
+        tokenExpiresAt: newExpiryIso,
+        submittedAt: null,
+        status: "En Re-negociación",
+        extensionRequestStatus: null,
+      })
+      .where(eq(dbConversionRfqs.id, rfq.id));
+
+    await db.insert(dbConversionRfqAuditLog).values({
+      id: crypto.randomUUID(),
+      rfqId: rfq.id,
+      action: `Revised Quotation Requested (v${existingVersions.length} retained)`,
+      previousValue: `Status: ${rfq.status} (v${existingVersions.length})`,
+      newValue: `Status: Under Negotiation · Portal reopened until ${newExpiryIso.slice(0, 10)}`,
+      justification: reasonText,
+      userName: data.requestedBy,
+    });
+
+    const recipients = await resolveManufacturerEmails(rfq.manufacturerId, [
+      rfq.dispatchedToEmail,
+      rfq.submittedCopyEmail,
+    ]);
+    const appOrigin = (data.origin || process.env.APP_URL || "http://localhost:8080").replace(
+      /\/+$/,
+      ""
+    );
+    const magicLink = `${appOrigin}/portal/quote?token=${token}`;
+    let emailSent = false;
+
+    if (recipients.length > 0) {
+      const deadlineLabel = newExpiryIso.slice(0, 10);
+      const mailRes = await sendMailWithFallback({
+        to: recipients.join(", "),
+        subject: `Nordex RFQ Revised Quotation Request — ${rfq.project || rfq.id} (Deadline: ${deadlineLabel})`,
+        html: `
+          <div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;border:1px solid #CBD5E1;border-radius:10px;overflow:hidden;">
+            <div style="background:#0D3A6B;color:#FFFFFF;padding:20px 24px;">
+              <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#93C5FD;">Nordex Global Supply Chain</div>
+              <h2 style="margin:6px 0 0;font-size:18px;">Revised Quotation Requested (Next Round)</h2>
+            </div>
+            <div style="padding:22px 24px;color:#0F172A;font-size:14px;line-height:1.55;">
+              <p>Dear <strong>${rfq.manufacturerName || "Partner"}</strong> Team,</p>
+              <p>Nordex has reopened the quotation portal for project <strong>${rfq.project || rfq.id}</strong> (RFQ <code>${rfq.id}</code>) so you can submit a revised offer. Your previous quotation (<strong>v${existingVersions.length}</strong>) has been preserved for audit traceability.</p>
+              <p style="margin:12px 0;padding:10px 14px;background:#F8FAFC;border-left:3px solid #0D3A6B;font-size:13px;color:#334155;"><strong>Note from Nordex:</strong> ${reasonText}</p>
+              <p><strong>Submission Deadline:</strong> ${deadlineLabel}</p>
+              <p style="margin:20px 0;">
+                <a href="${magicLink}" style="display:inline-block;padding:11px 20px;background:#0D3A6B;color:#FFFFFF;text-decoration:none;border-radius:6px;font-weight:600;">
+                  Open Nordex Quotation Portal
+                </a>
+              </p>
+            </div>
+          </div>
+        `,
+      });
+      emailSent = mailRes.sent;
+    }
+
+    return {
+      success: true,
+      rfqId: rfq.id,
+      retainedVersionCount: existingVersions.length,
+      newExpiresAt: newExpiryIso,
+      magicLink,
+      emailSent,
+      recipients,
     };
   });

@@ -1,5 +1,6 @@
 import { pgTable, pgSchema, text, bigint, integer, date, boolean, real, doublePrecision, unique, timestamp, jsonb, numeric } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
+import type { RfqQuoteVersionSnapshot } from "../../lib/rfq-quote-versions"
 
 export const schema03Entrega = pgSchema("03_entrega");
 export const schema02Procesado = pgSchema("02_procesado");
@@ -1022,6 +1023,35 @@ export const dbConversionRfqAuditLog = schema03Entrega.table("db_conversion_rfq_
   justification: text("justification").notNull(), // Required reason for changing a locked RFQ
   userName: text("user_name").default("System"), // Could be mapped to a real user later
   timestamp: timestamp("timestamp", { mode: "string" }).defaultNow(),
+});
+
+// Relational: Immutable submitted quotation versions (v1, v2, ...) per RFQ.
+// Created strictly upon official quotation submission; dispatches and drafts never create rows.
+export const dbConversionRfqQuoteVersions = schema03Entrega.table("db_conversion_rfq_quote_versions", {
+  id: text("id").primaryKey(),
+  rfqId: text("rfq_id").notNull().references(() => dbConversionRfqs.id, { onDelete: "cascade" }),
+  versionNumber: integer("version_number").notNull(),
+  isLatest: boolean("is_latest").notNull().default(true),
+  submittedAt: timestamp("submitted_at", { mode: "string" }).defaultNow().notNull(),
+  submittedBy: text("submitted_by"),
+  submissionSource: text("submission_source").notNull().default("supplier_portal"),
+  revisionNote: text("revision_note"),
+  supplierErpRef: text("supplier_erp_ref"),
+  offeredIncoterm: text("offered_incoterm"),
+  conversionCurrency: text("conversion_currency").default("EUR"),
+  conversionTargetCurrency: text("conversion_target_currency").default("EUR"),
+  conversionExchangeRate: real("conversion_exchange_rate").default(1.0),
+  flangeCurrency: text("flange_currency").default("EUR"),
+  flangeExchangeRate: real("flange_exchange_rate").default(1.0),
+  quoteValidityDays: integer("quote_validity_days"),
+  quoteValidUntil: text("quote_valid_until"),
+  directBuyTotal: real("direct_buy_total").notNull().default(0),
+  handlingFeeAmount: real("handling_fee_amount").notNull().default(0),
+  conversionTotal: real("conversion_total").notNull().default(0),
+  additionalCostsTotal: real("additional_costs_total").notNull().default(0),
+  towerCost: real("tower_cost").notNull().default(0),
+  totalLandedCost: real("total_landed_cost").notNull().default(0),
+  snapshot: jsonb("snapshot").$type<RfqQuoteVersionSnapshot>().notNull(),
 });
 
 // Master Data: Tower BOM (Bill of Materials) for Flanges and Door Frames
