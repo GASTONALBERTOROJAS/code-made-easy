@@ -5168,11 +5168,11 @@ function PortalQuotePage() {
                       </span>{" "}
                       Specify how many calendar days your firm offer remains valid from submission.
                       {previewValidUntil ? (
-                        <span className="ml-1.5 inline-flex items-center px-2 py-0.5 rounded bg-[#0D3A6B]/10 text-[#0D3A6B] dark:text-blue-300 font-mono font-semibold text-[11px]">
+                        <span className="ml-1.5 inline-flex items-center px-2 py-0.5 rounded bg-[#0D3A6B]/10 text-[#0D3A6B] dark:text-blue-300 font-semibold text-xs">
                           Valid until {previewValidUntil}
                         </span>
                       ) : quoteValidityError ? (
-                        <span className="block text-[11px] font-semibold text-amber-700 dark:text-amber-400 mt-0.5">
+                        <span className="block text-xs font-semibold text-amber-700 dark:text-amber-400 mt-0.5">
                           Required: enter a whole number between {MIN_QUOTE_VALIDITY_DAYS} and {MAX_QUOTE_VALIDITY_DAYS} days before submitting.
                         </span>
                       ) : null}
@@ -5189,7 +5189,7 @@ function PortalQuotePage() {
                             setQuoteValidityError(false);
                             setIsDirty(true);
                           }}
-                          className={`h-8 px-2 rounded text-[11px] font-mono font-semibold border transition-colors cursor-pointer ${
+                          className={`h-8 px-2.5 rounded text-xs font-medium border transition-colors cursor-pointer ${
                             quoteValidityDaysInput === String(preset)
                               ? "bg-[#0D3A6B] text-white border-[#0D3A6B]"
                               : "bg-background text-muted-foreground border-border hover:border-[#0D3A6B]/50 hover:text-foreground"
@@ -5218,14 +5218,14 @@ function PortalQuotePage() {
                           setQuoteValidityError(false);
                           setIsDirty(true);
                         }}
-                        placeholder="Days (required)"
-                        className={`h-8 pr-11 pl-2.5 text-xs font-mono font-semibold w-36 bg-background text-right ${
+                        placeholder="e.g. 30"
+                        className={`h-8 pr-11 pl-2.5 text-xs md:text-xs font-medium w-36 bg-background text-right placeholder:font-normal ${
                           quoteValidityError
                             ? "border-amber-500 ring-1 ring-amber-500/40"
                             : "border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B]"
                         }`}
                       />
-                      <span className="absolute right-2.5 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">
+                      <span className="absolute right-2.5 text-xs text-muted-foreground select-none pointer-events-none">
                         days
                       </span>
                     </div>
@@ -5255,7 +5255,7 @@ function PortalQuotePage() {
                   value={submittedCopyEmail}
                   onChange={(e) => setSubmittedCopyEmail(e.target.value)}
                   placeholder="Additional copy email (optional)"
-                  className="h-8 text-xs w-full sm:w-64 bg-background"
+                  className="h-8 text-xs md:text-xs w-full sm:w-64 bg-background"
                 />
               </div>
             </div>
