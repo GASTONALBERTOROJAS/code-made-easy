@@ -58,6 +58,14 @@ import {
   getRfqAuditLogs,
 } from "@/functions/conversion-rfqs";
 import { useRole } from "@/lib/role";
+import { useNotifications } from "@/lib/hooks/use-notifications";
+import { notifyMissingDirectBuyPrices } from "@/functions/direct-buy-price-requests";
+import {
+  detectMissingDirectBuyPrices,
+  recommendDirectBuySlaDays,
+  type DirectBuySlaDays,
+  type MissingDirectBuyModuleGap,
+} from "@/lib/direct-buy-price-alerts";
 import {
   getOverrideNotifications,
   finalizeRfqOverrides,
@@ -415,6 +423,8 @@ interface Project {
   capaAwards?: string | null;
   drawingSnapshot?: RfqDrawingSnapshot | null;
   drawingSummary?: string | null;
+  urgencyLevel?: string | null;
+  firstExwDate?: string | null;
 }
 
 const getCurrencySymbol = (cur: string) => {
@@ -1604,6 +1614,8 @@ function ConversionPage() {
       capaAwards: p.capaAwards || null,
       drawingSnapshot: (p.drawingSnapshot as RfqDrawingSnapshot | null) ?? null,
       drawingSummary: (p.drawingSummary as string | null) ?? null,
+      urgencyLevel: (p.urgencyLevel as string | null) ?? null,
+      firstExwDate: (p.firstExwDate as string | null) ?? null,
     };
   }), [allProjects]);
 
@@ -1657,6 +1669,7 @@ function ConversionPage() {
 
   // Email Dispatch & GSM Validity Extension State
   const { currentUser } = useRole();
+  const { refreshNotifications } = useNotifications();
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [emailSupplier, setEmailSupplier] = useState("");
   const [emailDeadline, setEmailDeadline] = useState("14");
@@ -2230,6 +2243,111 @@ function ConversionPage() {
   const selectedProject = useMemo(() => {
     return projectsDB.find((p) => p.name === newRfqProjectName) || null;
   }, [projectsDB, newRfqProjectName]);
+
+  const [directBuySlaDays, setDirectBuySlaDays] = useState<DirectBuySlaDays>(2);
+  const [isNotifyingDirectBuy, setIsNotifyingDirectBuy] = useState(false);
+  const [directBuyNotifiedForKey, setDirectBuyNotifiedForKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    setDirectBuySlaDays(recommendDirectBuySlaDays(selectedProject?.urgencyLevel));
+    setDirectBuyNotifiedForKey(null);
+  }, [newRfqProjectName, newRfqModel, selectedProject?.urgencyLevel]);
+
+  const missingDirectBuyGaps = useMemo<MissingDirectBuyModuleGap[]>(() => {
+    if (!newRfqProjectName || !newRfqModel) return [];
+    return detectMissingDirectBuyPrices({
+      towerModel: newRfqModel,
+      steelRequiredT: newRfqSteel,
+      steelProvider:
+        newRfqSteelAllocations.map((a) => a.supplierName).filter(Boolean).join(", ") ||
+        newRfqProvider,
+      steelContractId:
+        newRfqSteelAllocations.map((a) => a.contractId).filter(Boolean).join(", ") ||
+        newRfqContract,
+      flangesRequiredSets: newRfqFlanges,
+      flangesProvider:
+        newRfqFlangesAllocations.map((a) => a.supplierName).filter(Boolean).join(", ") ||
+        newRfqFlangesProvider,
+      flangesContractId:
+        newRfqFlangesAllocations.map((a) => a.contractId).filter(Boolean).join(", ") ||
+        newRfqFlangesContract,
+      doorFramesRequiredSets: newRfqDoorFrames,
+      doorFramesProvider:
+        newRfqDoorFramesAllocations.map((a) => a.supplierName).filter(Boolean).join(", ") ||
+        newRfqDoorFramesProvider,
+      doorFramesContractId:
+        newRfqDoorFramesAllocations.map((a) => a.contractId).filter(Boolean).join(", ") ||
+        newRfqDoorFramesContract,
+      bomItems: newRfqBOM,
+      internalsRows: normalizedNewRfqInternals.map((row) => ({
+        component: row.component,
+        hasPrice: row.hasPrice,
+        nordexPriceEur: row.nordexPriceEur,
+      })),
+    });
+  }, [
+    newRfqProjectName,
+    newRfqModel,
+    newRfqSteel,
+    newRfqSteelAllocations,
+    newRfqProvider,
+    newRfqContract,
+    newRfqFlanges,
+    newRfqFlangesAllocations,
+    newRfqFlangesProvider,
+    newRfqFlangesContract,
+    newRfqDoorFrames,
+    newRfqDoorFramesAllocations,
+    newRfqDoorFramesProvider,
+    newRfqDoorFramesContract,
+    newRfqBOM,
+    normalizedNewRfqInternals,
+  ]);
+
+  const directBuyAlertKey = `${newRfqProjectName}::${newRfqModel}`;
+
+  const triggerDirectBuyMissingPriceAlert = async (
+    rfqId?: string | null,
+    silentIfAlreadyRequested = false
+  ) => {
+    if (!newRfqProjectName || !newRfqModel || missingDirectBuyGaps.length === 0) return;
+    setIsNotifyingDirectBuy(true);
+    try {
+      const res = await notifyMissingDirectBuyPrices({
+        data: {
+          projectId: selectedProject?.id || newRfqProjectName,
+          projectName: newRfqProjectName,
+          rfqId: rfqId ?? null,
+          towerModel: newRfqModel,
+          urgencyLevel: selectedProject?.urgencyLevel ?? (directBuySlaDays === 1 ? "critical" : "standard"),
+          slaDays: directBuySlaDays,
+          requestedBy: currentUser?.name || currentUser?.email || "Conversion User",
+          requestedByRole: currentUser?.roleTitle || "Conversion",
+          gaps: missingDirectBuyGaps.map((g) => ({
+            moduleType: g.moduleType,
+            missingItems: g.missingItems,
+            notes: g.reason,
+          })),
+        },
+      });
+      setDirectBuyNotifiedForKey(directBuyAlertKey);
+      void refreshNotifications();
+      if (res.notifiedModules.length > 0) {
+        toast.info(
+          `In-app price list update requested (${directBuySlaDays}d SLA): ${res.notifiedModules.join(", ")}`
+        );
+      } else if (!silentIfAlreadyRequested && res.deduplicatedCount > 0) {
+        toast.info("Direct Buy teams were already notified in-app within the last 24h.");
+      }
+    } catch (err) {
+      console.error("Failed to notify Direct Buy stakeholders:", err);
+      if (!silentIfAlreadyRequested) {
+        toast.error("Could not send in-app notification to Direct Buy stakeholders.");
+      }
+    } finally {
+      setIsNotifyingDirectBuy(false);
+    }
+  };
 
   const selectedProjCode = (selectedProject as any)?.projectCode || (selectedProject as any)?.psp || "";
 
@@ -4271,6 +4389,10 @@ function ConversionPage() {
       }
     }
 
+    if (newCreatedRfqs.length > 0 && missingDirectBuyGaps.length > 0) {
+      void triggerDirectBuyMissingPriceAlert(newCreatedRfqs[0].id, true);
+    }
+
     if (activeDraftId) {
       try {
         await deleteConversionRfq({ data: { rfqId: activeDraftId } });
@@ -4595,6 +4717,10 @@ function ConversionPage() {
           conversionItems: newRfqConversionItems,
         },
       });
+
+      if (missingDirectBuyGaps.length > 0) {
+        void triggerDirectBuyMissingPriceAlert(draftId, true);
+      }
 
       setRfqs((prev) => {
         const filtered = prev.filter((r) => r.id !== draftId);
@@ -9578,6 +9704,15 @@ function ConversionPage() {
                     <Badge variant="secondary" className="text-[10px] h-4 px-1.5 bg-background text-foreground font-mono">
                       €{Math.round(internalsBreakdownSummary.grandTotalWithExtra).toLocaleString()}
                     </Badge>
+                    {missingDirectBuyGaps.length > 0 && (
+                      <Badge
+                        variant="outline"
+                        className="text-[9.5px] h-4 px-1.5 bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/40 font-semibold"
+                        title="Missing Direct Buy price lists detected (non-blocking — responsible teams will be notified in-app)"
+                      >
+                        {missingDirectBuyGaps.length} missing
+                      </Badge>
+                    )}
                   </TabsTrigger>
                   <TabsTrigger value="schedule" className="text-xs h-7 px-3.5 flex items-center gap-2">
                     <Calendar className="h-3.5 w-3.5 text-indigo-400" />
@@ -10499,6 +10634,101 @@ function ConversionPage() {
                     Nordex supplies these components directly to the tower fabricator. Override locked contracts only when operational exceptions arise (logged to audit).
                   </p>
                 </div>
+
+                {newRfqProjectName && missingDirectBuyGaps.length > 0 && (
+                  <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-3 text-xs">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex items-start gap-2.5">
+                        <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                        <div>
+                          <div className="font-bold text-amber-950 dark:text-amber-200 flex items-center gap-2 flex-wrap">
+                            <span>Missing Direct Buy Price Lists Detected</span>
+                            <Badge
+                              variant="outline"
+                              className="text-[10px] py-0 px-1.5 h-4.5 bg-background/80 text-amber-900 dark:text-amber-200 border-amber-500/40 font-mono"
+                            >
+                              Non-Blocking
+                            </Badge>
+                            {directBuyNotifiedForKey === directBuyAlertKey && (
+                              <Badge
+                                variant="outline"
+                                className="text-[10px] py-0 px-1.5 h-4.5 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/40 font-semibold"
+                              >
+                                ✓ Notified In-App
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-amber-900/85 dark:text-amber-200/85 mt-0.5">
+                            Direct prices for Master Schedule tower{" "}
+                            <span className="font-mono font-semibold">{newRfqModel}</span> are incomplete.
+                            Urgent RFQs remain unblocked — saving or creating this RFQ will automatically
+                            notify the responsible Direct Buy stakeholders in-app.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <div className="inline-flex items-center rounded-md border border-amber-500/40 bg-background p-0.5 text-[11px]">
+                          <button
+                            type="button"
+                            onClick={() => setDirectBuySlaDays(1)}
+                            className={`px-2 py-1 rounded font-medium transition-colors ${
+                              directBuySlaDays === 1
+                                ? "bg-rose-600 text-white font-semibold"
+                                : "text-muted-foreground hover:text-foreground"
+                            }`}
+                            title="Urgent project timeline: 1 business day"
+                          >
+                            1d (Urgent)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDirectBuySlaDays(2)}
+                            className={`px-2 py-1 rounded font-medium transition-colors ${
+                              directBuySlaDays === 2
+                                ? "bg-[#0D3A6B] text-white font-semibold"
+                                : "text-muted-foreground hover:text-foreground"
+                            }`}
+                            title="Standard project timeline: 2 business days"
+                          >
+                            2d (Standard)
+                          </button>
+                        </div>
+
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={isNotifyingDirectBuy}
+                          onClick={() => void triggerDirectBuyMissingPriceAlert(editingPendingRfqId || activeDraftId || null, false)}
+                          className="h-7 px-2.5 text-[11px] bg-background border-amber-500/50 text-amber-950 dark:text-amber-200 hover:bg-amber-500/15 font-semibold gap-1.5"
+                        >
+                          <Send className="h-3 w-3" />
+                          {isNotifyingDirectBuy ? "Notifying..." : "Notify Direct Buy Now"}
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                      {missingDirectBuyGaps.map((gap) => (
+                        <div
+                          key={gap.moduleType}
+                          className="rounded-lg border border-amber-500/25 bg-background/85 px-3 py-2 space-y-1"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-foreground">{gap.moduleLabel}</span>
+                            <Badge variant="outline" className="text-[9.5px] font-mono uppercase">
+                              Owner: {gap.targetRoleId}
+                            </Badge>
+                          </div>
+                          <div className="text-[11px] text-muted-foreground">
+                            {gap.missingItems.join(", ")}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* PER-MANUFACTURER CONTRACT SELECTOR & SOW TOOLBAR */}
                 {newRfqManufacturers.length > 0 ? (

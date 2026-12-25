@@ -9,6 +9,8 @@ import {
   ExternalLink,
   ShieldAlert,
   XCircle,
+  Clock,
+  FileWarning,
 } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useNotifications } from "@/lib/hooks/use-notifications";
@@ -16,6 +18,11 @@ import { useRole } from "@/lib/role";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { getOverrideComponentLabel } from "@/lib/rfq-override-helpers";
+import {
+  evaluatePriceRequestSlaStatus,
+  getDirectBuyModuleLabel,
+  getDirectBuyModuleRoute,
+} from "@/lib/direct-buy-price-alerts";
 
 export function NotificationCenter({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const {
@@ -23,13 +30,16 @@ export function NotificationCenter({ isOpen, onClose }: { isOpen: boolean; onClo
     unreadCount,
     roleOverrides,
     pendingOverridesCount,
+    priceRequests,
+    pendingPriceRequestsCount,
     markAsRead,
     markAllAsRead,
     reviewOverride,
+    resolvePriceRequest,
   } = useNotifications();
   const { currentUser } = useRole();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<"alerts" | "overrides">("alerts");
+  const [activeTab, setActiveTab] = useState<"alerts" | "price_requests" | "overrides">("alerts");
 
   if (!isOpen) return null;
 
@@ -37,6 +47,10 @@ export function NotificationCenter({ isOpen, onClose }: { isOpen: boolean; onClo
     markAsRead(notifId);
     if (type === "rfq_override") {
       setActiveTab("overrides");
+      return;
+    }
+    if (type === "price_list_request") {
+      setActiveTab("price_requests");
       return;
     }
     onClose();
@@ -56,9 +70,9 @@ export function NotificationCenter({ isOpen, onClose }: { isOpen: boolean; onClo
           <div className="flex items-center gap-2">
             <BellRing className="h-5 w-5 text-primary" />
             <h3 className="font-semibold text-foreground">Notifications</h3>
-            {unreadCount + pendingOverridesCount > 0 && (
+            {unreadCount + pendingOverridesCount + pendingPriceRequestsCount > 0 && (
               <span className="ml-1 rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-primary-foreground">
-                {unreadCount + pendingOverridesCount}
+                {unreadCount + pendingOverridesCount + pendingPriceRequestsCount}
               </span>
             )}
           </div>
@@ -96,6 +110,23 @@ export function NotificationCenter({ isOpen, onClose }: { isOpen: boolean; onClo
           {unreadCount > 0 && (
             <span className="rounded-full bg-primary/15 text-primary px-1.5 py-0.2 text-[10px] font-semibold">
               {unreadCount}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("price_requests")}
+          className={`flex-1 rounded-t-md px-2.5 py-1.5 text-xs font-medium transition-colors flex items-center justify-center gap-1.5 ${
+            activeTab === "price_requests"
+              ? "bg-card text-foreground border border-b-0 border-border"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <FileWarning className="h-3.5 w-3.5" />
+          <span>Price Lists</span>
+          {pendingPriceRequestsCount > 0 && (
+            <span className="rounded-full bg-rose-500/20 text-rose-700 dark:text-rose-300 px-1.5 py-0.2 text-[10px] font-semibold">
+              {pendingPriceRequestsCount}
             </span>
           )}
         </button>
@@ -206,6 +237,20 @@ export function NotificationCenter({ isOpen, onClose }: { isOpen: boolean; onClo
                             <ShieldAlert className="h-3 w-3" />
                             Review Override
                           </Button>
+                        ) : notif.type === "price_list_request" ? (
+                          <Button
+                            variant="default"
+                            size="sm"
+                            className="h-7 text-[11px] px-3 gap-1"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              markAsRead(notif.id);
+                              setActiveTab("price_requests");
+                            }}
+                          >
+                            <FileWarning className="h-3 w-3" />
+                            View Price Request
+                          </Button>
                         ) : notif.relatedProjectId ? (
                           <Button
                             variant="default"
@@ -235,6 +280,108 @@ export function NotificationCenter({ isOpen, onClose }: { isOpen: boolean; onClo
                         )}
                       </div>
                     </div>
+                  </div>
+                </div>
+              );
+            })
+          )
+        ) : activeTab === "price_requests" ? (
+          priceRequests.length === 0 ? (
+            <div className="flex flex-col items-center justify-center p-8 text-center text-muted-foreground">
+              <CheckCircle2 className="h-10 w-10 mb-3 opacity-20" />
+              <p className="text-sm font-medium">No missing price list requests</p>
+              <p className="text-xs mt-1">
+                Direct Buy price list update alerts triggered during RFQ creation will appear here.
+              </p>
+            </div>
+          ) : (
+            priceRequests.map((req) => {
+              const isPending = req.status === "pending";
+              const sla = evaluatePriceRequestSlaStatus(req.dueAt, req.status);
+              const moduleRoute = getDirectBuyModuleRoute(req.moduleType);
+              return (
+                <div
+                  key={req.id}
+                  className={`rounded-lg border p-3 space-y-2 ${
+                    isPending
+                      ? sla.state === "overdue" || req.slaDays === 1
+                        ? "bg-rose-500/5 border-rose-500/35"
+                        : "bg-amber-500/5 border-amber-500/35"
+                      : "bg-background border-border opacity-80"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <Badge variant="outline" className="text-[10px] font-mono uppercase">
+                        {getDirectBuyModuleLabel(req.moduleType)}
+                      </Badge>
+                      <Badge
+                        variant="outline"
+                        className={`text-[10px] font-mono gap-1 ${
+                          sla.state === "resolved"
+                            ? "border-emerald-500/40 text-emerald-600 dark:text-emerald-400"
+                            : sla.state === "overdue"
+                              ? "border-rose-500/50 bg-rose-500/15 text-rose-700 dark:text-rose-300 font-bold"
+                              : req.slaDays === 1
+                                ? "border-amber-500/50 bg-amber-500/15 text-amber-800 dark:text-amber-300 font-semibold"
+                                : "border-blue-500/40 text-blue-700 dark:text-blue-300"
+                        }`}
+                      >
+                        <Clock className="h-2.5 w-2.5" />
+                        {req.slaDays}d SLA · {sla.label}
+                      </Badge>
+                    </div>
+                    <span className="text-[10px] text-muted-foreground font-mono">
+                      Due {req.dueAt.slice(0, 10)}
+                    </span>
+                  </div>
+
+                  <div className="text-xs">
+                    <div className="font-semibold text-foreground">{req.projectName}</div>
+                    <div className="text-[11px] font-mono text-primary truncate" title={req.towerModel}>
+                      {req.towerModel}
+                      {req.rfqId ? ` · ${req.rfqId}` : ""}
+                    </div>
+                  </div>
+
+                  <div className="rounded bg-muted/40 p-2 text-[11px] space-y-0.5">
+                    <div className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground">
+                      Missing Price List Items ({req.missingItems.length})
+                    </div>
+                    <div className="text-foreground font-medium">
+                      {req.missingItems.join(", ")}
+                    </div>
+                  </div>
+
+                  <div className="text-[11px] text-muted-foreground">
+                    Requested by <span className="font-medium text-foreground">{req.requestedBy}</span>
+                    {req.resolvedBy && <span> · Updated by {req.resolvedBy}</span>}
+                  </div>
+
+                  <div className="flex gap-2 pt-1 flex-wrap">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-[11px] px-2.5 gap-1"
+                      onClick={() => {
+                        onClose();
+                        void navigate({ to: moduleRoute as "/steel" | "/flanges" | "/internals/pricelists" });
+                      }}
+                    >
+                      <ExternalLink className="h-3 w-3" />
+                      Open {getDirectBuyModuleLabel(req.moduleType)}
+                    </Button>
+                    {isPending && (
+                      <Button
+                        variant="default"
+                        size="sm"
+                        className="h-7 text-[11px] px-2.5 gap-1"
+                        onClick={() => void resolvePriceRequest(req.id)}
+                      >
+                        <Check className="h-3 w-3" />
+                        Mark Price Updated
+                      </Button>
+                    )}
                   </div>
                 </div>
               );

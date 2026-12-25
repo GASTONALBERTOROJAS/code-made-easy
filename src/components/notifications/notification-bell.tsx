@@ -6,8 +6,8 @@ import { NotificationCenter } from "./notification-center";
 
 export function NotificationBell() {
   const [isOpen, setIsOpen] = useState(false);
-  const { unreadCount, pendingOverridesCount } = useNotifications();
-  const totalBadgeCount = unreadCount + pendingOverridesCount;
+  const { unreadCount, pendingOverridesCount, pendingPriceRequestsCount } = useNotifications();
+  const totalBadgeCount = unreadCount + pendingOverridesCount + pendingPriceRequestsCount;
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Close when clicking outside

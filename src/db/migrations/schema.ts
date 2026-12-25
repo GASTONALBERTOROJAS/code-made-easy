@@ -1121,6 +1121,27 @@ export const dbUserNotifications = schema03Entrega.table("db_user_notifications"
   createdAt: timestamp("created_at", { mode: "string" }).defaultNow(),
 });
 
+export const dbDirectBuyPriceRequests = schema03Entrega.table("db_direct_buy_price_requests", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id").notNull(),
+  projectName: text("project_name").notNull(),
+  rfqId: text("rfq_id"),
+  towerModel: text("tower_model").notNull(),
+  moduleType: text("module_type").notNull(), // 'steel' | 'flanges' | 'door_frames' | 'internals'
+  targetRoleId: text("target_role_id").notNull(), // 'steel' | 'flanges' | 'internals'
+  missingItems: jsonb("missing_items").$type<string[]>().notNull(),
+  urgencyLevel: text("urgency_level").notNull().default("standard"),
+  slaDays: integer("sla_days").notNull().default(2),
+  dueAt: timestamp("due_at", { mode: "string" }).notNull(),
+  status: text("status").notNull().default("pending"), // 'pending' | 'resolved'
+  requestedBy: text("requested_by").notNull(),
+  requestedByRole: text("requested_by_role"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at", { mode: "string" }).defaultNow().notNull(),
+  resolvedAt: timestamp("resolved_at", { mode: "string" }),
+  resolvedBy: text("resolved_by"),
+});
+
 // Conversion Settings (Auto-rules, Handling Fee defaults, etc.)
 export const dbConversionSettings = schema03Entrega.table("db_conversion_settings", {
   key: text("key").primaryKey(),

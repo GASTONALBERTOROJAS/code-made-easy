@@ -16,15 +16,27 @@ import {
   isOverrideNotificationContent,
   stripOverrideNotificationPrefix,
 } from "@/lib/rfq-override-helpers";
+import {
+  getDirectBuyPriceRequestsForRole,
+  resolveDirectBuyPriceRequestFn,
+  type DirectBuyPriceRequest,
+} from "@/functions/direct-buy-price-requests";
+import {
+  isPriceRequestNotificationContent,
+  stripPriceRequestNotificationPrefix,
+} from "@/lib/direct-buy-price-alerts";
 
 interface NotificationsContextType {
   notifications: Notification[];
   unreadCount: number;
   roleOverrides: ContractOverrideNotification[];
   pendingOverridesCount: number;
+  priceRequests: DirectBuyPriceRequest[];
+  pendingPriceRequestsCount: number;
   markAsRead: (id: string) => void;
   markAllAsRead: () => void;
   reviewOverride: (id: string, action: "approved" | "rejected") => Promise<void>;
+  resolvePriceRequest: (id: string) => Promise<void>;
   refreshNotifications: () => Promise<void>;
   triggerMockAlert: (type: "gap" | "price_rise") => void;
   addNotification: (n: {
@@ -42,10 +54,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const { currentUser } = useRole();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [roleOverrides, setRoleOverrides] = useState<ContractOverrideNotification[]>([]);
+  const [priceRequests, setPriceRequests] = useState<DirectBuyPriceRequest[]>([]);
 
   const refreshNotifications = useCallback(async () => {
     try {
-      const [rows, overrides] = await Promise.all([
+      const [rows, overrides, requests] = await Promise.all([
         getUserNotifications({ data: { userId: currentUser.id } }),
         getOverrideNotificationsForRole({
           data: {
@@ -53,6 +66,12 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
             isAdmin: Boolean(currentUser.isAdmin),
           },
         }).catch(() => [] as ContractOverrideNotification[]),
+        getDirectBuyPriceRequestsForRole({
+          data: {
+            roleId: currentUser.roleId,
+            isAdmin: Boolean(currentUser.isAdmin),
+          },
+        }).catch(() => [] as DirectBuyPriceRequest[]),
       ]);
       const mapped: Notification[] = rows.map((r) => {
         const isOverride = isOverrideNotificationContent(r.commentContent);
@@ -65,6 +84,24 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
             context: [
               `Project: ${r.projectName} · RFQ: ${r.projectKey}`,
               `Modified by: ${r.authorName} (${r.authorRole})`,
+            ],
+            relatedProjectId: r.projectKey,
+            isRead: r.isRead,
+            timestamp: r.createdAt || new Date().toISOString(),
+          };
+        }
+        const isPriceRequest = isPriceRequestNotificationContent(r.commentContent);
+        if (isPriceRequest) {
+          const cleanMsg = stripPriceRequestNotificationPrefix(r.commentContent);
+          const isUrgent = cleanMsg.includes("1 business day");
+          return {
+            id: r.id,
+            type: "price_list_request",
+            severity: isUrgent ? "CRITICAL" : "HIGH",
+            message: cleanMsg,
+            context: [
+              `Project: ${r.projectName} · Ref: ${r.projectKey}`,
+              `Requested by: ${r.authorName} (${r.authorRole})`,
             ],
             relatedProjectId: r.projectKey,
             isRead: r.isRead,
@@ -88,6 +125,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       });
       setNotifications(mapped);
       setRoleOverrides(overrides);
+      setPriceRequests(requests);
     } catch {
       // Keep current notifications if offline/loading
     }
@@ -98,7 +136,28 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   }, [refreshNotifications]);
 
   const pendingOverridesCount = roleOverrides.filter((o) => o.status === "pending").length;
+  const pendingPriceRequestsCount = priceRequests.filter((p) => p.status === "pending").length;
   const unreadCount = notifications.filter((n) => !n.isRead).length;
+
+  const resolvePriceRequest = async (id: string) => {
+    const resolver = currentUser.name || currentUser.email || "Direct Buy Owner";
+    const resolvedAt = new Date().toISOString();
+    setPriceRequests((prev) =>
+      prev.map((p) =>
+        p.id === id ? { ...p, status: "resolved", resolvedBy: resolver, resolvedAt } : p
+      )
+    );
+    try {
+      await resolveDirectBuyPriceRequestFn({
+        data: { requestId: id, resolvedBy: resolver },
+      });
+      toast.success("Price list update request marked as resolved.");
+    } catch (err) {
+      console.error("Failed to resolve price list request:", err);
+      toast.error("Could not update price list request status.");
+      void refreshNotifications();
+    }
+  };
 
   const reviewOverride = async (id: string, action: "approved" | "rejected") => {
     const reviewer = currentUser.name || currentUser.email || "Reviewer";
@@ -204,9 +263,12 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         unreadCount,
         roleOverrides,
         pendingOverridesCount,
+        priceRequests,
+        pendingPriceRequestsCount,
         markAsRead,
         markAllAsRead,
         reviewOverride,
+        resolvePriceRequest,
         refreshNotifications,
         triggerMockAlert,
         addNotification,
