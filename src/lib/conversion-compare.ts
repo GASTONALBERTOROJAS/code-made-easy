@@ -91,6 +91,7 @@ export const COMPARE_STANDARD_CATEGORIES: ReadonlyArray<CompareStandardCategory>
       "Material - Oil Platform",
       "Material - Heavy Boiling Area",
       "Material - Painting Area",
+      "Material - Painting System",
       "Material - Welding Parts",
     ],
   },

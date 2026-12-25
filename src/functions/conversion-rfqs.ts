@@ -744,14 +744,23 @@ export const submitRfqPortalQuote = createServerFn({ method: "POST" })
         .where(eq(dbConversionRfqConversionItems.id, item.id))
         .returning({ id: dbConversionRfqConversionItems.id });
 
-      if (updated.length === 0 && item.id.endsWith("-material-welding-parts")) {
+      if (updated.length === 0 && item.id.endsWith("-material-painting-system")) {
+        await db.insert(dbConversionRfqConversionItems).values({
+          id: crypto.randomUUID(),
+          rfqId: data.rfqId,
+          name: "Material - Painting System",
+          cost: Number(item.cost) || 0,
+          comments: item.comments ?? null,
+          sortOrder: 3,
+        });
+      } else if (updated.length === 0 && item.id.endsWith("-material-welding-parts")) {
         await db.insert(dbConversionRfqConversionItems).values({
           id: crypto.randomUUID(),
           rfqId: data.rfqId,
           name: "Material - Welding Parts",
           cost: Number(item.cost) || 0,
           comments: item.comments ?? null,
-          sortOrder: 3,
+          sortOrder: 4,
         });
       }
     }

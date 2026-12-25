@@ -8,11 +8,12 @@ import {
 } from "../src/lib/conversion-compare";
 
 describe("Conversion Bid Comparison (Compare Offers)", () => {
-  it("includes all 4 Workshop Materials (with Material - Welding Parts) and extracts supplier Others lines + subtotal", () => {
+  it("includes all 5 Workshop Materials (with Painting System + Welding Parts) and extracts supplier Others lines + subtotal", () => {
     const workshop = COMPARE_STANDARD_CATEGORIES.find((c) => c.id === "workshop");
     assert.ok(workshop);
-    assert.equal(workshop.keys.length, 4);
-    assert.equal(workshop.keys[3], "Material - Welding Parts");
+    assert.equal(workshop.keys.length, 5);
+    assert.equal(workshop.keys[3], "Material - Painting System");
+    assert.equal(workshop.keys[4], "Material - Welding Parts");
 
     const others = extractCompareOthersLines([
       { name: "Material - Oil Platform", cost: 1000 },

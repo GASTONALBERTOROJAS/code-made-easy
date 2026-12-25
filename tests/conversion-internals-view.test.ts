@@ -277,14 +277,16 @@ describe("Conversion RFQ Tower Internals Breakdown", () => {
     assert.deepEqual(missing, ["Service lift"]);
   });
 
-  it("includes Material - Welding Parts in Workshop Materials and backfills legacy RFQs safely", () => {
-    assert.equal(BASE_CONVERSION_ITEMS[3], "Material - Welding Parts");
+  it("includes Material - Painting System and Material - Welding Parts in Workshop Materials and backfills legacy RFQs safely", () => {
+    assert.equal(BASE_CONVERSION_ITEMS[3], "Material - Painting System");
+    assert.equal(BASE_CONVERSION_ITEMS[4], "Material - Welding Parts");
     const workshopCat = CONVERSION_CATEGORIES.find((c) => c.category === "Workshop Materials");
     assert.ok(workshopCat);
     assert.deepEqual([...workshopCat.items], [
       "Material - Oil Platform",
       "Material - Heavy Boiling Area",
       "Material - Painting Area",
+      "Material - Painting System",
       "Material - Welding Parts",
     ]);
 
@@ -295,15 +297,17 @@ describe("Conversion RFQ Tower Internals Breakdown", () => {
       { id: "c4", name: "Labour - Cutting, Bevelling & Rolling", cost: 4000 },
     ];
     const normalized = ensureCanonicalConversionItems(legacyRfqItems, "RFQ-2026-009");
-    assert.equal(normalized.length, 5);
-    assert.equal(normalized[3].name, "Material - Welding Parts");
+    assert.equal(normalized.length, 6);
+    assert.equal(normalized[3].name, "Material - Painting System");
     assert.equal(normalized[3].cost, 0);
+    assert.equal(normalized[4].name, "Material - Welding Parts");
+    assert.equal(normalized[4].cost, 0);
     assert.equal(normalized[0].cost, 1200);
-    assert.equal(normalized[4].name, "Labour - Cutting, Bevelling & Rolling");
-    assert.equal(normalized[4].cost, 4000);
+    assert.equal(normalized[5].name, "Labour - Cutting, Bevelling & Rolling");
+    assert.equal(normalized[5].cost, 4000);
 
     // Idempotent: calling again does not duplicate
     const again = ensureCanonicalConversionItems(normalized, "RFQ-2026-009");
-    assert.equal(again.length, 5);
+    assert.equal(again.length, 6);
   });
 });

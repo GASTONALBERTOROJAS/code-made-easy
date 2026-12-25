@@ -4816,24 +4816,52 @@ function PortalQuotePage() {
                               {/* Standard Operation Rows (with Comments column on every line) */}
                               {isCatExpanded && !isOthersCategory && categoryItems.map((item) => {
                                 const globalIdx = standardConversionItems.findIndex((x) => x.name === item.name) + 1;
+                                const paintingSysIdx = standardConversionItems.findIndex(
+                                  (x) => x.name.trim().toLowerCase() === "material - painting system"
+                                ) + 1;
+                                const isPaintingSystemSubRow =
+                                  item.name.trim().toLowerCase() === "material - painting system";
+                                const displayRowNumber = isPaintingSystemSubRow
+                                  ? `${Math.max(1, globalIdx - 1)}.1`
+                                  : paintingSysIdx > 0 && globalIdx > paintingSysIdx
+                                    ? String(globalIdx - 1)
+                                    : String(globalIdx);
                                 const itemLocalCost = Number(costs[item.id]) || 0;
                                 const itemEurCost = itemLocalCost / effectiveConversionFx;
                                 return (
-                                  <tr key={item.id} className="hover:bg-blue-50/20 dark:hover:bg-slate-900/60 transition-colors">
-                                    <td className="text-center font-mono text-xs text-muted-foreground py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50">
-                                      {globalIdx}
+                                  <tr
+                                    key={item.id}
+                                    className={`hover:bg-blue-50/20 dark:hover:bg-slate-900/60 transition-colors ${
+                                      isPaintingSystemSubRow ? "bg-blue-50/20 dark:bg-blue-950/15" : ""
+                                    }`}
+                                  >
+                                    <td
+                                      className={`text-center font-mono text-xs py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 ${
+                                        isPaintingSystemSubRow
+                                          ? "text-[#0D3A6B] dark:text-blue-400 font-semibold bg-blue-50/35 dark:bg-blue-950/25"
+                                          : "text-muted-foreground bg-slate-50/70 dark:bg-slate-900/50"
+                                      }`}
+                                    >
+                                      {displayRowNumber}
                                     </td>
-                                    <td className="font-medium text-xs pl-3 pr-3 py-2 text-foreground border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 align-top">
-                                      <span className="font-semibold">{item.name}</span>
-                                      {item.name.trim().toLowerCase() === "material - painting area" && (
-                                        <div className="mt-1 space-y-0.5 pl-2 border-l-2 border-[#0D3A6B]/30">
-                                          <div className="text-[10.5px] text-muted-foreground flex items-center gap-1.5 font-normal">
-                                            <span className="text-slate-500 font-mono">• Painting System (TCO):</span>
-                                            <span className="font-semibold text-[#0D3A6B] dark:text-blue-400">
-                                              {tcoPaintingSystemSpec}
-                                            </span>
-                                          </div>
+                                    <td
+                                      className={`font-medium text-xs pr-3 py-2 text-foreground border-r border-b border-slate-300 dark:border-slate-700 align-middle ${
+                                        isPaintingSystemSubRow
+                                          ? "pl-6 bg-blue-50/25 dark:bg-blue-950/20"
+                                          : "pl-3 bg-slate-50/70 dark:bg-slate-900/50"
+                                      }`}
+                                    >
+                                      {isPaintingSystemSubRow ? (
+                                        <div className="flex items-center gap-1.5 pl-2 border-l-2 border-[#0D3A6B]/40 flex-wrap">
+                                          <span className="text-muted-foreground font-mono text-[11px]">
+                                            ↳ Painting System (TCO):
+                                          </span>
+                                          <span className="font-semibold text-[#0D3A6B] dark:text-blue-400">
+                                            {tcoPaintingSystemSpec}
+                                          </span>
                                         </div>
+                                      ) : (
+                                        <span className="font-semibold">{item.name}</span>
                                       )}
                                     </td>
                                     <td className="py-1.5 px-3 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">

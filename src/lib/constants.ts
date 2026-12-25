@@ -101,6 +101,7 @@ export const BASE_CONVERSION_ITEMS = [
   "Material - Oil Platform",
   "Material - Heavy Boiling Area",
   "Material - Painting Area",
+  "Material - Painting System",
   "Material - Welding Parts",
   "Labour - Cutting, Bevelling & Rolling",
   "Labour - Longitudinal welding",
@@ -124,6 +125,7 @@ export const CONVERSION_CATEGORIES = [
       "Material - Oil Platform",
       "Material - Heavy Boiling Area",
       "Material - Painting Area",
+      "Material - Painting System",
       "Material - Welding Parts",
     ],
   },
@@ -165,36 +167,40 @@ export interface ConversionItemCostRow {
 }
 
 /**
- * Ensures an RFQ's conversion items list includes `"Material - Welding Parts"`
- * immediately after `"Material - Painting Area"` without discarding existing
- * costs, order, or custom supplier items.
+ * Ensures an RFQ's conversion items list includes `"Material - Painting System"`
+ * and `"Material - Welding Parts"` immediately after `"Material - Painting Area"`
+ * without discarding existing costs, order, or custom supplier items.
  */
 export function ensureCanonicalConversionItems<T extends ConversionItemCostRow>(
   items: ReadonlyArray<T>,
   rfqKey = "rfq"
 ): Array<T | ConversionItemCostRow> {
   if (!items || items.length === 0) return [];
-  const hasWeldingParts = items.some(
-    (item) => item.name.trim().toLowerCase() === "material - welding parts"
-  );
-  if (hasWeldingParts) return [...items];
+  const result: Array<T | ConversionItemCostRow> = [...items];
 
-  const paintingIdx = items.findIndex(
-    (item) => item.name.trim().toLowerCase() === "material - painting area"
-  );
-  const weldingEntry: ConversionItemCostRow = {
-    id: `${rfqKey}-material-welding-parts`,
-    name: "Material - Welding Parts",
-    cost: 0,
+  const ensureAfter = (targetName: string, afterName: string, slug: string) => {
+    const exists = result.some(
+      (item) => item.name.trim().toLowerCase() === targetName.toLowerCase()
+    );
+    if (exists) return;
+    const afterIdx = result.findIndex(
+      (item) => item.name.trim().toLowerCase() === afterName.toLowerCase()
+    );
+    const entry: ConversionItemCostRow = {
+      id: `${rfqKey}-${slug}`,
+      name: targetName,
+      cost: 0,
+    };
+    if (afterIdx >= 0) {
+      result.splice(afterIdx + 1, 0, entry);
+    } else {
+      result.push(entry);
+    }
   };
-  if (paintingIdx >= 0) {
-    return [
-      ...items.slice(0, paintingIdx + 1),
-      weldingEntry,
-      ...items.slice(paintingIdx + 1),
-    ];
-  }
-  return [...items, weldingEntry];
+
+  ensureAfter("Material - Painting System", "Material - Painting Area", "material-painting-system");
+  ensureAfter("Material - Welding Parts", "Material - Painting System", "material-welding-parts");
+  return result;
 }
 
 

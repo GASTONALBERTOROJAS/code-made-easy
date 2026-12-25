@@ -412,6 +412,7 @@ export const BASE_CONVERSION_ITEMS = [
   "Material - Oil Platform",
   "Material - Heavy Boiling Area",
   "Material - Painting Area",
+  "Material - Painting System",
   "Material - Welding Parts",
   "Labour - Cutting, Bevelling & Rolling",
   "Labour - Longitudinal welding",
@@ -12749,7 +12750,7 @@ function ConversionPage() {
                             );
                           }}
                           className="h-7 text-[11px] text-muted-foreground hover:text-foreground"
-                          title="Reset to 13 standard baseline items"
+                          title="Reset to 14 standard baseline items"
                         >
                           <RotateCcw className="h-3 w-3 mr-1" /> Reset Base
                         </Button>
@@ -12853,7 +12854,7 @@ function ConversionPage() {
                           {newRfqConversionItems.length === 0 && (
                             <TableRow className="h-12 border-b border-border/50">
                               <TableCell colSpan={3} className="text-center text-xs text-muted-foreground">
-                                No items in the list. Click "Reset Base" to load the standard 13 concepts or "Add Custom Item".
+                                No items in the list. Click "Reset Base" to load the standard 14 concepts or "Add Custom Item".
                               </TableCell>
                             </TableRow>
                           )}
