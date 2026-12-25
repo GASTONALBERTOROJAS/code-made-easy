@@ -181,6 +181,9 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
     internalsContract: rfq.internalsContract ?? "",
     internalsContracts: (rfq.internalsContracts as any[]) ?? [],
     conversionContract: rfq.conversionContract ?? "SPOT",
+    conversionCurrency: rfq.conversionCurrency ?? "EUR",
+    conversionTargetCurrency: rfq.conversionTargetCurrency ?? "EUR",
+    conversionExchangeRate: Number(rfq.conversionExchangeRate) || 1.0,
     steelPortOfEntry: rfq.steelPortOfEntry ?? "Rotterdam / Bilbao Port",
     steelExchangeRate: rfq.steelExchangeRate ?? 1.0,
     steelLogisticCost: rfq.steelLogisticCost ?? 200.0,
@@ -213,7 +216,7 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
       convItems
         .filter((c) => c.rfqId === rfq.id)
         .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
-        .map((c) => ({ id: c.id, name: c.name, cost: c.cost ?? 0 })),
+        .map((c) => ({ id: c.id, name: c.name, cost: c.cost ?? 0, comments: c.comments ?? null })),
       rfq.id
     ),
     tcoData: (rfq.tcoSnapshot as any) ?? lookupTcoRecord(rfq.project),

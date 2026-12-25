@@ -81,6 +81,11 @@ import {
   evaluateQuoteValidity,
   formatIsoDateDmy,
 } from "@/lib/quote-validity";
+import {
+  COMPARE_STANDARD_CATEGORIES,
+  computeCompareRfqMetrics,
+  formatCostDelta,
+} from "@/lib/conversion-compare";
 import type {
   CatalogLogisticsAgreement,
   CatalogPricelistOption,
@@ -251,6 +256,7 @@ export interface RfqConversionItem {
   id: string;
   name: string;
   cost?: number;
+  comments?: string | null;
   category?: string;
   sortOrder?: number;
 }
@@ -327,6 +333,9 @@ interface Rfq {
   variantLabel?: string;
   variantGroupId?: string;
   conversionContract?: string;
+  conversionCurrency?: string;
+  conversionTargetCurrency?: string;
+  conversionExchangeRate?: number;
   prefillMatchTier?: string;
   prefillSourceRfqId?: string;
   prefillSourceProject?: string;
@@ -1645,6 +1654,8 @@ function ConversionPage() {
   // Comparison State
   const [isComparingRfqs, setIsComparingRfqs] = useState(false);
   const [compareSelectedProject, setCompareSelectedProject] = useState("");
+  const [compareShowDetails, setCompareShowDetails] = useState(true);
+  const [compareShowInternalsDeviations, setCompareShowInternalsDeviations] = useState(true);
 
   // Split Award Dialog State
   const [splitAwardDialogOpen, setSplitAwardDialogOpen] = useState(false);
@@ -8041,188 +8052,89 @@ function ConversionPage() {
           </SheetHeader>
 
           <div className="space-y-6">
-            <div className="w-1/3 space-y-1.5">
-              <label className="text-xs text-muted-foreground">
-                Select Project to Compare
-              </label>
-              <select
-                value={compareSelectedProject}
-                onChange={(e) => setCompareSelectedProject(e.target.value)}
-                className="w-full h-9 bg-muted/50 rounded-md border border-border text-foreground px-2 focus:ring-primary"
-              >
-                <option value="">-- Select a Project --</option>
-                {projectsDB.map((p) => (
-                  <option key={p.name} value={p.name}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {(() => {
+              const quotedCountByProject = new Map<string, number>();
+              rfqs.forEach((r) => {
+                if (r.status === "Cotizado") {
+                  quotedCountByProject.set(r.project, (quotedCountByProject.get(r.project) || 0) + 1);
+                }
+              });
+              const sortedProjectsForCompare = [...projectsDB].sort((a, b) => {
+                const ca = quotedCountByProject.get(a.name) || 0;
+                const cb = quotedCountByProject.get(b.name) || 0;
+                if (ca !== cb) return cb - ca;
+                return a.name.localeCompare(b.name);
+              });
+
+              return (
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                  <div className="w-full sm:w-96 space-y-1.5">
+                    <label className="text-xs font-medium text-muted-foreground">
+                      Select Project to Compare
+                    </label>
+                    <select
+                      value={compareSelectedProject}
+                      onChange={(e) => setCompareSelectedProject(e.target.value)}
+                      className="w-full h-9 text-xs bg-muted/50 rounded-md border border-border text-foreground px-2.5 focus:ring-primary"
+                    >
+                      <option value="">-- Select a Project --</option>
+                      {sortedProjectsForCompare.map((p) => {
+                        const qCount = quotedCountByProject.get(p.name) || 0;
+                        return (
+                          <option key={p.name} value={p.name}>
+                            {p.name} ({qCount} {qCount === 1 ? "quote" : "quotes"})
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+
+                  {compareSelectedProject && (
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={compareShowDetails ? "default" : "outline"}
+                        onClick={() => setCompareShowDetails(true)}
+                        className="h-8 text-xs"
+                      >
+                        Detailed Line-by-Line
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={!compareShowDetails ? "default" : "outline"}
+                        onClick={() => setCompareShowDetails(false)}
+                        className="h-8 text-xs"
+                      >
+                        Executive Summary
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {compareSelectedProject &&
               (() => {
-                let projectRfqs = rfqs.filter(
+                const projectRfqs = rfqs.filter(
                   (r) => r.project === compareSelectedProject && r.status === "Cotizado",
                 );
 
-                // MOCK DATA INJECTION FOR SPLIT AWARD TESTING
-                if (projectRfqs.length < 2) {
-                  if (mockRfqs && mockRfqs.length > 0) {
-                    projectRfqs = mockRfqs.filter((r) => r.status === "Cotizado");
-                  } else {
-                    const proj = projectsDB.find((p) => p.name === compareSelectedProject);
-                    const projectTotalQty = proj?.qty || 18; // Use project's real qty or fallback to 18 for mock
-
-                    const dummyBOM: RfqItem[] = [
-                      {
-                        id: "1",
-                        name: "Tower Steel S355",
-                        type: "steel",
-                        qty: 250,
-                        unitPrice: 1200,
-                        totalPrice: 300000,
-                        currency: "EUR",
-                      },
-                      {
-                        id: "2",
-                        name: "Flange Set",
-                        type: "flanges",
-                        qty: 4,
-                        unitPrice: 8500,
-                        totalPrice: 34000,
-                        currency: "EUR",
-                      },
-                      {
-                        id: "3",
-                        name: "Internals Set",
-                        type: "internals",
-                        qty: 1,
-                        unitPrice: 15000,
-                        totalPrice: 15000,
-                        currency: "EUR",
-                      },
-                      {
-                        id: "4",
-                        name: "Doorframe",
-                        type: "doorframes",
-                        qty: 1,
-                        unitPrice: 3500,
-                        totalPrice: 3500,
-                        currency: "EUR",
-                      },
-                    ];
-                    const newMocks: Rfq[] = [
-                      {
-                        id: "MOCK-1",
-                        project: compareSelectedProject,
-                        manufacturer: "GRI (Mock)",
-                        status: "Cotizado",
-                        capable: true,
-                        date: "2026-08-20",
-                        qty: projectTotalQty,
-                        consolidatedBOM: dummyBOM,
-                        conversionItems: BASE_CONVERSION_ITEMS.map((item, i) => ({
-                          id: `m1-${i}`,
-                          name: item,
-                          cost: Math.floor(Math.random() * (3500 - 800) + 800),
-                        })),
-                      },
-                      {
-                        id: "MOCK-2",
-                        project: compareSelectedProject,
-                        manufacturer: "Windar (Mock)",
-                        status: "Cotizado",
-                        capable: true,
-                        date: "2026-08-20",
-                        qty: projectTotalQty,
-                        consolidatedBOM: dummyBOM,
-                        conversionItems: BASE_CONVERSION_ITEMS.map((item, i) => ({
-                          id: `m2-${i}`,
-                          name: item,
-                          cost: Math.floor(Math.random() * (3500 - 800) + 800),
-                        })),
-                      },
-                      {
-                        id: "MOCK-3",
-                        project: compareSelectedProject,
-                        manufacturer: "CS Wind (Mock)",
-                        status: "Cotizado",
-                        capable: true,
-                        date: "2026-08-20",
-                        qty: projectTotalQty,
-                        consolidatedBOM: dummyBOM,
-                        conversionItems: BASE_CONVERSION_ITEMS.map((item, i) => ({
-                          id: `m3-${i}`,
-                          name: item,
-                          cost: Math.floor(Math.random() * (3500 - 800) + 800),
-                        })),
-                      },
-                    ];
-                    // Due to rendering phase, we can't set state directly here without causing a warning,
-                    // but React 18 handles it okay in concurrent. Better to queue it via setTimeout or useEffect.
-                    // For the sake of the mock test, we'll assign it immediately and set state asynchronously.
-                    projectRfqs = newMocks;
-                    setTimeout(() => {
-                      setMockRfqs(newMocks);
-                    }, 0);
-                  }
-                }
-
-                if (projectRfqs.length === 0)
+                if (projectRfqs.length === 0) {
                   return (
-                    <div className="text-sm text-muted-foreground">
-                      No quoted RFQs for this project. (Or allocation was already
-                      completed)
+                    <div className="p-8 rounded-xl border border-dashed border-border bg-muted/20 text-center space-y-1.5">
+                      <p className="text-sm font-semibold text-foreground">
+                        No quoted offers available for {compareSelectedProject}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Once Tower Manufacturers submit their official quotations in the Supplier Portal, they will appear here side by side for TCO comparison.
+                      </p>
                     </div>
                   );
+                }
 
-                // Calculate Landed Cost Breakdown per RFQ
-                const rfqMetrics = projectRfqs.map((r) => {
-                  const steelCost =
-                    r.consolidatedBOM
-                      ?.filter((i) => i.type === "steel")
-                      .reduce((acc, curr) => acc + (curr.totalPrice || 0), 0) || 0;
-                  const flangesCost =
-                    r.consolidatedBOM
-                      ?.filter((i) => i.type === "flanges")
-                      .reduce((acc, curr) => acc + (curr.totalPrice || 0), 0) || 0;
-                  const internalsCost =
-                    r.consolidatedBOM
-                      ?.filter((i) => i.type === "internals")
-                      .reduce((acc, curr) => acc + (curr.totalPrice || 0), 0) || 0;
-                  const doorFramesCost =
-                    r.consolidatedBOM
-                      ?.filter((i) => i.type === "doorframes")
-                      .reduce((acc, curr) => acc + (curr.totalPrice || 0), 0) || 0;
-                  const directBuyTotal = steelCost + flangesCost + internalsCost + doorFramesCost;
-
-                  const quotedConversionTotal =
-                    (r.conversionItems || []).reduce((acc, curr) => acc + (curr.cost || 0), 0);
-                  const handlingFeeRate = r.handlingFeeRate ?? 0.02;
-                  const handlingFeeAmount =
-                    r.handlingFeeAmount ?? Math.round(directBuyTotal * handlingFeeRate);
-                  const towerTransportCost = r.towerTransportCost || 0;
-                  const towerCost = directBuyTotal + handlingFeeAmount + quotedConversionTotal;
-                  const calculatedLandedCost = towerCost + towerTransportCost;
-                  const totalLandedCost = r.totalLandedCost || calculatedLandedCost;
-                  const isVerified = Math.abs(calculatedLandedCost - totalLandedCost) < 5;
-
-                  return {
-                    r,
-                    steelCost,
-                    flangesCost,
-                    internalsCost,
-                    doorFramesCost,
-                    directBuyTotal,
-                    quotedConversionTotal,
-                    handlingFeeRate,
-                    handlingFeeAmount,
-                    towerTransportCost,
-                    towerCost,
-                    totalLandedCost,
-                    isVerified,
-                  };
-                });
+                const rfqMetrics = projectRfqs.map((r) => computeCompareRfqMetrics(r));
 
                 const allLandedCosts = rfqMetrics.map((m) => m.totalLandedCost);
                 const minLandedCost = Math.min(...allLandedCosts);
@@ -8230,71 +8142,61 @@ function ConversionPage() {
 
                 const allConvTotals = rfqMetrics.map((m) => m.quotedConversionTotal);
                 const minConvTotal = Math.min(...allConvTotals);
-                const maxConvTotal = Math.max(...allConvTotals);
 
-                const getMinMax = (values: number[]) => {
-                  const min = Math.min(...values);
-                  const max = Math.max(...values);
-                  return { min, max };
-                };
+                const allOthersSubtotals = rfqMetrics.map((m) => m.others.subtotal);
+                const minOthersSubtotal = Math.min(...allOthersSubtotals);
+                const maxOthersSubtotal = Math.max(...allOthersSubtotals);
+                const hasAnyOthersLines = rfqMetrics.some((m) => m.others.lines.length > 0);
+                const maxOthersSlots = hasAnyOthersLines
+                  ? Math.max(2, ...rfqMetrics.map((m) => m.others.lines.length))
+                  : 0;
 
-                const CONVERSION_CATEGORIES = [
-                  {
-                    name: "Workshop Materials",
-                    keys: [
-                      "Material - Oil Platform",
-                      "Material - Heavy Boiling Area",
-                      "Material - Painting Area",
-                      "Material - Welding Parts",
-                    ],
-                  },
-                  {
-                    name: "Cutting & Welding Labour",
-                    keys: [
-                      "Labour - Cutting, Bevelling & Rolling",
-                      "Labour - Longitudinal welding",
-                      "Labour - Fit up and Circular Welding",
-                      "Labour - Internals Welding - Bushings and NC100/NC112 treatment",
-                    ],
-                  },
-                  {
-                    name: "Finishing, Internals & QC",
-                    keys: [
-                      "Labour - Blasting and TSM",
-                      "Labour - Painting",
-                      "Labour - Mounting the tower interiors",
-                      "Labour - Final inspection",
-                    ],
-                  },
-                  {
-                    name: "Overheads & Margin",
-                    keys: ["Mark-up, Profit, Overheads"],
-                  },
-                ];
+                const hasAnyInternalsDeviations = rfqMetrics.some(
+                  (m) => m.internalsDeviations.length > 0
+                );
+                const deviatedComponentNames = Array.from(
+                  new Set(
+                    rfqMetrics.flatMap((m) =>
+                      m.internalsDeviations.map((row) => row.component)
+                    )
+                  )
+                );
+
+                const getMinMax = (values: number[]) => ({
+                  min: Math.min(...values),
+                  max: Math.max(...values),
+                });
+
+                const projObj = projectsDB.find((p) => p.name === compareSelectedProject);
+                const lotQty = projObj?.qty || rfqMetrics[0]?.r.qty || 1;
 
                 return (
-                  <div className="border border-border rounded-xl overflow-hidden shadow-sm bg-background">
+                  <div className="border border-border rounded-xl overflow-x-auto shadow-sm bg-background">
                     <Table>
                       <TableHeader className="bg-muted/50 sticky top-0 z-10 shadow-xs">
                         <TableRow className="border-b border-border hover:bg-transparent">
-                          <TableHead className="w-1/4 text-xs font-semibold text-muted-foreground bg-muted/50 py-4 px-4">
+                          <TableHead className="w-[290px] min-w-[260px] text-xs font-semibold text-muted-foreground bg-muted/50 py-4 px-4">
                             <div className="space-y-1">
                               <span className="font-bold text-foreground text-sm uppercase tracking-wide">
                                 Landed Cost Breakdown
                               </span>
                               <p className="text-[11px] text-muted-foreground font-normal">
-                                Direct Buy BOM + Handling (2%) + TM Conversion + Transport
+                                TM Conversion (incl. Others) + Direct Buy + Handling + Transport
+                              </p>
+                              <p className="text-[10.5px] font-mono text-muted-foreground/80">
+                                Comparing {rfqMetrics.length} real {rfqMetrics.length === 1 ? "offer" : "offers"} · {lotQty} WTG
                               </p>
                             </div>
                           </TableHead>
                           {rfqMetrics.map((m) => {
-                            const { r, totalLandedCost, isVerified } = m;
+                            const { r, totalLandedCost, isVerified, schedule, internalsDeviations } = m;
                             const isWinner = totalLandedCost === minLandedCost && rfqMetrics.length > 1;
+                            const landedDelta = formatCostDelta(totalLandedCost, minLandedCost);
 
                             return (
                               <TableHead
                                 key={r.id}
-                                className={`text-xs font-semibold text-foreground text-right border-l border-border/50 py-4 px-4 ${
+                                className={`min-w-[220px] text-xs font-semibold text-foreground text-right border-l border-border/50 py-4 px-4 align-top ${
                                   isWinner ? "bg-emerald-500/5" : "bg-muted/50"
                                 }`}
                               >
@@ -8313,19 +8215,30 @@ function ConversionPage() {
                                     {r.id}
                                   </span>
 
-                                  {/* Offered Incoterm Badge */}
-                                  <Badge
-                                    variant="outline"
-                                    className={`text-[10px] uppercase font-mono px-1.5 py-0.5 mt-0.5 ${
-                                      r.offeredIncoterm === "DAP"
-                                        ? "bg-indigo-500/10 text-indigo-400 border-indigo-500/30"
-                                        : r.offeredIncoterm === "FCA"
-                                          ? "bg-sky-500/10 text-sky-400 border-sky-500/30"
-                                          : "bg-muted text-muted-foreground border-border"
-                                    }`}
-                                  >
-                                    Incoterm: {r.offeredIncoterm || "EXW"}
-                                  </Badge>
+                                  {/* Commercial Terms Row: Incoterm + Conversion Currency/FX */}
+                                  <div className="flex items-center justify-end gap-1 flex-wrap mt-0.5">
+                                    <Badge
+                                      variant="outline"
+                                      className={`text-[10px] uppercase font-mono px-1.5 py-0.5 ${
+                                        r.offeredIncoterm === "DAP"
+                                          ? "bg-indigo-500/10 text-indigo-400 border-indigo-500/30"
+                                          : r.offeredIncoterm === "FCA"
+                                            ? "bg-sky-500/10 text-sky-400 border-sky-500/30"
+                                            : "bg-muted text-muted-foreground border-border"
+                                      }`}
+                                    >
+                                      {r.offeredIncoterm || "FCA"}
+                                    </Badge>
+                                    <Badge
+                                      variant="outline"
+                                      className="text-[10px] font-mono px-1.5 py-0.5 bg-background text-muted-foreground border-border"
+                                      title="Supplier quotation currency and FX rate"
+                                    >
+                                      {m.conversionCurrency === "EUR"
+                                        ? "EUR"
+                                        : `${m.conversionCurrency} @ ${m.conversionExchangeRate.toFixed(3)}`}
+                                    </Badge>
+                                  </div>
 
                                   {/* Supplier Offer Validity Badge */}
                                   {(() => {
@@ -8354,13 +8267,40 @@ function ConversionPage() {
                                     );
                                   })()}
 
-                                  {/* Volume Discount Badge if applicable */}
+                                  {/* Schedule / EXW Status */}
+                                  {schedule.status !== "not_provided" && (
+                                    <Badge
+                                      variant="outline"
+                                      className={`text-[9.5px] font-mono px-1.5 py-0.5 ${
+                                        schedule.status === "on_schedule"
+                                          ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                                          : "bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30"
+                                      }`}
+                                    >
+                                      {schedule.status === "on_schedule"
+                                        ? "EXW: On Schedule"
+                                        : `EXW: ${schedule.shiftWeeks > 0 ? `+${schedule.shiftWeeks}` : schedule.shiftWeeks}w shift`}
+                                    </Badge>
+                                  )}
+
+                                  {/* Internals TM Price Deviations Alert */}
+                                  {internalsDeviations.length > 0 && (
+                                    <Badge
+                                      variant="outline"
+                                      className="bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30 text-[9.5px] px-1.5 py-0.5 font-mono"
+                                    >
+                                      {internalsDeviations.length} Internals Price {internalsDeviations.length === 1 ? "Deviation" : "Deviations"}
+                                    </Badge>
+                                  )}
+
+                                  {/* Volume Discount Badge */}
                                   {r.hasDiscount && (
                                     <Badge
                                       variant="outline"
-                                      className="bg-amber-500/10 text-amber-400 border-amber-500/30 text-[9.5px] px-1.5 py-0.5"
+                                      className="bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 text-[9.5px] px-1.5 py-0.5"
+                                      title={r.discountTerms || "Volume discount offered"}
                                     >
-                                      💰 Volume Discount
+                                      Volume Discount
                                     </Badge>
                                   )}
 
@@ -8368,7 +8308,7 @@ function ConversionPage() {
                                   {isVerified ? (
                                     <Badge
                                       variant="outline"
-                                      className="bg-emerald-500/10 text-emerald-400 border-emerald-500/20 text-[9.5px] flex items-center gap-1"
+                                      className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 text-[9.5px] flex items-center gap-1"
                                     >
                                       <CheckCircle2 className="h-3 w-3" />
                                       Verified
@@ -8376,22 +8316,27 @@ function ConversionPage() {
                                   ) : (
                                     <Badge
                                       variant="outline"
-                                      className="bg-amber-500/10 text-amber-400 border-amber-500/30 text-[9.5px] flex items-center gap-1"
+                                      className="bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30 text-[9.5px] flex items-center gap-1"
                                     >
                                       <AlertTriangle className="h-3 w-3" />
                                       Check Breakdown
                                     </Badge>
                                   )}
 
-                                  {/* Overall Best Landed Cost Winner Badge */}
-                                  {isWinner && (
+                                  {/* Best Offer or Delta vs Best */}
+                                  {isWinner ? (
                                     <Badge
                                       variant="default"
                                       className="mt-1 bg-emerald-600 hover:bg-emerald-600 text-white font-bold text-[10px] shadow-xs"
                                     >
-                                      ★ Best Landed Cost
+                                      Best Landed Cost
                                     </Badge>
-                                  )}
+                                  ) : landedDelta && rfqMetrics.length > 1 ? (
+                                    <span className="mt-1 text-[10px] font-mono font-semibold text-rose-600 dark:text-rose-400">
+                                      +€ {landedDelta.diffEur.toLocaleString()} / tw
+                                      {landedDelta.pct !== null ? ` (+${landedDelta.pct}%)` : ""}
+                                    </span>
+                                  ) : null}
                                 </div>
                               </TableHead>
                             );
@@ -8401,123 +8346,126 @@ function ConversionPage() {
 
                       <TableBody>
                         {/* ═══════════════════════════════════════════════════════ */}
-                        {/* SECTION 1: QUOTED CONVERSION SCOPE (TM - FIRST)       */}
+                        {/* SECTION 1: QUOTED CONVERSION SCOPE (ALL 5 CATEGORIES)  */}
                         {/* ═══════════════════════════════════════════════════════ */}
                         <TableRow className="bg-primary/5">
                           <TableCell
                             colSpan={rfqMetrics.length + 1}
                             className="py-2 px-4 text-xs font-bold text-primary uppercase tracking-wider border-y border-primary/10"
                           >
-                            1. Quoted Conversion Scope (TM Competitive Labor & Fabrication)
+                            1. Quoted Conversion Scope (TM Competitive Labor, Materials &amp; Others)
                           </TableCell>
                         </TableRow>
 
-                        {CONVERSION_CATEGORIES.map((cat) => {
-                          const catSubtotals = new Array(rfqMetrics.length).fill(0);
+                        {COMPARE_STANDARD_CATEGORIES.map((cat) => {
+                          const catSubtotals = new Array<number>(rfqMetrics.length).fill(0);
+                          const rowsData = cat.keys.map((key) => {
+                            const entries = rfqMetrics.map((m) => {
+                              const found = m.standardConversionMap.get(key.toLowerCase());
+                              return found || { cost: 0, comments: "" };
+                            });
+                            entries.forEach((e, i) => {
+                              catSubtotals[i] += e.cost;
+                            });
+                            return { key, entries };
+                          });
 
                           return (
-                            <Fragment key={cat.name}>
-                              <TableRow className="bg-muted/20">
-                                <TableCell
-                                  colSpan={rfqMetrics.length + 1}
-                                  className="py-1.5 px-6 text-[11px] font-bold text-muted-foreground uppercase tracking-wider"
-                                >
-                                  {cat.name}
-                                </TableCell>
-                              </TableRow>
-
-                              {cat.keys.map((key) => {
-                                const rowValues = rfqMetrics.map((m) => {
-                                  const item = m.r.conversionItems?.find((i) => i.name === key);
-                                  return item?.cost || 0;
-                                });
-
-                                rowValues.forEach((v, i) => {
-                                  catSubtotals[i] += v;
-                                });
-
-                                const { min, max } = getMinMax(rowValues);
-                                const allSame = min === max;
-
-                                return (
-                                  <TableRow
-                                    key={key}
-                                    className="border-b border-border/30 hover:bg-white/[0.02]"
+                            <Fragment key={cat.id}>
+                              {compareShowDetails && (
+                                <TableRow className="bg-muted/20">
+                                  <TableCell
+                                    colSpan={rfqMetrics.length + 1}
+                                    className="py-1.5 px-6 text-[11px] font-bold text-muted-foreground uppercase tracking-wider"
                                   >
-                                    <TableCell className="text-[12px] font-medium text-muted-foreground/90 pl-8">
-                                      {key}
-                                    </TableCell>
-                                    {rowValues.map((val, idx) => {
-                                      let colorContent = (
-                                        <span className="text-foreground">
-                                          € {val.toLocaleString()}
-                                        </span>
-                                      );
-                                      let subText = null;
+                                    {cat.number}. {cat.name}
+                                  </TableCell>
+                                </TableRow>
+                              )}
 
-                                      if (!allSame && val === min && val > 0) {
-                                        colorContent = (
-                                          <span className="inline-flex items-center bg-emerald-500/15 text-emerald-400 font-bold px-2 py-0.5 rounded-md ring-1 ring-emerald-500/30">
-                                            <ArrowUpRight className="inline h-3 w-3 mr-1 rotate-90 opacity-70" />
-                                            € {val.toLocaleString()}
-                                          </span>
-                                        );
-                                      } else if (!allSame && val === max && val > 0) {
-                                        colorContent = (
-                                          <span className="text-red-400 font-bold">
-                                            € {val.toLocaleString()}
-                                          </span>
-                                        );
-                                        const diff = val - min;
-                                        const pct = Math.round((diff / min) * 100);
-                                        subText = (
-                                          <div className="text-[10px] text-red-400/80 mt-1 font-semibold leading-tight">
-                                            + € {diff.toLocaleString()} <br />
-                                            <span className="opacity-75">(+{pct}%)</span>
-                                          </div>
-                                        );
-                                      } else if (!allSame && val > min) {
-                                        colorContent = (
-                                          <span className="text-foreground font-medium">
-                                            € {val.toLocaleString()}
-                                          </span>
-                                        );
-                                        const diff = val - min;
-                                        const pct = Math.round((diff / min) * 100);
-                                        subText = (
-                                          <div className="text-[10px] text-muted-foreground/70 mt-1 leading-tight">
-                                            + € {diff.toLocaleString()} <br />
-                                            (+{pct}%)
-                                          </div>
-                                        );
-                                      }
+                              {compareShowDetails &&
+                                rowsData.map(({ key, entries }) => {
+                                  const rowValues = entries.map((e) => e.cost);
+                                  const { min, max } = getMinMax(rowValues);
+                                  const allSame = min === max;
 
-                                      return (
-                                        <TableCell
-                                          key={idx}
-                                          className="text-xs text-right border-l border-border/30 align-top py-2"
-                                        >
-                                          <div className="flex flex-col items-end">
-                                            {colorContent}
-                                            {subText}
-                                          </div>
-                                        </TableCell>
-                                      );
-                                    })}
-                                  </TableRow>
-                                );
-                              })}
+                                  return (
+                                    <TableRow
+                                      key={key}
+                                      className="border-b border-border/30 hover:bg-muted/20"
+                                    >
+                                      <TableCell className="text-[12px] font-medium text-muted-foreground/90 pl-8">
+                                        {key}
+                                      </TableCell>
+                                      {entries.map((entry, idx) => {
+                                        const val = entry.cost;
+                                        const delta = !allSame ? formatCostDelta(val, min) : null;
+                                        let colorContent = (
+                                          <span className="font-mono text-foreground">
+                                            € {val.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                          </span>
+                                        );
+
+                                        if (!allSame && val === min && val > 0) {
+                                          colorContent = (
+                                            <span className="inline-flex items-center font-mono bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-bold px-2 py-0.5 rounded-md ring-1 ring-emerald-500/30">
+                                              <ArrowUpRight className="inline h-3 w-3 mr-1 rotate-90 opacity-70" />
+                                              € {val.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                            </span>
+                                          );
+                                        } else if (!allSame && val === max && val > 0) {
+                                          colorContent = (
+                                            <span className="font-mono text-rose-600 dark:text-rose-400 font-bold">
+                                              € {val.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                            </span>
+                                          );
+                                        }
+
+                                        return (
+                                          <TableCell
+                                            key={idx}
+                                            className="text-xs text-right border-l border-border/30 align-top py-2"
+                                          >
+                                            <div className="flex flex-col items-end">
+                                              {colorContent}
+                                              {delta && (
+                                                <div
+                                                  className={`text-[10px] mt-0.5 font-mono leading-tight ${
+                                                    val === max
+                                                      ? "text-rose-600/85 dark:text-rose-400/85 font-semibold"
+                                                      : "text-muted-foreground/75"
+                                                  }`}
+                                                >
+                                                  +€ {delta.diffEur.toLocaleString()}
+                                                  {delta.pct !== null ? ` (+${delta.pct}%)` : ""}
+                                                </div>
+                                              )}
+                                              {entry.comments && (
+                                                <span
+                                                  className="mt-1 text-[10px] italic text-muted-foreground max-w-[210px] text-right leading-snug"
+                                                  title={entry.comments}
+                                                >
+                                                  &ldquo;{entry.comments}&rdquo;
+                                                </span>
+                                              )}
+                                            </div>
+                                          </TableCell>
+                                        );
+                                      })}
+                                    </TableRow>
+                                  );
+                                })}
 
                               <TableRow className="border-b-2 border-border/50 bg-muted/10">
                                 <TableCell className="text-xs font-semibold text-foreground text-right pr-4">
-                                  Subtotal {cat.name}
+                                  Subtotal {cat.number}. {cat.name}
                                 </TableCell>
                                 {catSubtotals.map((subVal, idx) => (
                                   <TableCell
-                                    key={`sub-${idx}`}
-                                    className="text-xs font-semibold text-foreground text-right border-l border-border/50 bg-black/10"
+                                    key={`sub-${cat.id}-${idx}`}
+                                    className="text-xs font-mono font-semibold text-foreground text-right border-l border-border/50 bg-muted/20"
                                   >
-                                    € {subVal.toLocaleString()}
+                                    € {subVal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                   </TableCell>
                                 ))}
                               </TableRow>
@@ -8525,25 +8473,112 @@ function ConversionPage() {
                           );
                         })}
 
-                        {/* Quoted Conversion Subtotal Row */}
-                        <TableRow className="bg-primary/10 border-y-2 border-primary/20">
-                          <TableCell className="text-xs font-bold text-primary uppercase tracking-wide">
-                            Subtotal Quoted Conversion (TM Fabrication & Labor)
+                        {/* CATEGORY 5: OTHERS (SUPPLIER-DEFINED ADDITIONAL LINES) */}
+                        {compareShowDetails && (
+                          <TableRow className="bg-muted/20">
+                            <TableCell
+                              colSpan={rfqMetrics.length + 1}
+                              className="py-1.5 px-6 text-[11px] font-bold text-muted-foreground uppercase tracking-wider"
+                            >
+                              5. Others (TM Additional Lines — Max 2 per Supplier)
+                            </TableCell>
+                          </TableRow>
+                        )}
+
+                        {compareShowDetails && !hasAnyOthersLines && (
+                          <TableRow className="border-b border-border/30">
+                            <TableCell className="text-[12px] italic text-muted-foreground pl-8">
+                              No additional &ldquo;Others&rdquo; lines submitted
+                            </TableCell>
+                            {rfqMetrics.map((m) => (
+                              <TableCell
+                                key={`no-other-${m.r.id}`}
+                                className="text-xs text-right font-mono text-muted-foreground border-l border-border/30"
+                              >
+                                —
+                              </TableCell>
+                            ))}
+                          </TableRow>
+                        )}
+
+                        {compareShowDetails &&
+                          hasAnyOthersLines &&
+                          Array.from({ length: maxOthersSlots }).map((_, slotIdx) => (
+                            <TableRow
+                              key={`others-slot-${slotIdx}`}
+                              className="border-b border-border/30 hover:bg-muted/20"
+                            >
+                              <TableCell className="text-[12px] font-medium text-muted-foreground/90 pl-8 align-top py-2.5">
+                                Other Line #{slotIdx + 1}
+                                <span className="block text-[10px] text-muted-foreground/70 font-normal">
+                                  Supplier-specific item
+                                </span>
+                              </TableCell>
+                              {rfqMetrics.map((m) => {
+                                const line = m.others.lines[slotIdx];
+                                if (!line) {
+                                  return (
+                                    <TableCell
+                                      key={`other-${slotIdx}-${m.r.id}`}
+                                      className="text-xs text-right font-mono text-muted-foreground border-l border-border/30 align-top py-2.5"
+                                    >
+                                      —
+                                    </TableCell>
+                                  );
+                                }
+                                return (
+                                  <TableCell
+                                    key={`other-${slotIdx}-${m.r.id}`}
+                                    className="text-xs text-right border-l border-border/30 align-top py-2.5"
+                                  >
+                                    <div className="flex flex-col items-end gap-0.5">
+                                      <span className="text-[11.5px] font-semibold text-[#0D3A6B] dark:text-blue-300 text-right">
+                                        {line.label}
+                                      </span>
+                                      <span className="font-mono font-bold text-foreground">
+                                        € {line.cost.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                      </span>
+                                      {line.comments && (
+                                        <span className="text-[10px] italic text-muted-foreground max-w-[220px] text-right leading-snug">
+                                          &ldquo;{line.comments}&rdquo;
+                                        </span>
+                                      )}
+                                    </div>
+                                  </TableCell>
+                                );
+                              })}
+                            </TableRow>
+                          ))}
+
+                        {/* Subtotal 5. Others */}
+                        <TableRow className="border-b-2 border-border/50 bg-muted/10">
+                          <TableCell className="text-xs font-semibold text-foreground text-right pr-4">
+                            Subtotal 5. Others
                           </TableCell>
                           {rfqMetrics.map((m, idx) => {
-                            const isMinConv =
-                              m.quotedConversionTotal === minConvTotal && rfqMetrics.length > 1;
+                            const val = m.others.subtotal;
+                            const allSameOthers = minOthersSubtotal === maxOthersSubtotal;
+                            const delta = !allSameOthers ? formatCostDelta(val, minOthersSubtotal) : null;
                             return (
                               <TableCell
-                                key={`conv-sub-${idx}`}
-                                className={`text-xs font-bold text-right border-l border-border/50 ${
-                                  isMinConv ? "text-emerald-400 bg-emerald-500/10" : "text-foreground"
-                                }`}
+                                key={`sub-others-${idx}`}
+                                className="text-xs font-mono font-semibold text-right border-l border-border/50 bg-muted/20"
                               >
-                                € {m.quotedConversionTotal.toLocaleString()}
-                                {isMinConv && (
-                                  <span className="block text-[9.5px] font-normal text-emerald-400/80">
-                                    Lowest Fabrication Bid
+                                <span
+                                  className={
+                                    !allSameOthers && val === maxOthersSubtotal && val > 0
+                                      ? "text-rose-600 dark:text-rose-400 font-bold"
+                                      : !allSameOthers && val === minOthersSubtotal
+                                        ? "text-emerald-700 dark:text-emerald-400 font-bold"
+                                        : "text-foreground"
+                                  }
+                                >
+                                  € {val.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </span>
+                                {delta && (
+                                  <span className="block text-[10px] font-normal text-muted-foreground">
+                                    +€ {delta.diffEur.toLocaleString()}
+                                    {delta.pct !== null ? ` (+${delta.pct}%)` : ""}
                                   </span>
                                 )}
                               </TableCell>
@@ -8551,84 +8586,204 @@ function ConversionPage() {
                           })}
                         </TableRow>
 
+                        {/* Quoted Conversion Subtotal Row */}
+                        <TableRow className="bg-primary/10 border-y-2 border-primary/20">
+                          <TableCell className="text-xs font-bold text-primary uppercase tracking-wide">
+                            Subtotal Quoted Conversion (All 5 Categories)
+                          </TableCell>
+                          {rfqMetrics.map((m, idx) => {
+                            const isMinConv =
+                              m.quotedConversionTotal === minConvTotal && rfqMetrics.length > 1;
+                            const convDelta = formatCostDelta(m.quotedConversionTotal, minConvTotal);
+                            return (
+                              <TableCell
+                                key={`conv-sub-${idx}`}
+                                className={`text-xs font-mono font-bold text-right border-l border-border/50 ${
+                                  isMinConv ? "text-emerald-700 dark:text-emerald-400 bg-emerald-500/10" : "text-foreground"
+                                }`}
+                              >
+                                € {m.quotedConversionTotal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                {isMinConv ? (
+                                  <span className="block text-[9.5px] font-sans font-semibold text-emerald-700 dark:text-emerald-400">
+                                    Lowest Conversion Bid
+                                  </span>
+                                ) : convDelta && rfqMetrics.length > 1 ? (
+                                  <span className="block text-[10px] font-normal text-rose-600/85 dark:text-rose-400/85">
+                                    +€ {convDelta.diffEur.toLocaleString()}
+                                    {convDelta.pct !== null ? ` (+${convDelta.pct}%)` : ""}
+                                  </span>
+                                ) : null}
+                              </TableCell>
+                            );
+                          })}
+                        </TableRow>
+
                         {/* ═══════════════════════════════════════════════════════ */}
-                        {/* SECTION 2: DIRECT BUY MATERIALS (NORDEX SCOPE)         */}
+                        {/* SECTION 2: DIRECT BUY MATERIALS (LANDED SCOPE)         */}
                         {/* ═══════════════════════════════════════════════════════ */}
                         <TableRow className="bg-primary/5">
                           <TableCell
                             colSpan={rfqMetrics.length + 1}
                             className="py-2 px-4 text-xs font-bold text-primary uppercase tracking-wider border-y border-primary/10"
                           >
-                            2. Direct Buy Materials (Nordex Reference Contracts)
+                            2. Direct Buy Materials (Quoted Landed Scope &amp; TM Price Deviations)
                           </TableCell>
                         </TableRow>
 
                         <TableRow className="border-b border-border/30 hover:bg-transparent">
                           <TableCell className="text-xs font-medium text-muted-foreground pl-8">
-                            Steel Heavy Plates (Free-Issue BOM)
+                            Steel Heavy Plates (incl. Gross Tonnage &amp; Scrap %)
                           </TableCell>
                           {rfqMetrics.map((m, idx) => (
                             <TableCell
                               key={`steel-${idx}`}
-                              className="text-xs text-foreground text-right border-l border-border/30"
+                              className="text-xs font-mono text-foreground text-right border-l border-border/30 align-top py-2"
                             >
-                              € {m.steelCost.toLocaleString()}
+                              <div>
+                                € {m.steelCost.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </div>
+                              {(m.r.grossSteel || m.r.scrapRate !== undefined) && (
+                                <span className="block text-[10px] text-muted-foreground">
+                                  Gross: {m.r.grossSteel ? `${m.r.grossSteel.toLocaleString()} t` : "—"} · Scrap: {m.r.scrapRate ?? 3}%
+                                </span>
+                              )}
                             </TableCell>
                           ))}
                         </TableRow>
 
                         <TableRow className="border-b border-border/30 hover:bg-transparent">
                           <TableCell className="text-xs font-medium text-muted-foreground pl-8">
-                            Forged Flanges Set (Free-Issue BOM)
+                            Forged Flanges Set
                           </TableCell>
                           {rfqMetrics.map((m, idx) => (
                             <TableCell
                               key={`flanges-${idx}`}
-                              className="text-xs text-foreground text-right border-l border-border/30"
+                              className="text-xs font-mono text-foreground text-right border-l border-border/30"
                             >
-                              € {m.flangesCost.toLocaleString()}
+                              € {m.flangesCost.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </TableCell>
                           ))}
                         </TableRow>
 
                         <TableRow className="border-b border-border/30 hover:bg-transparent">
                           <TableCell className="text-xs font-medium text-muted-foreground pl-8">
-                            Door Frame Set (Free-Issue BOM)
+                            Door Frame Set
                           </TableCell>
                           {rfqMetrics.map((m, idx) => (
                             <TableCell
                               key={`df-${idx}`}
-                              className="text-xs text-foreground text-right border-l border-border/30"
+                              className="text-xs font-mono text-foreground text-right border-l border-border/30"
                             >
-                              € {m.doorFramesCost.toLocaleString()}
+                              € {m.doorFramesCost.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </TableCell>
                           ))}
                         </TableRow>
 
                         <TableRow className="border-b border-border/30 hover:bg-transparent">
-                          <TableCell className="text-xs font-medium text-muted-foreground pl-8">
-                            Tower Internals Package (Free-Issue BOM)
+                          <TableCell className="text-xs font-medium text-muted-foreground pl-8 align-top py-2">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span>Tower Internals Package</span>
+                              {hasAnyInternalsDeviations && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setCompareShowInternalsDeviations((prev) => !prev)
+                                  }
+                                  className="text-[10px] font-semibold text-amber-700 dark:text-amber-300 underline cursor-pointer"
+                                >
+                                  {compareShowInternalsDeviations ? "Hide TM deviations" : "Show TM deviations"}
+                                </button>
+                              )}
+                            </div>
                           </TableCell>
-                          {rfqMetrics.map((m, idx) => (
-                            <TableCell
-                              key={`internals-${idx}`}
-                              className="text-xs text-foreground text-right border-l border-border/30"
-                            >
-                              € {m.internalsCost.toLocaleString()}
-                            </TableCell>
-                          ))}
+                          {rfqMetrics.map((m, idx) => {
+                            const dev = m.internalsSummary.totalDeviationPerTower;
+                            return (
+                              <TableCell
+                                key={`internals-${idx}`}
+                                className="text-xs font-mono text-foreground text-right border-l border-border/30 align-top py-2"
+                              >
+                                <div>
+                                  € {m.internalsCost.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </div>
+                                {m.internalsDeviations.length > 0 && (
+                                  <span
+                                    className={`block text-[10px] font-semibold ${
+                                      dev > 0
+                                        ? "text-amber-700 dark:text-amber-400"
+                                        : "text-emerald-700 dark:text-emerald-400"
+                                    }`}
+                                  >
+                                    TM vs Nordex: {dev >= 0 ? "+" : ""}€ {dev.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  </span>
+                                )}
+                              </TableCell>
+                            );
+                          })}
                         </TableRow>
+
+                        {/* Optional Drill-down: Tower Internals TM Price Deviations */}
+                        {hasAnyInternalsDeviations &&
+                          compareShowInternalsDeviations &&
+                          deviatedComponentNames.map((compName) => (
+                            <TableRow
+                              key={`int-dev-${compName}`}
+                              className="border-b border-border/20 bg-amber-500/[0.04]"
+                            >
+                              <TableCell className="text-[11px] text-amber-900 dark:text-amber-200 pl-12 align-top py-1.5">
+                                ↳ Internals Deviation: <span className="font-semibold">{compName}</span>
+                              </TableCell>
+                              {rfqMetrics.map((m) => {
+                                const row = m.internalsRows.find((r) => r.component === compName);
+                                if (!row || !row.hasPriceDeviation) {
+                                  return (
+                                    <TableCell
+                                      key={`int-dev-${compName}-${m.r.id}`}
+                                      className="text-[11px] text-right font-mono text-muted-foreground border-l border-border/30 py-1.5"
+                                    >
+                                      Nordex Price
+                                    </TableCell>
+                                  );
+                                }
+                                return (
+                                  <TableCell
+                                    key={`int-dev-${compName}-${m.r.id}`}
+                                    className="text-[11px] text-right border-l border-border/30 align-top py-1.5"
+                                  >
+                                    <div className="font-mono font-semibold text-foreground">
+                                      € {row.nordexPriceEur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} →{" "}
+                                      <span
+                                        className={
+                                          row.priceDeviationEur > 0
+                                            ? "text-amber-700 dark:text-amber-400"
+                                            : "text-emerald-700 dark:text-emerald-400"
+                                        }
+                                      >
+                                        € {(row.towerManufacturerPriceEur ?? row.nordexPriceEur).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (
+                                        {row.priceDeviationEur >= 0 ? "+" : ""}€ {row.priceDeviationEur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+                                      </span>
+                                    </div>
+                                    {row.deviationReason && (
+                                      <span className="block text-[10px] italic text-muted-foreground mt-0.5">
+                                        &ldquo;{row.deviationReason}&rdquo;
+                                      </span>
+                                    )}
+                                  </TableCell>
+                                );
+                              })}
+                            </TableRow>
+                          ))}
 
                         <TableRow className="border-b-2 border-border/50 bg-muted/10 font-semibold">
                           <TableCell className="text-xs font-semibold text-foreground text-right pr-4">
-                            Subtotal Direct Buy Materials (Nordex Scope)
+                            Subtotal Direct Buy Materials
                           </TableCell>
                           {rfqMetrics.map((m, idx) => (
                             <TableCell
                               key={`raw-sub-${idx}`}
-                              className="text-xs font-semibold text-foreground text-right border-l border-border/50 bg-black/10"
+                              className="text-xs font-mono font-semibold text-foreground text-right border-l border-border/50 bg-muted/20"
                             >
-                              € {m.directBuyTotal.toLocaleString()}
+                              € {m.directBuyTotal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </TableCell>
                           ))}
                         </TableRow>
@@ -8641,7 +8796,7 @@ function ConversionPage() {
                             colSpan={rfqMetrics.length + 1}
                             className="py-2 px-4 text-xs font-bold text-primary uppercase tracking-wider border-y border-primary/10"
                           >
-                            3. Handling Fee, Logistics & External Tariffs
+                            3. Handling Fee, Logistics &amp; External Tariffs
                           </TableCell>
                         </TableRow>
 
@@ -8658,9 +8813,9 @@ function ConversionPage() {
                           {rfqMetrics.map((m, idx) => (
                             <TableCell
                               key={`hf-${idx}`}
-                              className="text-xs text-foreground text-right border-l border-border/30 align-middle"
+                              className="text-xs font-mono text-foreground text-right border-l border-border/30 align-middle"
                             >
-                              € {m.handlingFeeAmount.toLocaleString()}
+                              € {m.handlingFeeAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </TableCell>
                           ))}
                         </TableRow>
@@ -8678,11 +8833,11 @@ function ConversionPage() {
                           {rfqMetrics.map((m, idx) => (
                             <TableCell
                               key={`transport-${idx}`}
-                              className="text-xs text-foreground text-right border-l border-border/30 align-middle"
+                              className="text-xs font-mono text-foreground text-right border-l border-border/30 align-middle"
                             >
-                              € {m.towerTransportCost.toLocaleString()}
-                              <span className="block text-[10px] text-muted-foreground">
-                                Incoterm: {m.r.offeredIncoterm || "EXW"}
+                              € {m.towerTransportCost.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              <span className="block text-[10px] font-sans text-muted-foreground">
+                                Incoterm: {m.r.offeredIncoterm || "FCA"}
                               </span>
                             </TableCell>
                           ))}
@@ -8716,15 +8871,15 @@ function ConversionPage() {
                           <TableCell className="text-xs font-bold text-foreground py-3 uppercase">
                             Total Tower Cost (€/tower)
                             <span className="block text-[10px] text-muted-foreground font-normal">
-                              Direct Buy + Handling Fee + Quoted TM Conversion
+                              Direct Buy + Handling Fee + Quoted TM Conversion (incl. Others)
                             </span>
                           </TableCell>
                           {rfqMetrics.map((m, idx) => (
                             <TableCell
                               key={`tc-${idx}`}
-                              className="text-sm font-bold text-foreground text-right border-l border-border/50 py-3"
+                              className="text-sm font-mono font-bold text-foreground text-right border-l border-border/50 py-3"
                             >
-                              € {m.towerCost.toLocaleString()}
+                              € {m.towerCost.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </TableCell>
                           ))}
                         </TableRow>
@@ -8743,6 +8898,7 @@ function ConversionPage() {
                           {rfqMetrics.map((m) => {
                             const isMin = m.totalLandedCost === minLandedCost && rfqMetrics.length > 1;
                             const isMax = m.totalLandedCost === maxLandedCost && rfqMetrics.length > 1;
+                            const delta = formatCostDelta(m.totalLandedCost, minLandedCost);
 
                             return (
                               <TableCell
@@ -8752,24 +8908,29 @@ function ConversionPage() {
                                 }`}
                               >
                                 <div
-                                  className={`text-xl font-black ${
+                                  className={`text-xl font-mono font-black ${
                                     isMin
-                                      ? "text-emerald-400"
+                                      ? "text-emerald-700 dark:text-emerald-400"
                                       : isMax
-                                        ? "text-red-400"
+                                        ? "text-rose-600 dark:text-rose-400"
                                         : "text-foreground"
                                   }`}
                                 >
                                   {isMin && (
-                                    <Award className="inline h-5 w-5 mr-1 text-emerald-400 align-text-bottom" />
+                                    <Award className="inline h-5 w-5 mr-1 text-emerald-600 dark:text-emerald-400 align-text-bottom" />
                                   )}
-                                  € {m.totalLandedCost.toLocaleString()}
+                                  € {m.totalLandedCost.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </div>
-                                {isMin && (
-                                  <span className="text-[10px] text-emerald-400 font-semibold uppercase tracking-wider block mt-1">
+                                {isMin ? (
+                                  <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-semibold uppercase tracking-wider block mt-1">
                                     Lowest Landed Cost
                                   </span>
-                                )}
+                                ) : delta && rfqMetrics.length > 1 ? (
+                                  <span className="text-[10.5px] font-mono font-semibold text-rose-600 dark:text-rose-400 block mt-1">
+                                    +€ {delta.diffEur.toLocaleString()} / tw
+                                    {delta.pct !== null ? ` (+${delta.pct}%)` : ""}
+                                  </span>
+                                ) : null}
                               </TableCell>
                             );
                           })}
@@ -8781,31 +8942,29 @@ function ConversionPage() {
                             <div>
                               <span className="uppercase">Total Project Landed Cost (€)</span>
                               <span className="block text-[10px] text-muted-foreground font-normal">
-                                Entire Lot (
-                                {(() => {
-                                  const proj = projectsDB.find(
-                                    (p) => p.name === compareSelectedProject,
-                                  );
-                                  return proj?.qty || rfqMetrics[0]?.r.qty || 18;
-                                })()}{" "}
-                                WTG Towers)
+                                Entire Lot ({lotQty} WTG Towers)
                               </span>
                             </div>
                           </TableCell>
                           {rfqMetrics.map((m, idx) => {
-                            const proj = projectsDB.find((p) => p.name === compareSelectedProject);
-                            const lotQty = proj?.qty || m.r.qty || 18;
                             const totalProjectLanded = m.totalLandedCost * lotQty;
+                            const bestProjectLanded = minLandedCost * lotQty;
+                            const projectDelta = formatCostDelta(totalProjectLanded, bestProjectLanded);
                             const isMin = m.totalLandedCost === minLandedCost && rfqMetrics.length > 1;
 
                             return (
                               <TableCell
                                 key={`proj-landed-${idx}`}
-                                className={`text-xs font-bold text-right border-l border-border/50 py-3 ${
-                                  isMin ? "text-emerald-400" : "text-foreground"
+                                className={`text-xs font-mono font-bold text-right border-l border-border/50 py-3 ${
+                                  isMin ? "text-emerald-700 dark:text-emerald-400" : "text-foreground"
                                 }`}
                               >
                                 € {Math.round(totalProjectLanded).toLocaleString()}
+                                {projectDelta && rfqMetrics.length > 1 && (
+                                  <span className="block text-[10px] font-normal text-rose-600/85 dark:text-rose-400/85">
+                                    +€ {Math.round(projectDelta.diffEur).toLocaleString()} vs best
+                                  </span>
+                                )}
                               </TableCell>
                             );
                           })}
@@ -8827,15 +8986,9 @@ function ConversionPage() {
                               >
                                 <Button
                                   onClick={() => {
-                                    const proj = projectsDB.find(
-                                      (p) => p.name === compareSelectedProject,
-                                    );
-
-                                    if (proj) {
-                                      const projectTotalQty = proj.qty || 18;
-                                      const fullRfqsList =
-                                        r.id.startsWith("MOCK-") && mockRfqs ? mockRfqs : rfqs;
-                                      const alreadyAwardedQty = fullRfqsList
+                                    if (projObj) {
+                                      const projectTotalQty = projObj.qty || r.qty || 1;
+                                      const alreadyAwardedQty = rfqs
                                         .filter(
                                           (rfq) =>
                                             rfq.project === compareSelectedProject &&
@@ -8853,7 +9006,7 @@ function ConversionPage() {
                                         rfqId: r.id,
                                         projectRfqs,
                                         maxQty: maxAvailable,
-                                        projName: proj.name,
+                                        projName: projObj.name,
                                         manuName: r.manufacturer,
                                       });
                                       setSplitAwardQty(maxAvailable);

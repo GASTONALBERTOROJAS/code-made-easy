@@ -161,6 +161,7 @@ export interface ConversionItemCostRow {
   id: string;
   name: string;
   cost: number;
+  comments?: string | null;
 }
 
 /**
