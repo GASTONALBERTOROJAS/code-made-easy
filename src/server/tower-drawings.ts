@@ -9,7 +9,31 @@ export interface TowerDrawingResolution {
   statusCode: string | null;
   statusLabel: string | null;
   anchorCageDrawing: string | null;
+  sourceFile: string | null;
+  companionFile: string | null;
+  documentDate: string | null;
+  sourceType: string | null;
+  maturityStage: string | null;
   towerMasterId: string | null;
+}
+
+function parseComparableDocumentDate(raw: string | null | undefined): number {
+  if (!raw) return 0;
+  const trimmed = raw.trim();
+  if (!trimmed) return 0;
+  // ISO YYYY-MM-DD
+  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
+    const ms = Date.parse(trimmed.slice(0, 10));
+    return Number.isFinite(ms) ? ms : 0;
+  }
+  // European DD.MM.YYYY or DD/MM/YYYY
+  const eu = trimmed.match(/^(\d{2})[./](\d{2})[./](\d{4})$/);
+  if (eu) {
+    const ms = Date.parse(`${eu[3]}-${eu[2]}-${eu[1]}`);
+    return Number.isFinite(ms) ? ms : 0;
+  }
+  const fallback = Date.parse(trimmed);
+  return Number.isFinite(fallback) ? fallback : 0;
 }
 
 function buildTowerCodeCandidates(raw: string): string[] {
@@ -85,6 +109,11 @@ export async function resolveTowerDrawingsByModelNames(
       statusCode: dbTowerEngineeringMaster.statusCode,
       statusLabel: dbTowerEngineeringMaster.statusLabel,
       anchorCageDrawing: dbTowerEngineeringMaster.anchorCageDrawing,
+      sourceFile: dbTowerEngineeringMaster.sourceFile,
+      companionFile: dbTowerEngineeringMaster.companionFile,
+      documentDate: dbTowerEngineeringMaster.documentDate,
+      sourceType: dbTowerEngineeringMaster.sourceType,
+      maturityStage: dbTowerEngineeringMaster.maturityStage,
     })
     .from(dbTowerEngineeringMaster);
 
@@ -111,7 +140,13 @@ export async function resolveTowerDrawingsByModelNames(
       if (aHasDrw !== bHasDrw) return bHasDrw - aHasDrw;
       const aPrio = STATUS_PRIORITY[a.statusCode] ?? 10;
       const bPrio = STATUS_PRIORITY[b.statusCode] ?? 10;
-      return bPrio - aPrio;
+      if (aPrio !== bPrio) return bPrio - aPrio;
+      const aHasFile = a.sourceFile && a.sourceFile.trim() ? 1 : 0;
+      const bHasFile = b.sourceFile && b.sourceFile.trim() ? 1 : 0;
+      if (aHasFile !== bHasFile) return bHasFile - aHasFile;
+      const aDate = parseComparableDocumentDate(a.documentDate);
+      const bDate = parseComparableDocumentDate(b.documentDate);
+      return bDate - aDate;
     });
     return sorted[0];
   };
@@ -146,6 +181,11 @@ export async function resolveTowerDrawingsByModelNames(
       statusLabel: primary.statusLabel || null,
       anchorCageDrawing:
         bestIec?.anchorCageDrawing?.trim() || bestDibt?.anchorCageDrawing?.trim() || null,
+      sourceFile: primary.sourceFile?.trim() || bestDibt?.sourceFile?.trim() || null,
+      companionFile: primary.companionFile?.trim() || bestDibt?.companionFile?.trim() || null,
+      documentDate: primary.documentDate?.trim() || bestDibt?.documentDate?.trim() || null,
+      sourceType: primary.sourceType || null,
+      maturityStage: primary.maturityStage || null,
       towerMasterId: primary.id,
     };
   }

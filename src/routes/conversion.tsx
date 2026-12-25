@@ -56,6 +56,7 @@ import {
   generateRfqToken,
   extendRfqValidity,
   getRfqAuditLogs,
+  retrieveLatestRfqDrawings,
 } from "@/functions/conversion-rfqs";
 import { useRole } from "@/lib/role";
 import { useNotifications } from "@/lib/hooks/use-notifications";
@@ -1837,6 +1838,11 @@ function ConversionPage() {
   // New RFQ dynamic tables & governance state
   const [newRfqBOM, setNewRfqBOM] = useState<RfqItem[]>([]);
   const [newRfqConversionItems, setNewRfqConversionItems] = useState<RfqConversionItem[]>([]);
+  const [liveDrawingSnapshotOverride, setLiveDrawingSnapshotOverride] = useState<{
+    scopeKey: string;
+    snapshot: RfqDrawingSnapshot | null;
+  } | null>(null);
+  const [isRefreshingDrawing, setIsRefreshingDrawing] = useState(false);
   const [rfqModalTab, setRfqModalTab] = useState<"scope" | "contracts" | "manufacturers" | "schedule" | "tco">("scope");
   const [capaSchedule, setCapaSchedule] = useState<Awaited<ReturnType<typeof getProjectCapaSchedule>>>(null);
   const [isLoadingCapaSchedule, setIsLoadingCapaSchedule] = useState(false);
@@ -10008,20 +10014,86 @@ function ConversionPage() {
                               ? rfqs.find((r) => r.id === editingPendingRfqId)
                               : null;
                             const isFrozenEdit = Boolean(editingRfqObj?.isSnapshotFrozen);
+                            const drawingScopeKey = editingPendingRfqId
+                              ? `rfq:${editingPendingRfqId}`
+                              : `project:${newRfqProjectName}`;
+                            const refreshedSnap =
+                              !isFrozenEdit && liveDrawingSnapshotOverride?.scopeKey === drawingScopeKey
+                                ? liveDrawingSnapshotOverride.snapshot
+                                : null;
                             const activeDrawingSnap = isFrozenEdit
                               ? editingRfqObj?.drawingSnapshot ?? selectedProject?.drawingSnapshot ?? null
-                              : selectedProject?.drawingSnapshot ?? null;
+                              : refreshedSnap ?? editingRfqObj?.drawingSnapshot ?? selectedProject?.drawingSnapshot ?? null;
                             const matchedModelDrw = newRfqModel
                               ? lookupDrawingInSnapshot(activeDrawingSnap, newRfqModel)
                               : activeDrawingSnap?.models?.[0] ?? null;
+                            const modelsToRefresh = Array.from(
+                              new Set(
+                                [
+                                  ...availableModelsForProject.map((m) =>
+                                    typeof m === "string" ? m : m.model
+                                  ),
+                                  ...(newRfqModel ? [newRfqModel] : []),
+                                ]
+                                  .map((m) => m.trim())
+                                  .filter(Boolean)
+                              )
+                            );
+                            const handleRefreshDrawingClick = async () => {
+                              if (isFrozenEdit || isRefreshingDrawing || modelsToRefresh.length === 0) return;
+                              setIsRefreshingDrawing(true);
+                              try {
+                                const res = await retrieveLatestRfqDrawings({
+                                  data: {
+                                    modelNames: modelsToRefresh,
+                                    rfqId: editingPendingRfqId || null,
+                                  },
+                                });
+                                if (res.isFrozen) {
+                                  toast.info("This RFQ is already dispatched; its drawing baseline is locked.");
+                                  return;
+                                }
+                                setLiveDrawingSnapshotOverride({
+                                  scopeKey: drawingScopeKey,
+                                  snapshot: res.snapshot,
+                                });
+                                if (editingPendingRfqId && res.snapshot) {
+                                  setRfqs((prev) =>
+                                    prev.map((r) =>
+                                      r.id === editingPendingRfqId
+                                        ? { ...r, drawingSnapshot: res.snapshot }
+                                        : r
+                                    )
+                                  );
+                                }
+                                if (res.snapshot && res.snapshot.models.length > 0) {
+                                  toast.success("Latest applicable drawings retrieved from Tower Catalog.");
+                                } else {
+                                  toast.info("No drawing found in Tower Catalog for this tower model.");
+                                }
+                              } catch (err) {
+                                console.error("Failed to retrieve latest drawings:", err);
+                                toast.error("Could not refresh drawing data from Tower Catalog.");
+                              } finally {
+                                setIsRefreshingDrawing(false);
+                              }
+                            };
+                            const primaryLabel = matchedModelDrw
+                              ? formatDrawingEntryLabel(matchedModelDrw)
+                              : null;
+                            const showSeparateFileLine = Boolean(
+                              matchedModelDrw?.sourceFile &&
+                                matchedModelDrw.sourceFile.trim() &&
+                                matchedModelDrw.sourceFile.trim() !== primaryLabel
+                            );
                             return (
                               <div className="pt-1.5 mt-1.5 border-t border-border/50 space-y-1">
                                 <div className="flex items-center justify-between gap-2">
                                   <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground flex items-center gap-1.5">
                                     <FileText className="h-3 w-3 text-[#0D3A6B] dark:text-blue-400" />
-                                    <span>Engineering Drawing Number</span>
+                                    <span>Engineering Drawing</span>
                                   </span>
-                                  {isFrozenEdit && (
+                                  {isFrozenEdit ? (
                                     <Badge
                                       variant="outline"
                                       className="text-[9px] py-0 px-1.5 h-4 font-mono gap-1 bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-500/30"
@@ -10029,17 +10101,49 @@ function ConversionPage() {
                                       <Lock className="h-2.5 w-2.5" />
                                       Frozen
                                     </Badge>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={handleRefreshDrawingClick}
+                                      disabled={isRefreshingDrawing || modelsToRefresh.length === 0}
+                                      className="inline-flex items-center gap-1 text-[10px] font-medium text-[#0D3A6B] dark:text-blue-300 hover:underline disabled:opacity-50"
+                                      title="Retrieve latest applicable drawing from Tower Catalog"
+                                    >
+                                      <RefreshCw
+                                        className={`h-2.5 w-2.5 ${isRefreshingDrawing ? "animate-spin" : ""}`}
+                                      />
+                                      <span>{isRefreshingDrawing ? "Refreshing..." : "Refresh"}</span>
+                                    </button>
                                   )}
                                 </div>
                                 {matchedModelDrw ? (
-                                  <div className="flex items-center gap-1.5 flex-wrap">
-                                    <span className="font-mono text-[11px] font-semibold text-[#0D3A6B] dark:text-blue-300">
-                                      {formatDrawingEntryLabel(matchedModelDrw)}
-                                    </span>
-                                    {matchedModelDrw.statusLabel && (
-                                      <Badge variant="outline" className="text-[9px] py-0 px-1 h-4 font-mono">
-                                        {matchedModelDrw.statusLabel}
-                                      </Badge>
+                                  <div className="space-y-1">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <span className="font-mono text-[11px] font-semibold text-[#0D3A6B] dark:text-blue-300 break-all">
+                                        {primaryLabel}
+                                      </span>
+                                      {matchedModelDrw.statusLabel && (
+                                        <Badge variant="outline" className="text-[9px] py-0 px-1 h-4 font-mono">
+                                          {matchedModelDrw.statusLabel}
+                                        </Badge>
+                                      )}
+                                      {matchedModelDrw.documentDate && (
+                                        <span className="text-[10px] font-mono text-muted-foreground">
+                                          ({matchedModelDrw.documentDate})
+                                        </span>
+                                      )}
+                                    </div>
+                                    {showSeparateFileLine && (
+                                      <div className="text-[10.5px] font-mono text-muted-foreground break-all">
+                                        <span className="font-sans font-semibold text-foreground/75 mr-1">File:</span>
+                                        {matchedModelDrw.sourceFile}
+                                      </div>
+                                    )}
+                                    {matchedModelDrw.anchorCageDrawing && (
+                                      <div className="text-[10.5px] font-mono text-muted-foreground">
+                                        <span className="font-sans font-semibold text-foreground/75 mr-1">Anchor Cage:</span>
+                                        {matchedModelDrw.anchorCageDrawing}
+                                      </div>
                                     )}
                                   </div>
                                 ) : (

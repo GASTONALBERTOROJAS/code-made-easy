@@ -2653,3 +2653,72 @@ export const extendRfqValidity = createServerFn({ method: "POST" })
       previewUrl,
     };
   });
+
+const retrieveLatestRfqDrawingsSchema = z.object({
+  modelNames: z.array(z.string().min(1)).min(1),
+  rfqId: z.string().nullable().optional(),
+});
+
+export type RetrieveLatestRfqDrawingsInput = z.infer<typeof retrieveLatestRfqDrawingsSchema>;
+
+export interface RetrieveLatestRfqDrawingsResult {
+  snapshot: RfqDrawingSnapshot | null;
+  refreshed: boolean;
+  isFrozen: boolean;
+}
+
+export const retrieveLatestRfqDrawings = createServerFn({ method: "POST" })
+  .inputValidator((d: RetrieveLatestRfqDrawingsInput) => retrieveLatestRfqDrawingsSchema.parse(d))
+  .handler(async ({ data }): Promise<RetrieveLatestRfqDrawingsResult> => {
+    const cleanModels = Array.from(
+      new Set(
+        data.modelNames
+          .flatMap((m) => extractModelNamesFromRfqModelString(m))
+          .map((m) => m.trim())
+          .filter(Boolean)
+      )
+    );
+    if (cleanModels.length === 0) {
+      return { snapshot: null, refreshed: false, isFrozen: false };
+    }
+
+    if (data.rfqId) {
+      const existingRows = await db
+        .select({
+          id: dbConversionRfqs.id,
+          status: dbConversionRfqs.status,
+          accessToken: dbConversionRfqs.accessToken,
+          dispatchedToEmail: dbConversionRfqs.dispatchedToEmail,
+          submittedAt: dbConversionRfqs.submittedAt,
+          drawingSnapshot: dbConversionRfqs.drawingSnapshot,
+        })
+        .from(dbConversionRfqs)
+        .where(eq(dbConversionRfqs.id, data.rfqId))
+        .limit(1);
+
+      const existing = existingRows[0];
+      if (existing && isRfqSnapshotFrozen(existing)) {
+        return {
+          snapshot: (existing.drawingSnapshot as RfqDrawingSnapshot | null) ?? null,
+          refreshed: false,
+          isFrozen: true,
+        };
+      }
+    }
+
+    const resolvedMap = await resolveTowerDrawingsByModelNames(cleanModels);
+    const freshSnapshot = buildDrawingSnapshotFromMap(cleanModels, resolvedMap);
+
+    if (data.rfqId && freshSnapshot) {
+      await db
+        .update(dbConversionRfqs)
+        .set({ drawingSnapshot: freshSnapshot })
+        .where(eq(dbConversionRfqs.id, data.rfqId));
+    }
+
+    return {
+      snapshot: freshSnapshot,
+      refreshed: true,
+      isFrozen: false,
+    };
+  });

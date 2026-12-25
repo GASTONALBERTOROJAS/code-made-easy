@@ -228,4 +228,88 @@ describe("rfq-snapshots immutability and catalog drift detection", () => {
       "IEC: E00099999 / DIBt: D00088888 (Rev 03)"
     );
   });
+
+  it("preserves sourceFile & documentDate in snapshots, falls back to sourceFile when drawingNo is null, and detects sourceFile updates without legacy false positives", () => {
+    const mlcSnap = buildDrawingSnapshotFromMap(["TC120N-04"], {
+      "TC120N-04": {
+        towerCode: "TC120N-04",
+        drawingNoIec: null,
+        drawingNoDibt: null,
+        drawingRevision: null,
+        statusCode: "MLC_ONLY",
+        statusLabel: "Engineering Loads / MLC Only",
+        anchorCageDrawing: null,
+        sourceFile: "Delta4000 N175 6.X TC120N-04_02_02 _for MLC.xlsx",
+        documentDate: "2026-01-16",
+      },
+    });
+
+    const mlcEntry = lookupDrawingInSnapshot(mlcSnap, "TC120N-04");
+    assert.equal(mlcEntry?.sourceFile, "Delta4000 N175 6.X TC120N-04_02_02 _for MLC.xlsx");
+    assert.equal(mlcEntry?.documentDate, "2026-01-16");
+    assert.equal(
+      formatDrawingEntryLabel(mlcEntry),
+      "Delta4000 N175 6.X TC120N-04_02_02 _for MLC.xlsx"
+    );
+
+    // Frozen snapshot with recorded sourceFile alerts when a newer file is uploaded
+    const sentWithFile = buildDrawingSnapshotFromMap(["TCS164B-03"], {
+      "TCS164B-03": {
+        towerCode: "TCS164B-03",
+        drawingNoIec: "01430-e0005478782",
+        drawingNoDibt: null,
+        drawingRevision: "01",
+        statusCode: "40",
+        statusLabel: "Status 40",
+        anchorCageDrawing: null,
+        sourceFile: "TCS164B-03_Rev01_for_Procurement.xlsm",
+      },
+    });
+    const currentWithNewFile = buildDrawingSnapshotFromMap(["TCS164B-03"], {
+      "TCS164B-03": {
+        towerCode: "TCS164B-03",
+        drawingNoIec: "01430-e0005478782",
+        drawingNoDibt: null,
+        drawingRevision: "01",
+        statusCode: "40",
+        statusLabel: "Status 40",
+        anchorCageDrawing: null,
+        sourceFile: "TCS164B-03_Rev02_for_Procurement.xlsm",
+      },
+    });
+
+    const fileChangedAlert = compareSnapshotsAgainstCurrentCatalog({
+      isFrozen: true,
+      sentTco: null,
+      currentTco: null,
+      sentDrawing: sentWithFile,
+      currentDrawing: currentWithNewFile,
+    });
+    assert.equal(fileChangedAlert.hasDrawingUpdate, true);
+
+    // Legacy frozen snapshot (sourceFile === undefined) must NOT trigger a false-positive alert
+    const legacySentNoFileField: RfqDrawingSnapshot = {
+      capturedAt: "2026-12-01T00:00:00.000Z",
+      models: [
+        {
+          modelName: "TCS164B-03",
+          towerCode: "TCS164B-03",
+          drawingNoIec: "01430-e0005478782",
+          drawingNoDibt: null,
+          drawingRevision: "01",
+          statusCode: "40",
+          statusLabel: "Status 40",
+          anchorCageDrawing: null,
+        },
+      ],
+    };
+    const legacyAlert = compareSnapshotsAgainstCurrentCatalog({
+      isFrozen: true,
+      sentTco: null,
+      currentTco: null,
+      sentDrawing: legacySentNoFileField,
+      currentDrawing: currentWithNewFile,
+    });
+    assert.equal(legacyAlert.hasDrawingUpdate, false);
+  });
 });

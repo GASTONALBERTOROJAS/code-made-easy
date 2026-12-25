@@ -7,6 +7,11 @@ export interface RfqDrawingModelSnapshot {
   statusCode: string | null;
   statusLabel: string | null;
   anchorCageDrawing: string | null;
+  sourceFile?: string | null;
+  companionFile?: string | null;
+  documentDate?: string | null;
+  sourceType?: string | null;
+  maturityStage?: string | null;
 }
 
 export interface RfqDrawingSnapshot {
@@ -50,6 +55,11 @@ export interface TowerDrawingResolutionLike {
   statusCode: string | null;
   statusLabel: string | null;
   anchorCageDrawing: string | null;
+  sourceFile?: string | null;
+  companionFile?: string | null;
+  documentDate?: string | null;
+  sourceType?: string | null;
+  maturityStage?: string | null;
 }
 
 export interface TcoSnapshotSpecsLike {
@@ -161,6 +171,11 @@ export function buildDrawingSnapshotFromMap(
       statusCode: res.statusCode ?? null,
       statusLabel: res.statusLabel ?? null,
       anchorCageDrawing: res.anchorCageDrawing ?? null,
+      sourceFile: res.sourceFile ?? null,
+      companionFile: res.companionFile ?? null,
+      documentDate: res.documentDate ?? null,
+      sourceType: res.sourceType ?? null,
+      maturityStage: res.maturityStage ?? null,
     });
   }
 
@@ -203,7 +218,10 @@ export function lookupDrawingInSnapshot(
  */
 export function formatDrawingEntryLabel(
   entry:
-    | Pick<RfqDrawingModelSnapshot, "drawingNoIec" | "drawingNoDibt" | "drawingRevision">
+    | Pick<
+        RfqDrawingModelSnapshot,
+        "drawingNoIec" | "drawingNoDibt" | "drawingRevision" | "sourceFile"
+      >
     | null
     | undefined
 ): string {
@@ -218,7 +236,10 @@ export function formatDrawingEntryLabel(
   } else {
     base = iec || dibt || "";
   }
-  if (!base) return "—";
+  if (!base) {
+    const fileFallback = entry.sourceFile?.trim() || "";
+    return fileFallback || "—";
+  }
   return rev ? `${base} (Rev ${rev})` : base;
 }
 
@@ -419,13 +440,17 @@ export function compareSnapshotsAgainstCurrentCatalog(params: {
       const currStatus = normalizeCompareValue(curr.statusCode);
       const sentAnchor = normalizeCompareValue(sent.anchorCageDrawing);
       const currAnchor = normalizeCompareValue(curr.anchorCageDrawing);
+      const hasRecordedSourceFile = sent.sourceFile !== undefined;
+      const sentSourceFile = normalizeCompareValue(sent.sourceFile);
+      const currSourceFile = normalizeCompareValue(curr.sourceFile);
 
       if (
         sentIec !== currIec ||
         sentDibt !== currDibt ||
         sentRev !== currRev ||
         sentStatus !== currStatus ||
-        sentAnchor !== currAnchor
+        sentAnchor !== currAnchor ||
+        (hasRecordedSourceFile && sentSourceFile !== currSourceFile)
       ) {
         drawingDiffs.push({
           modelName: sent.modelName,

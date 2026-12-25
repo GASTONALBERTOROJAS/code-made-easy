@@ -878,6 +878,11 @@ export const dbConversionRfqs = schema03Entrega.table("db_conversion_rfqs", {
 			statusCode: string | null;
 			statusLabel: string | null;
 			anchorCageDrawing: string | null;
+			sourceFile?: string | null;
+			companionFile?: string | null;
+			documentDate?: string | null;
+			sourceType?: string | null;
+			maturityStage?: string | null;
 		}>;
 	} | null>(),
 	createdAt: date("created_at").defaultNow(),
