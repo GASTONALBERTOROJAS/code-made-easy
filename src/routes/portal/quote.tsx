@@ -28,6 +28,12 @@ import {
   summarizeAdditionalCosts,
   type AdditionalCostItem,
 } from "@/lib/additional-costs";
+import {
+  buildPortalSteelMatrixDefaults,
+  computeDefaultGrossSteel,
+  sanitizeRfqGrossSteel,
+  type SavedSteelAllocationLike,
+} from "@/lib/rfq-steel-tonnage";
 import { useState, useEffect, useMemo, Fragment } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -1178,24 +1184,21 @@ function PortalQuotePage() {
   };
   const [grossSteel, setGrossSteel] = useState<number>(() => {
     if (data?.rfq) {
-      const net = Number(data.rfq.steelTonnage) || 0;
-      return Number(data.rfq.grossSteelTonnage) || Math.round(net * 1.03);
+      return sanitizeRfqGrossSteel(data.rfq.steelTonnage, data.rfq.grossSteelTonnage);
     }
     return 0;
   });
   const [grossInput, setGrossInput] = useState<string>(() => {
     if (data?.rfq) {
-      const net = Number(data.rfq.steelTonnage) || 0;
-      const initialGross = Number(data.rfq.grossSteelTonnage) || Math.round(net * 1.03);
-      return String(initialGross);
+      return String(sanitizeRfqGrossSteel(data.rfq.steelTonnage, data.rfq.grossSteelTonnage));
     }
     return "0";
   });
   const [scrapInput, setScrapInput] = useState<string>(() => {
     if (data?.rfq) {
       const net = Number(data.rfq.steelTonnage) || 0;
-      const initialGross = Number(data.rfq.grossSteelTonnage) || Math.round(net * 1.03);
-      if (net > 0 && initialGross > 0) {
+      const initialGross = sanitizeRfqGrossSteel(net, data.rfq.grossSteelTonnage);
+      if (net > 0 && initialGross >= net) {
         return (((initialGross - net) / net) * 100).toFixed(1);
       }
     }
@@ -1302,52 +1305,34 @@ function PortalQuotePage() {
   const [submitReceipt, setSubmitReceipt] = useState<SubmitQuoteReceiptResult | null>(null);
 
   const initialTotalWtg = Math.max(1, Number(data?.rfq?.qty) || 1);
-  const initialSteelPerTower = Math.max(
-    1,
-    Math.round(
-      (Number(data?.rfq?.grossSteelTonnage || data?.rfq?.steelTonnage) || initialTotalWtg * 250) /
-      initialTotalWtg
-    )
+  const initialSanitizedGrossTotal = sanitizeRfqGrossSteel(
+    data?.rfq?.steelTonnage,
+    data?.rfq?.grossSteelTonnage
   );
+  const initialSteelPerTower =
+    initialSanitizedGrossTotal > 0
+      ? Math.round(initialSanitizedGrossTotal / initialTotalWtg)
+      : 0;
 
   // Direct Procurement Matrix Rows — Single-Tower Entry (1 WTG) auto-scaled by totalWTG
   const [steelMatrix, setSteelMatrix] = useState<MatrixRowData[]>(() =>
-    hydrateMatrixFromSaved(data?.rfq?.steelContracts, [
-      {
-        id: "steel-1",
-        component: "Steel Mill 1",
-        contract: data?.rfq?.steelContract || "POSCO-2027-1",
-        baselinePrice: 870,
-        currency: "USD",
-        surcharges: 3,
-        contractIncoterm: "CIF",
-        portOfEntry: data?.rfq?.steelPortOfEntry || "Leixeos",
-        exchangeRate: 1.128,
-        logisticCost: 30,
-        deliveryIncoterm: "DAP",
-        handlingFeePct: 3,
-        antiDumpingPct: 10,
-        tariffPct: 0,
-        quantity: Math.round(initialSteelPerTower * 0.6),
-      },
-      {
-        id: "steel-2",
-        component: "Steel Mill 2",
-        contract: "Arcelor-2027-1",
-        baselinePrice: 920,
-        currency: "EUR",
-        surcharges: 3,
-        contractIncoterm: "CPT",
-        portOfEntry: "Arcelor",
-        exchangeRate: 1,
-        logisticCost: 50,
-        deliveryIncoterm: "DAP",
-        handlingFeePct: 3,
-        antiDumpingPct: 20,
-        tariffPct: 0,
-        quantity: Math.max(0, initialSteelPerTower - Math.round(initialSteelPerTower * 0.6)),
-      },
-    ])
+    hydrateMatrixFromSaved(
+      data?.rfq?.steelContracts,
+      buildPortalSteelMatrixDefaults({
+        perTowerGrossMt: initialSteelPerTower,
+        rfqTotalQty: initialTotalWtg,
+        steelContracts: (data?.rfq?.steelContracts as SavedSteelAllocationLike[] | null) ?? null,
+        steelProvider: data?.rfq?.steelProvider,
+        steelContract: data?.rfq?.steelContract,
+        steelPortOfEntry: data?.rfq?.steelPortOfEntry,
+        steelIncoterm: data?.rfq?.steelIncoterm,
+        steelExchangeRate: data?.rfq?.steelExchangeRate,
+        steelLogisticCost: data?.rfq?.steelLogisticCost,
+        steelHandlingFeeRate: data?.rfq?.steelHandlingFeeRate,
+        steelAntiDumping: data?.rfq?.steelAntiDumping,
+        steelTariff: data?.rfq?.steelTariff,
+      })
+    )
   );
 
   const [flangesMatrix, setFlangesMatrix] = useState<MatrixRowData[]>(() =>
@@ -1841,44 +1826,21 @@ function PortalQuotePage() {
   const [modelQuotesStore, setModelQuotesStore] = useState<Record<string, ModelFormState>>({});
 
   const buildDefaultSteelForModel = (modelSpec: PortalTowerModelSpec): MatrixRowData[] => {
-    const perTowerTon = Math.max(1, Math.round((modelSpec.netSteelPerTower || initialSteelPerTower) * 1.03));
-    const firstShare = Math.round(perTowerTon * 0.6);
-    return [
-      {
-        id: "steel-1",
-        component: "Steel Mill 1",
-        contract: data?.rfq?.steelContract || "POSCO-2027-1",
-        baselinePrice: 870,
-        currency: "USD",
-        surcharges: 3,
-        contractIncoterm: "CIF",
-        portOfEntry: data?.rfq?.steelPortOfEntry || "Leixeos",
-        exchangeRate: 1.128,
-        logisticCost: 30,
-        deliveryIncoterm: "DAP",
-        handlingFeePct: 3,
-        antiDumpingPct: 10,
-        tariffPct: 0,
-        quantity: firstShare,
-      },
-      {
-        id: "steel-2",
-        component: "Steel Mill 2",
-        contract: "Arcelor-2027-1",
-        baselinePrice: 920,
-        currency: "EUR",
-        surcharges: 3,
-        contractIncoterm: "CPT",
-        portOfEntry: "Arcelor",
-        exchangeRate: 1,
-        logisticCost: 50,
-        deliveryIncoterm: "DAP",
-        handlingFeePct: 3,
-        antiDumpingPct: 20,
-        tariffPct: 0,
-        quantity: Math.max(0, perTowerTon - firstShare),
-      },
-    ];
+    const perTowerGross = computeDefaultGrossSteel(modelSpec.netSteelPerTower);
+    return buildPortalSteelMatrixDefaults({
+      perTowerGrossMt: perTowerGross,
+      rfqTotalQty: Math.max(1, modelSpec.qty || 1),
+      steelContracts: (data?.rfq?.steelContracts as SavedSteelAllocationLike[] | null) ?? null,
+      steelProvider: data?.rfq?.steelProvider,
+      steelContract: data?.rfq?.steelContract,
+      steelPortOfEntry: data?.rfq?.steelPortOfEntry,
+      steelIncoterm: data?.rfq?.steelIncoterm,
+      steelExchangeRate: data?.rfq?.steelExchangeRate,
+      steelLogisticCost: data?.rfq?.steelLogisticCost,
+      steelHandlingFeeRate: data?.rfq?.steelHandlingFeeRate,
+      steelAntiDumping: data?.rfq?.steelAntiDumping,
+      steelTariff: data?.rfq?.steelTariff,
+    });
   };
 
   const buildDefaultFlangesForModel = (): MatrixRowData[] => [
@@ -1928,12 +1890,15 @@ function PortalQuotePage() {
     modelSpec: PortalTowerModelSpec,
     saved?: PortalSavedModelQuote | null
   ): ModelFormState => {
-    const modelNetTotal = modelSpec.netSteelPerTower * modelSpec.qty;
+    const modelNetTotal = Math.round(modelSpec.netSteelPerTower * modelSpec.qty);
     const defaultGrossTotal =
       saved?.grossSteelPerTower && saved.grossSteelPerTower > 0
-        ? Math.round(saved.grossSteelPerTower * modelSpec.qty)
-        : Math.round(modelNetTotal * 1.03);
-    const defaultScrap = saved?.scrapPct || "3.0";
+        ? sanitizeRfqGrossSteel(modelNetTotal, Math.round(saved.grossSteelPerTower * modelSpec.qty))
+        : computeDefaultGrossSteel(modelNetTotal);
+    const defaultScrap =
+      modelNetTotal > 0 && defaultGrossTotal >= modelNetTotal
+        ? (((defaultGrossTotal - modelNetTotal) / modelNetTotal) * 100).toFixed(1)
+        : (saved?.scrapPct || "3.0");
 
     const emptyCosts: Record<string, number> = {};
     const emptyComments: Record<string, string> = {};
@@ -2643,27 +2608,45 @@ function PortalQuotePage() {
     : Number(rfq?.qty) || 1;
   const activeModelQty = isMultiModel ? activeModelSpec.qty : totalWTG;
   const netSteel = isMultiModel
-    ? activeModelSpec.netSteelPerTower * activeModelSpec.qty
-    : Number(rfq?.steelTonnage) || 0;
-  const defaultGross = netSteel > 0 ? Math.round(netSteel * 1.03) : 0;
-  const effectiveGross = grossSteel >= netSteel && grossSteel > 0 ? grossSteel : defaultGross;
+    ? Math.round(activeModelSpec.netSteelPerTower * activeModelSpec.qty)
+    : activeModelSpec.netSteelPerTower > 0
+      ? Math.round(activeModelSpec.netSteelPerTower * activeModelQty)
+      : Number(rfq?.steelTonnage) || 0;
+  const isMtfSteelMissing = netSteel <= 0;
+  const defaultGross = computeDefaultGrossSteel(netSteel);
+  const effectiveGross =
+    netSteel > 0
+      ? (grossSteel >= netSteel ? grossSteel : defaultGross)
+      : Math.max(0, grossSteel);
   const displayDiff = Math.max(0, effectiveGross - netSteel);
   const displayScrap = netSteel > 0 && parseFloat(scrapInput) >= 0 ? parseFloat(scrapInput).toFixed(1) : "3.0";
-  const isGrossBelowMin = grossInput.trim() !== "" && !isNaN(Number(grossInput)) && Number(grossInput) < netSteel;
+  const isGrossBelowMin = netSteel > 0 && grossInput.trim() !== "" && !isNaN(Number(grossInput)) && Number(grossInput) < netSteel;
 
   const handleGrossInputChange = (raw: string) => {
     setIsDirty(true);
     setGrossInput(raw);
     const val = Number(raw);
-    if (raw.trim() !== "" && !isNaN(val) && val >= netSteel && netSteel > 0) {
-      setGrossSteel(val);
-      const calc = (((val - netSteel) / netSteel) * 100).toFixed(1);
-      setScrapInput(calc);
+    if (raw.trim() !== "" && !isNaN(val) && val >= 0) {
+      if (netSteel > 0 && val >= netSteel) {
+        setGrossSteel(val);
+        const calc = (((val - netSteel) / netSteel) * 100).toFixed(1);
+        setScrapInput(calc);
+      } else if (netSteel === 0) {
+        setGrossSteel(val);
+        setScrapInput("3.0");
+      }
     }
   };
 
   const handleGrossInputBlur = () => {
     const val = Number(grossInput);
+    if (netSteel === 0) {
+      const safe = !grossInput.trim() || isNaN(val) || val < 0 ? 0 : Math.round(val);
+      setGrossSteel(safe);
+      setGrossInput(String(safe));
+      setScrapInput("3.0");
+      return;
+    }
     if (!grossInput.trim() || isNaN(val) || val < netSteel) {
       const clamped = netSteel > 0 ? netSteel : defaultGross;
       setGrossSteel(clamped);
@@ -3871,11 +3854,16 @@ function PortalQuotePage() {
                         {netSteel.toLocaleString(undefined, { maximumFractionDigits: 1 })}{" "}
                         <span className="text-xs font-sans font-normal text-muted-foreground">t Net</span>
                       </div>
-                      {activeModelQty > 1 && netSteel > 0 && (
+                      {isMtfSteelMissing ? (
+                        <div className="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                          <AlertTriangle className="w-3 h-3 shrink-0" />
+                          <span>MTF Steel Weight Missing</span>
+                        </div>
+                      ) : activeModelQty > 1 && netSteel > 0 ? (
                         <div className="text-[10.5px] text-muted-foreground font-mono mt-0.5">
                           Per tower: {(netSteel / activeModelQty).toLocaleString(undefined, { maximumFractionDigits: 1 })} t Net
                         </div>
-                      )}
+                      ) : null}
                     </div>
 
                     {/* Middle: Scrap Flow Connector */}

@@ -11,6 +11,7 @@ import { normalizeCountryName } from "./conversion-rules";
 import { getInternalsComponentDestination } from "@/lib/types";
 import { computeProjectUrgency } from "@/lib/conversion-urgency";
 import { resolveTowerDrawingsByModelNames } from "@/server/tower-drawings";
+import { loadMtfPlateWeightsMap, resolveMtfPlateWeight } from "@/server/steel-mtf-weights";
 import {
   buildDrawingSnapshotFromMap,
   extractModelNamesFromRfqModelString,
@@ -257,6 +258,7 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
     const projectDrawingsMap = await resolveTowerDrawingsByModelNames(allProjectModelNames).catch(
       () => ({})
     );
+    const mtfWeightsMap = await loadMtfPlateWeightsMap().catch(() => new Map());
 
     // Group assignments by project
     const result = projects.map(p => {
@@ -287,19 +289,30 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
           const normCat = (cat.model || "").trim().toLowerCase();
           return normCat === normModel || normModel.includes(normCat) || normCat.includes(normModel);
         });
+        const mtfHit = resolveMtfPlateWeight(model, mtfWeightsMap);
         return {
           model,
           count,
+          netSteelPerTowerMt: mtfHit && mtfHit.platesNetMt > 0 ? Number(mtfHit.platesNetMt.toFixed(2)) : 0,
+          hasMtfSteelWeight: Boolean(mtfHit && mtfHit.platesNetMt > 0),
           components: catMatch?.components || []
         };
       });
       if (resolvedTowers.length === 0) {
+        const fallbackModel = p.towerModel || "Generic";
+        const mtfHit = resolveMtfPlateWeight(fallbackModel, mtfWeightsMap);
         resolvedTowers = [{
-          model: p.towerModel || "Generic",
+          model: fallbackModel,
           count: p.qtyTowers || 1,
+          netSteelPerTowerMt: mtfHit && mtfHit.platesNetMt > 0 ? Number(mtfHit.platesNetMt.toFixed(2)) : 0,
+          hasMtfSteelWeight: Boolean(mtfHit && mtfHit.platesNetMt > 0),
           components: []
         }];
       }
+
+      const liveMtfSteelRequiredT = Math.round(
+        resolvedTowers.reduce((sum, t) => sum + (t.netSteelPerTowerMt || 0) * (t.count || 0), 0)
+      );
 
       const towerBOM = msData?.fullTower ? towersCatalog.find(t => {
         const normCat = (t.model || "").trim().toLowerCase();
@@ -350,6 +363,7 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
 
       return {
         ...p,
+        steelRequiredT: liveMtfSteelRequiredT,
         drawingSnapshot,
         drawingSummary,
         isAwarded: isCapaAwarded,

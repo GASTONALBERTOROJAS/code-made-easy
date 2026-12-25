@@ -5,6 +5,7 @@ import {
   dbTowerEngineeringMaster,
   dbTowerEngineeringShells,
 } from "@/db/migrations/schema";
+import { buildMtfTowerCodeCandidates } from "@/lib/rfq-steel-tonnage";
 
 export const MTF_STEEL_SCRAP_FACTOR = 1.05; // +5% scrap allowance on net steel plates (excluding flanges)
 
@@ -98,40 +99,29 @@ export async function loadMtfPlateWeightsMap(): Promise<Map<string, MtfPlateWeig
     }
 
     if (!entry) continue;
-    const exactCode = m.towerCode.trim().toUpperCase();
-    if (!result.has(exactCode)) result.set(exactCode, entry);
-
-    const strippedCode = exactCode.replace(/\s*\([^)]*\)/g, "").trim();
-    if (strippedCode && !result.has(strippedCode)) result.set(strippedCode, entry);
+    for (const candidateKey of buildMtfTowerCodeCandidates(m.towerCode)) {
+      if (!result.has(candidateKey)) {
+        result.set(candidateKey, entry);
+      }
+    }
   }
 
   return result;
 }
 
 /**
- * Resolves a Master Schedule tower model string against the MTF plate weight map.
+ * Resolves a Master Schedule tower model string against the MTF plate weight map,
+ * supporting hybrid concrete/steel code variants (e.g. TCS164-03 <-> TCS164B-03).
  */
 export function resolveMtfPlateWeight(
   towerModel: string | null | undefined,
   mtfMap: Map<string, MtfPlateWeightEntry>
 ): MtfPlateWeightEntry | null {
   if (!towerModel) return null;
-  const norm = towerModel.trim().toUpperCase();
-  if (!norm) return null;
-
-  const exact = mtfMap.get(norm);
-  if (exact) return exact;
-
-  const stripped = norm.replace(/\s*\([^)]*\)/g, "").trim();
-  if (stripped && mtfMap.has(stripped)) {
-    return mtfMap.get(stripped) ?? null;
+  for (const candidate of buildMtfTowerCodeCandidates(towerModel)) {
+    const hit = mtfMap.get(candidate);
+    if (hit) return hit;
   }
-
-  const baseMatch = norm.match(/\b(TCS\d+[A-Z]?(?:-\d+)?|TS\d+(?:\.\d+)?(?:-\d+)?)\b/);
-  if (baseMatch && mtfMap.has(baseMatch[1])) {
-    return mtfMap.get(baseMatch[1]) ?? null;
-  }
-
   return null;
 }
 

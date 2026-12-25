@@ -43,6 +43,11 @@ import {
   resolveTowerDrawingsByModelNames,
   type TowerDrawingResolution,
 } from "@/server/tower-drawings";
+import { loadMtfPlateWeightsMap, resolveMtfPlateWeight } from "@/server/steel-mtf-weights";
+import {
+  computeDefaultGrossSteel,
+  sanitizeRfqGrossSteel,
+} from "@/lib/rfq-steel-tonnage";
 import { sendMailWithFallback } from "@/server/mailer";
 import {
   filterPricelistsForComponent,
@@ -207,9 +212,15 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
       model: rfq.model ?? "",
       qty: safeQty,
     steel: rfq.steelTonnage ?? 0,
-    grossSteel: rfq.grossSteelTonnage ?? Math.round((rfq.steelTonnage ?? 0) * 1.03),
+    grossSteel: sanitizeRfqGrossSteel(rfq.steelTonnage, rfq.grossSteelTonnage),
     scrapRate: rfq.steelTonnage && rfq.steelTonnage > 0
-      ? Number(((((rfq.grossSteelTonnage ?? Math.round(rfq.steelTonnage * 1.03)) - rfq.steelTonnage) / rfq.steelTonnage) * 100).toFixed(1))
+      ? Number(
+          (
+            ((sanitizeRfqGrossSteel(rfq.steelTonnage, rfq.grossSteelTonnage) - rfq.steelTonnage) /
+              rfq.steelTonnage) *
+            100
+          ).toFixed(1)
+        )
       : 3.0,
     flanges: rfq.flangesTonnage ?? 0,
     flangeCurrency: rfq.flangeCurrency ?? "EUR",
@@ -458,7 +469,7 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
     model: data.model ?? null,
     qty: requestedQty,
     steelTonnage: data.steelTonnage ?? 0,
-    grossSteelTonnage: data.grossSteelTonnage ?? Math.round((data.steelTonnage ?? 0) * 1.03),
+    grossSteelTonnage: sanitizeRfqGrossSteel(data.steelTonnage, data.grossSteelTonnage),
     flangesTonnage: data.flangesTonnage ?? 0,
     flangeCurrency: data.flangeCurrency ?? "EUR",
     flangeExchangeRate: data.flangeExchangeRate ?? 1.0,
@@ -540,9 +551,11 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
           }
         }
 
-        if (baseline.grossSteelTonnage && (!data.grossSteelTonnage || data.grossSteelTonnage === 0)) {
-          valuesToSave.grossSteelTonnage = baseline.grossSteelTonnage;
-        }
+        // Never copy grossSteelTonnage from a different historical RFQ lot (prevents Gross < Net corruption)
+        valuesToSave.grossSteelTonnage = sanitizeRfqGrossSteel(
+          valuesToSave.steelTonnage,
+          valuesToSave.grossSteelTonnage
+        );
         if (baseline.flangeCurrency && (!data.flangeCurrency || data.flangeCurrency === "EUR")) {
           valuesToSave.flangeCurrency = baseline.flangeCurrency;
         }
@@ -1611,9 +1624,7 @@ export const getRfqByToken = createServerFn({ method: "GET" })
       });
     }
 
-    const sumModelQtys = rawModelSpecs.reduce((s, m) => s + m.qty, 0) || 1;
-    const defaultNetSteelPerTower =
-      rfqTotalNetSteel > 0 ? Math.round(rfqTotalNetSteel / sumModelQtys) : 0;
+    const mtfWeightsMap = await loadMtfPlateWeightsMap().catch(() => new Map());
 
     // Strictly use frozen drawing snapshot when persisted so supplier portal never mutates
     // after dispatch. Only backfill once for legacy RFQs created prior to drawing snapshots.
@@ -1634,8 +1645,21 @@ export const getRfqByToken = createServerFn({ method: "GET" })
       }
     }
 
+    const isSingleModelRfq = rawModelSpecs.length === 1;
     const towerModels: PortalTowerModelSpec[] = rawModelSpecs.map((spec) => {
       const drw = lookupDrawingInSnapshot(activeDrawingSnapshot, spec.modelName);
+      const mtfHit = resolveMtfPlateWeight(spec.modelName, mtfWeightsMap);
+      let netSteelPerTower = 0;
+      let hasMtfSteelWeight = false;
+
+      if (mtfHit && mtfHit.platesNetMt > 0) {
+        netSteelPerTower = Number(mtfHit.platesNetMt.toFixed(2));
+        hasMtfSteelWeight = true;
+      } else if (isSingleModelRfq && rfqTotalNetSteel > 0) {
+        netSteelPerTower = Number((rfqTotalNetSteel / Math.max(1, spec.qty)).toFixed(2));
+        hasMtfSteelWeight = true;
+      }
+
       return {
         key: spec.key,
         modelName: spec.modelName,
@@ -1643,7 +1667,8 @@ export const getRfqByToken = createServerFn({ method: "GET" })
         qty: spec.qty,
         sectionsPerTower: spec.sectionsPerTower,
         firstExwDate: spec.firstExwDate,
-        netSteelPerTower: defaultNetSteelPerTower,
+        netSteelPerTower,
+        hasMtfSteelWeight,
         internalsPricelistResolved: resolveInternalsForModel(spec.modelName),
         drawingNoIec: drw?.drawingNoIec ?? null,
         drawingNoDibt: drw?.drawingNoDibt ?? null,
@@ -1653,6 +1678,16 @@ export const getRfqByToken = createServerFn({ method: "GET" })
         anchorCageDrawing: drw?.anchorCageDrawing ?? null,
       };
     });
+
+    const sanitizedPortalGrossSteel = sanitizeRfqGrossSteel(
+      rfq.steelTonnage,
+      rfq.grossSteelTonnage
+    );
+    const rfqForPortal = {
+      ...rfq,
+      grossSteelTonnage:
+        sanitizedPortalGrossSteel || computeDefaultGrossSteel(rfq.steelTonnage),
+    };
 
     const internalsPricelistResolved = towerModels[0]?.internalsPricelistResolved || {};
 
@@ -1746,7 +1781,7 @@ export const getRfqByToken = createServerFn({ method: "GET" })
 
     return {
       rfq: {
-        ...rfq,
+        ...rfqForPortal,
         steelContract: resolveContractLabel(rfq.steelContract),
         flangesContract: resolveContractLabel(rfq.flangesContract),
         doorFramesContract: resolveContractLabel(rfq.doorFramesContract),
@@ -1818,6 +1853,7 @@ export interface PortalTowerModelSpec {
   sectionsPerTower: number | null;
   firstExwDate: string | null;
   netSteelPerTower: number;
+  hasMtfSteelWeight?: boolean;
   internalsPricelistResolved: Record<string, PortalInternalsPricelistMatch>;
   drawingNoIec?: string | null;
   drawingNoDibt?: string | null;

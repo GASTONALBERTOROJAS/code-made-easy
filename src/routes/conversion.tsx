@@ -67,6 +67,10 @@ import {
   type MissingDirectBuyModuleGap,
 } from "@/lib/direct-buy-price-alerts";
 import {
+  computeDefaultGrossSteel,
+  resolvePerModelNetSteelMt,
+} from "@/lib/rfq-steel-tonnage";
+import {
   getOverrideNotifications,
   finalizeRfqOverrides,
   reviewContractOverride,
@@ -384,7 +388,13 @@ interface Project {
   name: string;
   model: string;
   qty: number;
-  towers?: { model: string; count: number; components?: any[] }[];
+  towers?: {
+    model: string;
+    count: number;
+    netSteelPerTowerMt?: number;
+    hasMtfSteelWeight?: boolean;
+    components?: any[];
+  }[];
   steel: number;
   flanges: number;
   steelProvider: string;
@@ -3548,9 +3558,14 @@ function ConversionPage() {
     const modelTotal = modelObj ? modelObj.count : selectedProject.qty;
     const maxAllowed = Math.min(modelTotal, projectRemainingAvailable);
     const newQty = maxAllowed > 0 ? Math.min(newRfqQty > 0 ? newRfqQty : maxAllowed, maxAllowed) : 0;
-    const unitSteel = selectedProject.qty > 0 ? Math.round(selectedProject.steel / selectedProject.qty) : 250;
+    const { netSteelPerTowerMt } = resolvePerModelNetSteelMt({
+      modelName,
+      towers: selectedProject.towers,
+      singleModelProjectTotalSteel: selectedProject.steel,
+      singleModelProjectQty: selectedProject.qty,
+    });
     const unitFlanges = selectedProject.qty > 0 ? Math.round(selectedProject.flanges / selectedProject.qty) : 1;
-    const calculatedSteel = unitSteel * newQty;
+    const calculatedSteel = Math.round(netSteelPerTowerMt * newQty);
     const calculatedFlanges = unitFlanges * newQty;
 
     setNewRfqModel(modelName);
@@ -3617,9 +3632,14 @@ function ConversionPage() {
     }
     // Strict clamp: cannot exceed maxAllowed or fall below 1
     const safeQty = Math.min(maxAllowed, Math.max(1, qtyInput));
-    const unitSteel = selectedProject.qty > 0 ? Math.round(selectedProject.steel / selectedProject.qty) : 250;
+    const { netSteelPerTowerMt } = resolvePerModelNetSteelMt({
+      modelName: newRfqModel,
+      towers: selectedProject.towers,
+      singleModelProjectTotalSteel: selectedProject.steel,
+      singleModelProjectQty: selectedProject.qty,
+    });
     const unitFlanges = selectedProject.qty > 0 ? Math.round(selectedProject.flanges / selectedProject.qty) : 1;
-    const calculatedSteel = unitSteel * safeQty;
+    const calculatedSteel = Math.round(netSteelPerTowerMt * safeQty);
     const calculatedFlanges = unitFlanges * safeQty;
 
     setNewRfqQty(safeQty);
@@ -3700,9 +3720,14 @@ function ConversionPage() {
         const remainingTowers = Math.max(0, (proj.qty || 0) - projectAllocated);
         const initialQty = Math.min(firstModel.count, remainingTowers);
 
-        const unitSteel = proj.qty > 0 ? Math.round(proj.steel / proj.qty) : 250;
+        const { netSteelPerTowerMt } = resolvePerModelNetSteelMt({
+          modelName: initialModel,
+          towers: models,
+          singleModelProjectTotalSteel: proj.steel,
+          singleModelProjectQty: proj.qty,
+        });
         const unitFlanges = proj.qty > 0 ? Math.round(proj.flanges / proj.qty) : 1;
-        const calculatedSteel = unitSteel * initialQty;
+        const calculatedSteel = Math.round(netSteelPerTowerMt * initialQty);
         const calculatedFlanges = unitFlanges * initialQty;
 
         setNewRfqModel(initialModel);
@@ -4121,7 +4146,7 @@ function ConversionPage() {
           : newRfqQty;
       const qtyRatio = newRfqQty > 0 ? mfrQty / newRfqQty : 1;
       const mfrSteelTonnage = Math.round(newRfqSteel * qtyRatio);
-      const estGrossSteel = Math.round(mfrSteelTonnage * 1.03);
+      const estGrossSteel = computeDefaultGrossSteel(mfrSteelTonnage);
       const mfrFlangesSets = Math.round(newRfqFlanges * qtyRatio);
       const flangeBomItem = newRfqBOM.find((b) => b.type === "flanges");
       const defaultFlangeCur = flangeBomItem?.currency || "EUR";
@@ -10978,11 +11003,20 @@ function ConversionPage() {
                         <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
                           <Layers className="h-4 w-4 text-primary" /> 1. Steel Plates Contract
                         </span>
-                        {newRfqSteel > 0 && (
+                        {newRfqSteel > 0 ? (
                           <Badge variant="secondary" className="text-[10px] font-mono bg-primary/10 text-primary border border-primary/25">
-                            Demand: {newRfqSteel.toLocaleString()} t Net (~{Math.round(newRfqSteel * 1.03).toLocaleString()} t Gross)
+                            Demand: {newRfqSteel.toLocaleString()} t Net (~{computeDefaultGrossSteel(newRfqSteel).toLocaleString()} t Gross)
                           </Badge>
-                        )}
+                        ) : newRfqProjectName ? (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] font-mono bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/40 font-semibold gap-1"
+                            title="MTF steel plate weight is not available in Tower Catalog for this tower model (fail-closed to 0 t; no fallback weight invented)."
+                          >
+                            <AlertTriangle className="h-2.5 w-2.5 shrink-0" />
+                            0 t · MTF Steel Weight Missing
+                          </Badge>
+                        ) : null}
                         {newRfqSteelAllocations.length > 1 ? (
                           <Badge variant="outline" className="text-[10px] font-mono bg-muted/40 text-muted-foreground border-border/60">
                             {newRfqSteelAllocations.length} Contracts • {newRfqSteelAllocations.map((a) => `${a.supplierName || "—"}: ${a.allocatedQty || 0}t`).join(" + ")}
