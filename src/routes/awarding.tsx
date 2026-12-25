@@ -87,6 +87,11 @@ import {
 import { useRole, REAL_USERS, type UserProfile } from "@/lib/role";
 import { useNotifications } from "@/lib/hooks/use-notifications";
 import { toast } from "sonner";
+import {
+  buildSteelMoqBundles,
+  type AwardingProjectSteelMoqEntry,
+  type SteelMoqBundleStatus,
+} from "@/lib/awarding-steel-moq";
 
 export type AwardingFilterType =
   | "all"
@@ -380,8 +385,72 @@ function AwardingPage() {
   const [countryFilter, setCountryFilter] = useState("all");
   const [manufacturerFilter, setManufacturerFilter] = useState("all");
   const [towerModelFilter, setTowerModelFilter] = useState("all");
-  const [viewMode, setViewMode] = useState<"kanban" | "table">("kanban");
+  const [viewMode, setViewMode] = useState<"kanban" | "table" | "moq_bundles">("kanban");
   const [kanbanSbSubFilter, setKanbanSbSubFilter] = useState<"all" | "awarded" | "awarded_conditional" | "rejected">("all");
+  const [excludedMoqEntryIds, setExcludedMoqEntryIds] = useState<Set<string>>(() => new Set());
+  const [moqStatusFilter, setMoqStatusFilter] = useState<"all" | SteelMoqBundleStatus>("all");
+
+  const allSteelMoqEntries = useMemo<AwardingProjectSteelMoqEntry[]>(() => {
+    const collected: AwardingProjectSteelMoqEntry[] = [];
+    for (const p of projects) {
+      if (Array.isArray(p.steelMoqEntries) && p.steelMoqEntries.length > 0) {
+        for (const e of p.steelMoqEntries) {
+          collected.push({
+            ...e,
+            awardingStatus: p.status,
+          });
+        }
+      }
+    }
+    return collected;
+  }, [projects]);
+
+  const steelMoqPortfolio = useMemo(
+    () => buildSteelMoqBundles(allSteelMoqEntries, excludedMoqEntryIds),
+    [allSteelMoqEntries, excludedMoqEntryIds]
+  );
+
+  const filteredSteelMoqBundles = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return steelMoqPortfolio.bundles.filter((b) => {
+      if (moqStatusFilter !== "all" && b.status !== moqStatusFilter) return false;
+      if (manufacturerFilter !== "all") {
+        const mNorm = manufacturerFilter.trim().toLowerCase();
+        if (!b.entries.some((e) => e.towerManufacturer.toLowerCase().includes(mNorm))) {
+          return false;
+        }
+      }
+      if (towerModelFilter !== "all") {
+        const tmNorm = towerModelFilter.trim().toLowerCase();
+        if (!b.entries.some((e) => e.towerModel.toLowerCase().includes(tmNorm))) {
+          return false;
+        }
+      }
+      if (q) {
+        const matchesHeader =
+          b.steelMill.toLowerCase().includes(q) ||
+          b.steelContractName.toLowerCase().includes(q) ||
+          b.destinationRegion.toLowerCase().includes(q);
+        const matchesProject = b.entries.some(
+          (e) =>
+            e.projectName.toLowerCase().includes(q) ||
+            e.projectKey.toLowerCase().includes(q) ||
+            e.towerManufacturer.toLowerCase().includes(q)
+        );
+        if (!matchesHeader && !matchesProject) return false;
+      }
+      return true;
+    });
+  }, [steelMoqPortfolio.bundles, moqStatusFilter, manufacturerFilter, towerModelFilter, searchQuery]);
+
+  const toggleMoqEntryIncluded = (entryId: string) => {
+    setExcludedMoqEntryIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(entryId)) next.delete(entryId);
+      else next.add(entryId);
+      return next;
+    });
+  };
 
   // Active approval view tab: default to decision_matrix
   const [activeDetailTab, setActiveDetailTab] = useState<"decision_matrix" | "comments">("decision_matrix");
@@ -1988,6 +2057,29 @@ function AwardingPage() {
                       <List className="w-3.5 h-3.5" />
                       <span className="hidden sm:inline">Table</span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("moq_bundles")}
+                      title="Steel Mill MOQ Bundles (Combined Gross Steel Weight)"
+                      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all ${viewMode === "moq_bundles"
+                        ? "bg-[#0D3A6B] text-white shadow-xs font-semibold"
+                        : "text-muted-foreground hover:text-foreground"
+                        }`}
+                    >
+                      <Scale className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Steel MOQ</span>
+                      {steelMoqPortfolio.summary.shortfallCount > 0 && (
+                        <span
+                          className={`text-[9.5px] font-mono font-bold px-1.5 py-0.2 rounded-full ${
+                            viewMode === "moq_bundles"
+                              ? "bg-amber-400 text-slate-950"
+                              : "bg-amber-500/20 text-amber-800 dark:text-amber-300"
+                          }`}
+                        >
+                          {steelMoqPortfolio.summary.shortfallCount}
+                        </span>
+                      )}
+                    </button>
                   </div>
                 </div>
               </div>
@@ -2107,8 +2199,328 @@ function AwardingPage() {
               )}
             </div>
 
-            {/* CANDIDATE PROJECTS: KANBAN BOARD VIEW OR GRID VIEW */}
-            {viewMode === "kanban" ? (
+            {/* CANDIDATE PROJECTS: KANBAN BOARD VIEW, MOQ BUNDLES VIEW, OR TABLE VIEW */}
+            {viewMode === "moq_bundles" ? (
+              <div className="space-y-4">
+                {/* Executive Summary Strip */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  <Card className="bg-card/80 border-border shadow-xs">
+                    <CardContent className="p-3.5">
+                      <span className="text-[10.5px] uppercase tracking-wider font-semibold text-muted-foreground block">
+                        Active Steel Bundles
+                      </span>
+                      <div className="text-xl font-bold font-mono text-foreground mt-1">
+                        {steelMoqPortfolio.summary.totalBundles}
+                      </div>
+                      <span className="text-[11px] text-muted-foreground">
+                        Grouped by Mill · Contract · Region
+                      </span>
+                    </CardContent>
+                  </Card>
+                  <Card className="bg-emerald-500/5 border-emerald-500/30 shadow-xs">
+                    <CardContent className="p-3.5">
+                      <span className="text-[10.5px] uppercase tracking-wider font-semibold text-emerald-700 dark:text-emerald-300 block">
+                        MOQ Reached
+                      </span>
+                      <div className="text-xl font-bold font-mono text-emerald-700 dark:text-emerald-300 mt-1">
+                        {steelMoqPortfolio.summary.reachedCount}
+                      </div>
+                      <span className="text-[11px] text-muted-foreground">
+                        Gross volume &ge; Steel Mill MOQ
+                      </span>
+                    </CardContent>
+                  </Card>
+                  <Card className="bg-amber-500/5 border-amber-500/35 shadow-xs">
+                    <CardContent className="p-3.5">
+                      <span className="text-[10.5px] uppercase tracking-wider font-semibold text-amber-800 dark:text-amber-300 block">
+                        Below MOQ (Shortfall)
+                      </span>
+                      <div className="text-xl font-bold font-mono text-amber-800 dark:text-amber-300 mt-1">
+                        {steelMoqPortfolio.summary.shortfallCount}
+                      </div>
+                      <span className="text-[11px] text-muted-foreground">
+                        Additional projects needed to meet MOQ
+                      </span>
+                    </CardContent>
+                  </Card>
+                  <Card className="bg-[#0D3A6B]/5 border-[#0D3A6B]/25 shadow-xs">
+                    <CardContent className="p-3.5">
+                      <span className="text-[10.5px] uppercase tracking-wider font-semibold text-[#0D3A6B] dark:text-blue-300 block">
+                        Combined Steel Gross Weight
+                      </span>
+                      <div className="text-xl font-bold font-mono text-[#0D3A6B] dark:text-blue-300 mt-1">
+                        {steelMoqPortfolio.summary.totalCombinedGrossTonnes.toLocaleString()} t
+                      </div>
+                      <span className="text-[11px] text-muted-foreground font-mono">
+                        Net MTF: {steelMoqPortfolio.summary.totalCombinedNetTonnes.toLocaleString()} t
+                      </span>
+                    </CardContent>
+                  </Card>
+                </div>
+
+                {/* Bundle Status Filter Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-card/60 border border-border rounded-xl px-3.5 py-2.5 text-xs">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[11px] font-semibold text-muted-foreground mr-1">
+                      MOQ Status:
+                    </span>
+                    {(
+                      [
+                        { id: "all", label: `All (${steelMoqPortfolio.summary.totalBundles})` },
+                        { id: "shortfall", label: `Below MOQ (${steelMoqPortfolio.summary.shortfallCount})` },
+                        { id: "reached", label: `MOQ Reached (${steelMoqPortfolio.summary.reachedCount})` },
+                        { id: "no_moq", label: `No MOQ (${steelMoqPortfolio.summary.noMoqCount})` },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setMoqStatusFilter(opt.id)}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                          moqStatusFilter === opt.id
+                            ? "bg-[#0D3A6B] text-white font-semibold"
+                            : "bg-muted/60 text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  {excludedMoqEntryIds.size > 0 && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setExcludedMoqEntryIds(new Set())}
+                      className="h-7 px-2.5 text-[11px] gap-1"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      Reset Bundle Selection ({excludedMoqEntryIds.size} excluded)
+                    </Button>
+                  )}
+                </div>
+
+                {/* Bundle Cards */}
+                {filteredSteelMoqBundles.length === 0 ? (
+                  <Card className="border-dashed border-border">
+                    <CardContent className="p-10 text-center space-y-2">
+                      <Scale className="h-8 w-8 mx-auto text-muted-foreground/40" />
+                      <div className="text-sm font-semibold text-foreground">
+                        No Steel Mill MOQ bundles match the current filters
+                      </div>
+                      <p className="text-xs text-muted-foreground max-w-md mx-auto">
+                        Bundles combine all non-rejected Awarding projects linked to a Steel Mill contract and destination region using their Gross Steel weight.
+                      </p>
+                    </CardContent>
+                  </Card>
+                ) : (
+                  <div className="space-y-4">
+                    {filteredSteelMoqBundles.map((bundle) => {
+                      const isReached = bundle.status === "reached";
+                      const isShortfall = bundle.status === "shortfall";
+                      return (
+                        <Card
+                          key={bundle.bundleKey}
+                          className={`overflow-hidden border shadow-xs ${
+                            isShortfall
+                              ? "border-amber-500/40"
+                              : isReached
+                                ? "border-emerald-500/35"
+                                : "border-border"
+                          }`}
+                        >
+                          <CardHeader className="py-3.5 px-4 bg-muted/20 border-b border-border/70">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                              <div className="space-y-1">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <Factory className="h-4 w-4 text-[#0D3A6B] dark:text-blue-400 shrink-0" />
+                                  <CardTitle className="text-sm font-bold text-foreground">
+                                    {bundle.steelMill}
+                                  </CardTitle>
+                                  <Badge variant="outline" className="text-[10px] font-mono">
+                                    {bundle.steelContractName}
+                                  </Badge>
+                                  <Badge
+                                    variant="outline"
+                                    className="text-[10px] font-semibold bg-[#0D3A6B]/10 text-[#0D3A6B] dark:text-blue-300 border-[#0D3A6B]/25"
+                                  >
+                                    {bundle.destinationRegion}
+                                  </Badge>
+                                </div>
+                                <div className="text-[11px] text-muted-foreground">
+                                  {bundle.selectedProjectCount} of {bundle.totalProjectCount}{" "}
+                                  {bundle.totalProjectCount === 1 ? "project" : "projects"} selected ·{" "}
+                                  <span className="font-mono font-semibold text-foreground">
+                                    {bundle.totalWtg} WTG
+                                  </span>{" "}
+                                  · Net Steel:{" "}
+                                  <span className="font-mono">
+                                    {bundle.combinedNetTonnes.toLocaleString()} t
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-3 flex-wrap">
+                                <div className="text-right">
+                                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
+                                    Combined Gross / Mill MOQ
+                                  </div>
+                                  <div className="font-mono text-sm font-bold text-foreground">
+                                    {bundle.combinedGrossTonnes.toLocaleString()} t Gross
+                                    <span className="text-muted-foreground font-normal">
+                                      {" "}
+                                      /{" "}
+                                      {bundle.moqTonnes !== null
+                                        ? `${bundle.moqTonnes.toLocaleString()} t MOQ`
+                                        : "No MOQ"}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                {isReached ? (
+                                  <Badge className="bg-emerald-600 text-white border-transparent text-[11px] font-mono font-semibold gap-1 py-1 px-2.5">
+                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                    MOQ Reached (+{bundle.deltaTonnes.toLocaleString()} t)
+                                  </Badge>
+                                ) : isShortfall ? (
+                                  <Badge
+                                    variant="outline"
+                                    className="bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/45 text-[11px] font-mono font-bold gap-1 py-1 px-2.5"
+                                  >
+                                    <AlertCircle className="h-3.5 w-3.5" />
+                                    Shortfall: {Math.abs(bundle.deltaTonnes).toLocaleString()} t needed
+                                  </Badge>
+                                ) : (
+                                  <Badge
+                                    variant="outline"
+                                    className="bg-muted text-muted-foreground border-border text-[11px] font-mono py-1 px-2.5"
+                                  >
+                                    No MOQ Required
+                                  </Badge>
+                                )}
+                              </div>
+                            </div>
+
+                            {bundle.moqTonnes !== null && bundle.moqTonnes > 0 && (
+                              <div className="mt-3 flex items-center gap-3">
+                                <Progress
+                                  value={bundle.progressPct}
+                                  className={`h-2 flex-1 ${
+                                    isReached
+                                      ? "[&>div]:bg-emerald-600"
+                                      : "[&>div]:bg-amber-500"
+                                  }`}
+                                />
+                                <span className="text-[11px] font-mono font-bold text-foreground w-11 text-right">
+                                  {bundle.progressPct}%
+                                </span>
+                              </div>
+                            )}
+                          </CardHeader>
+
+                          <CardContent className="p-0">
+                            <Table>
+                              <TableHeader className="bg-muted/30">
+                                <TableRow className="text-[11px]">
+                                  <TableHead className="w-10 text-center">Inc.</TableHead>
+                                  <TableHead>Project</TableHead>
+                                  <TableHead>Status</TableHead>
+                                  <TableHead>Tower Manufacturer</TableHead>
+                                  <TableHead>Tower Model</TableHead>
+                                  <TableHead className="text-right">WTG</TableHead>
+                                  <TableHead className="text-right">Net Steel</TableHead>
+                                  <TableHead className="text-right font-bold text-foreground">
+                                    Gross Steel
+                                  </TableHead>
+                                  {bundle.moqTonnes !== null && bundle.moqTonnes > 0 && (
+                                    <TableHead className="text-right">% of MOQ</TableHead>
+                                  )}
+                                </TableRow>
+                              </TableHeader>
+                              <TableBody>
+                                {bundle.entries.map((entry) => {
+                                  const isIncluded = !excludedMoqEntryIds.has(entry.entryId);
+                                  const moqSharePct =
+                                    bundle.moqTonnes && bundle.moqTonnes > 0
+                                      ? Math.round((entry.grossSteelTonnes / bundle.moqTonnes) * 100)
+                                      : null;
+                                  const linkedProject = projects.find(
+                                    (p) =>
+                                      p.projectKey === entry.projectKey ||
+                                      p.projectName.toLowerCase() === entry.projectName.toLowerCase()
+                                  );
+                                  return (
+                                    <TableRow
+                                      key={entry.entryId}
+                                      className={`text-xs ${!isIncluded ? "opacity-45" : ""}`}
+                                    >
+                                      <TableCell className="text-center">
+                                        <input
+                                          type="checkbox"
+                                          checked={isIncluded}
+                                          onChange={() => toggleMoqEntryIncluded(entry.entryId)}
+                                          className="h-3.5 w-3.5 accent-[#0D3A6B] cursor-pointer"
+                                          title="Include or exclude this project from the MOQ bundle simulation"
+                                        />
+                                      </TableCell>
+                                      <TableCell>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            if (linkedProject) setSelectedProjectId(linkedProject.id);
+                                          }}
+                                          className="text-left hover:underline font-semibold text-foreground cursor-pointer flex items-center gap-1.5"
+                                        >
+                                          <span>{entry.projectName}</span>
+                                          {entry.rfqId && (
+                                            <span className="text-[10px] font-mono text-muted-foreground font-normal">
+                                              ({entry.rfqId})
+                                            </span>
+                                          )}
+                                        </button>
+                                      </TableCell>
+                                      <TableCell>
+                                        <Badge variant="outline" className="text-[10px] font-medium">
+                                          {getAwardingStatusLabel(entry.awardingStatus)}
+                                        </Badge>
+                                      </TableCell>
+                                      <TableCell className="text-[11px] font-medium text-foreground">
+                                        {entry.towerManufacturer}
+                                      </TableCell>
+                                      <TableCell className="text-[11px] font-mono text-muted-foreground max-w-[220px] truncate" title={entry.towerModel}>
+                                        {entry.towerModel}
+                                      </TableCell>
+                                      <TableCell className="text-right font-mono">
+                                        {entry.wtgCount}
+                                      </TableCell>
+                                      <TableCell className="text-right font-mono text-muted-foreground">
+                                        {entry.netSteelTonnes > 0
+                                          ? `${entry.netSteelTonnes.toLocaleString()} t`
+                                          : "0 t (No MTF)"}
+                                      </TableCell>
+                                      <TableCell className="text-right font-mono font-bold text-[#0D3A6B] dark:text-blue-300">
+                                        {entry.grossSteelTonnes > 0
+                                          ? `${entry.grossSteelTonnes.toLocaleString()} t`
+                                          : "0 t"}
+                                      </TableCell>
+                                      {bundle.moqTonnes !== null && bundle.moqTonnes > 0 && (
+                                        <TableCell className="text-right font-mono text-[11px]">
+                                          {moqSharePct !== null ? `${moqSharePct}%` : "—"}
+                                        </TableCell>
+                                      )}
+                                    </TableRow>
+                                  );
+                                })}
+                              </TableBody>
+                            </Table>
+                          </CardContent>
+                        </Card>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : viewMode === "kanban" ? (
               (() => {
                 const colPending = attributeFilteredProjects.filter((p) => p.status === "pending");
                 const colReady = attributeFilteredProjects.filter((p) => p.status === "ready_for_sb");
@@ -3306,6 +3718,87 @@ function AwardingPage() {
                                       </td>
                                     ))}
                                   </tr>
+
+                                  {/* Steel Mill MOQ & Combined Bundle Status */}
+                                  {selectedProject.steelMoqEntries && selectedProject.steelMoqEntries.length > 0 && (
+                                    <tr className="border-b border-border/60 bg-[#0D3A6B]/[0.03] text-muted-foreground">
+                                      <td className="py-2 px-3 pl-6 text-left sticky left-0 bg-card border-r-2 border-border z-10 text-[11px] font-semibold text-[#0D3A6B] dark:text-blue-300">
+                                        Steel Mill MOQ (Bundle)
+                                      </td>
+                                      <td colSpan={matrix.length} className="py-2 px-3">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                          <div className="flex flex-wrap items-center gap-2">
+                                            {Array.from(
+                                              new Map(
+                                                selectedProject.steelMoqEntries.map((e) => [
+                                                  `${e.steelContractId.toLowerCase()}::${e.destinationRegion.toLowerCase()}`,
+                                                  e,
+                                                ])
+                                              ).values()
+                                            ).map((entry) => {
+                                              const bKey = `${entry.steelContractId.toLowerCase()}::${entry.destinationRegion.toLowerCase()}`;
+                                              const matchedBundle = steelMoqPortfolio.bundles.find(
+                                                (bn) => bn.bundleKey === bKey
+                                              );
+                                              const bundleGross =
+                                                matchedBundle?.combinedGrossTonnes ?? entry.grossSteelTonnes;
+                                              const moq = matchedBundle?.moqTonnes ?? entry.moqTonnes;
+                                              const isReached = matchedBundle
+                                                ? matchedBundle.status === "reached"
+                                                : moq !== null && bundleGross >= moq;
+                                              const isNoMoq = moq === null || moq <= 0;
+                                              return (
+                                                <div
+                                                  key={bKey}
+                                                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border border-border bg-background text-[10.5px]"
+                                                >
+                                                  <span className="font-semibold text-foreground">
+                                                    {entry.steelMill}
+                                                  </span>
+                                                  <span className="text-muted-foreground">
+                                                    ({entry.destinationRegion})
+                                                  </span>
+                                                  <span className="font-mono font-bold text-[#0D3A6B] dark:text-blue-300">
+                                                    {bundleGross.toLocaleString()} t Gross
+                                                  </span>
+                                                  <span className="font-mono text-muted-foreground">
+                                                    / {isNoMoq ? "No MOQ" : `${moq.toLocaleString()} t MOQ`}
+                                                  </span>
+                                                  {!isNoMoq && (
+                                                    <Badge
+                                                      variant="outline"
+                                                      className={`text-[9.5px] py-0 px-1.5 h-4 font-mono font-bold ${
+                                                        isReached
+                                                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35"
+                                                          : "bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/40"
+                                                      }`}
+                                                    >
+                                                      {isReached
+                                                        ? "MOQ Reached"
+                                                        : `Shortfall -${Math.max(0, moq - bundleGross).toLocaleString()} t`}
+                                                    </Badge>
+                                                  )}
+                                                </div>
+                                              );
+                                            })}
+                                          </div>
+                                          <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            onClick={() => {
+                                              setSelectedProjectId(null);
+                                              setViewMode("moq_bundles");
+                                            }}
+                                            className="h-6 px-2 text-[10.5px] gap-1 border-[#0D3A6B]/30 text-[#0D3A6B] dark:text-blue-300"
+                                          >
+                                            <Scale className="h-3 w-3" />
+                                            Open Steel MOQ Bundles
+                                          </Button>
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  )}
 
                                   {/* flange */}
                                   <tr className="border-b border-border/60 hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors text-muted-foreground">

@@ -16,9 +16,18 @@ import {
   dbProjectLogisticsItems,
   dbProjectTowerProductionSchedules,
   dbSteelContracts,
+  dbSteelContractManufacturers,
+  dbSteelProjectAssignments,
   dbFlangesContracts,
   dbInternalsContracts,
 } from "../db/migrations/schema";
+import { loadMtfPlateWeightsMap, resolveMtfPlateWeight } from "../server/steel-mtf-weights";
+import { computeDefaultGrossSteel, sanitizeRfqGrossSteel } from "../lib/rfq-steel-tonnage";
+import {
+  resolveSteelContractRouteMoq,
+  type AwardingProjectSteelMoqEntry,
+  type SteelContractRouteLike,
+} from "../lib/awarding-steel-moq";
 import { eq, desc, asc, and, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
@@ -155,6 +164,8 @@ export interface AwardingCostBreakdownBidder {
   whiteTower: number;
   steelPlate: number;
   steelGrossWeight: number;
+  steelMoqTonnes?: number | null;
+  steelDestinationRegion?: string | null;
   flange: number;
   flangeRate: number;
   productionCost: number;
@@ -211,7 +222,7 @@ export type AwardingStatus =
 
 export type AwardingVpStatus = "pending_vp" | "vp_approved" | "vp_rejected";
 
-export type { ProjectCommercialBenchmark };
+export type { ProjectCommercialBenchmark, AwardingProjectSteelMoqEntry };
 
 export interface AwardingProject {
   id: string;
@@ -288,6 +299,7 @@ export interface AwardingProject {
   scrapRate: number;
   flangeCurrency: string;
   flangeExchangeRate: number;
+  steelMoqEntries?: AwardingProjectSteelMoqEntry[];
   cbamApplicable: boolean;
   carbonScore: "Low" | "Medium" | "High";
 
@@ -1049,6 +1061,10 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
     auditLogRows,
     benchmarkResolver,
     cbamMaster,
+    steelContractRows,
+    steelContractMfrRows,
+    steelProjectAssignRows,
+    mtfWeightsMap,
   ] = await Promise.all([
     db.select().from(dbProjectLogisticsEvaluations),
     db.select().from(dbProjectLogisticsItems),
@@ -1058,7 +1074,150 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
     db.select().from(dbAwardingAuditLog).orderBy(asc(dbAwardingAuditLog.createdAt)).catch(() => []),
     loadCommercialBenchmarkResolver(),
     loadCbamMasterData(),
+    db.select().from(dbSteelContracts),
+    db.select().from(dbSteelContractManufacturers),
+    db.select().from(dbSteelProjectAssignments),
+    loadMtfPlateWeightsMap().catch(() => new Map()),
   ]);
+
+  const steelContractById = new Map<string, (typeof steelContractRows)[number]>();
+  const steelContractByName = new Map<string, (typeof steelContractRows)[number]>();
+  for (const sc of steelContractRows) {
+    steelContractById.set(sc.id, sc);
+    if (sc.contractName) {
+      steelContractByName.set(sc.contractName.trim().toLowerCase(), sc);
+    }
+  }
+  const steelRoutesList: SteelContractRouteLike[] = steelContractMfrRows
+    .filter((r): r is typeof r & { contractId: string } => Boolean(r.contractId))
+    .map((r) => ({
+      contractId: r.contractId,
+      region: r.region,
+      manufacturerName: r.manufacturerName,
+      moq: r.moq,
+    }));
+
+  const resolveSteelContractRecord = (contractIdOrName: string | null | undefined) => {
+    const raw = (contractIdOrName || "").trim();
+    if (!raw) return null;
+    const byId = steelContractById.get(raw);
+    if (byId) return byId;
+    const byName = steelContractByName.get(raw.toLowerCase());
+    if (byName) return byName;
+    // Also support comma-separated contract IDs (take first valid)
+    if (raw.includes(",")) {
+      for (const part of raw.split(",")) {
+        const cleaned = part.trim();
+        const found = steelContractById.get(cleaned) || steelContractByName.get(cleaned.toLowerCase());
+        if (found) return found;
+      }
+    }
+    return null;
+  };
+
+  const collectProjectSteelMoqEntries = (params: {
+    projectKey: string;
+    projectId?: string | null;
+    projectName: string;
+    awardingStatus: string;
+    fallbackCountryOrRegion: string;
+    fallbackTowerModel: string;
+  }): AwardingProjectSteelMoqEntry[] => {
+    const normName = params.projectName.trim().toLowerCase();
+    const normKey = params.projectKey.trim().toLowerCase();
+    const normProjId = (params.projectId || "").trim().toLowerCase();
+    const results: AwardingProjectSteelMoqEntry[] = [];
+
+    // 1. Collect from all Conversion RFQs matching this project
+    const matchingRfqs = rfqs.filter(
+      (r) =>
+        (r.project && r.project.trim().toLowerCase() === normName) ||
+        `rfq-awd-${r.id}`.toLowerCase() === normKey
+    );
+
+    for (const r of matchingRfqs) {
+      const sc = resolveSteelContractRecord(r.steelContract);
+      const millName = (sc?.supplierName || r.steelProvider || "").trim();
+      const contractId = sc?.id || (r.steelContract || "").trim();
+      const contractName = (sc?.contractName || r.steelContract || millName).trim();
+      if (!millName && !contractName) continue;
+
+      const routeInfo = resolveSteelContractRouteMoq({
+        routes: steelRoutesList,
+        contractId,
+        towerManufacturer: r.manufacturerName,
+        fallbackRegionOrCountry: params.fallbackCountryOrRegion,
+      });
+
+      const netT = Number(r.steelTonnage) || 0;
+      const grossT = sanitizeRfqGrossSteel(netT, r.grossSteelTonnage);
+
+      results.push({
+        entryId: `rfq::${r.id}::${contractId || millName}::${routeInfo.destinationRegion}`,
+        projectKey: params.projectKey,
+        projectName: params.projectName,
+        awardingStatus: params.awardingStatus,
+        steelMill: millName || contractName,
+        steelContractId: contractId || millName,
+        steelContractName: contractName || millName,
+        destinationRegion: routeInfo.destinationRegion,
+        towerManufacturer: r.manufacturerName || "TBD",
+        towerModel: r.model || params.fallbackTowerModel,
+        wtgCount: Number(r.qty) || 0,
+        netSteelTonnes: Math.round(netT),
+        grossSteelTonnes: Math.round(grossT),
+        moqTonnes: routeInfo.moqTonnes,
+        source: "rfq",
+        rfqId: r.id,
+      });
+    }
+
+    // 2. Collect from Steel Project Assignments (db_steel_project_assignments)
+    const matchingAssignments = steelProjectAssignRows.filter((a) => {
+      const ak = (a.projectKey || "").trim().toLowerCase();
+      return (ak && ak === normKey) || (normProjId && ak === normProjId) || ak === normName;
+    });
+
+    for (const a of matchingAssignments) {
+      const sc = resolveSteelContractRecord(a.contractId);
+      if (!sc) continue;
+      const millName = (sc.supplierName || sc.contractName || "").trim();
+      const contractName = (sc.contractName || sc.id).trim();
+      const wtg = Math.max(0, Number(a.numTowersAssigned) || 0);
+      const modelStr = a.towerModel || params.fallbackTowerModel;
+      const mtfHit = resolveMtfPlateWeight(modelStr, mtfWeightsMap);
+      const netT = mtfHit && mtfHit.platesNetMt > 0 ? Math.round(mtfHit.platesNetMt * wtg) : 0;
+      const grossT = computeDefaultGrossSteel(netT);
+
+      const routeInfo = resolveSteelContractRouteMoq({
+        routes: steelRoutesList,
+        contractId: sc.id,
+        towerManufacturer: a.towerManufacturer,
+        fallbackRegionOrCountry: a.towerManufacturerCountry || params.fallbackCountryOrRegion,
+      });
+
+      results.push({
+        entryId: `assign::${a.id}::${sc.id}::${routeInfo.destinationRegion}`,
+        projectKey: params.projectKey,
+        projectName: params.projectName,
+        awardingStatus: params.awardingStatus,
+        steelMill: millName || contractName,
+        steelContractId: sc.id,
+        steelContractName: contractName,
+        destinationRegion: routeInfo.destinationRegion,
+        towerManufacturer: a.towerManufacturer || "TBD",
+        towerModel: modelStr,
+        wtgCount: wtg,
+        netSteelTonnes: netT,
+        grossSteelTonnes: grossT,
+        moqTonnes: routeInfo.moqTonnes,
+        source: "steel_assignment",
+        rfqId: null,
+      });
+    }
+
+    return results;
+  };
 
   const auditHistoryByKey = new Map<string, AwardingHistoryEvent[]>();
   for (const row of auditLogRows) {
@@ -1345,9 +1504,16 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       supplierNotificationStatus:
         (existingDecision?.supplierNotificationStatus as "sent" | "no_recipients" | "failed" | null) ?? null,
       supplierNotificationPreviewUrl: existingDecision?.supplierNotificationPreviewUrl ?? null,
-      scrapRate: 5.0,
+      scrapRate: 3.0,
       flangeCurrency: rfq.flangeCurrency || "EUR",
       flangeExchangeRate: Number(rfq.flangeExchangeRate) || 1.0,
+      steelMoqEntries: collectProjectSteelMoqEntries({
+        projectKey: key,
+        projectName: projName,
+        awardingStatus: resolvedRfqStatus,
+        fallbackCountryOrRegion: "Europe",
+        fallbackTowerModel: towerModelStr,
+      }),
       cbamApplicable: cbamConfig.isProjectInEu,
       carbonScore: "Low",
       logisticsEvaluation: logisticsEvalData,
@@ -1622,9 +1788,17 @@ export const getAwardingProjects = createServerFn({ method: "GET" }).handler(asy
       supplierNotificationStatus:
         (existingDecision?.supplierNotificationStatus as "sent" | "no_recipients" | "failed" | null) ?? null,
       supplierNotificationPreviewUrl: existingDecision?.supplierNotificationPreviewUrl ?? null,
-      scrapRate: 5.0,
+      scrapRate: 3.0,
       flangeCurrency: "EUR",
       flangeExchangeRate: 1.0,
+      steelMoqEntries: collectProjectSteelMoqEntries({
+        projectKey: key,
+        projectId: ms.projectId,
+        projectName,
+        awardingStatus: resolvedStatus,
+        fallbackCountryOrRegion: ms.towerManufacturerCountry || region || country,
+        fallbackTowerModel: towerModel,
+      }),
       cbamApplicable: cbamConfig.isProjectInEu,
       carbonScore: "Low",
       logisticsEvaluation: logisticsEvalData,
