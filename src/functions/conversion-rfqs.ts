@@ -20,7 +20,7 @@ import {
 import { eq, desc, and, asc, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { lookupTcoRecord } from "./tco";
-import { BASE_CONVERSION_ITEMS } from "@/lib/constants";
+import { BASE_CONVERSION_ITEMS, ensureCanonicalConversionItems } from "@/lib/constants";
 import { getSteelContracts } from "./steel-contracts";
 import { resolveTowerDrawingsByModelNames } from "@/server/tower-drawings";
 import { sendMailWithFallback } from "@/server/mailer";
@@ -202,7 +202,13 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
     prefillSourceProject: rfq.prefillSourceProject ?? undefined,
     prefillSourceDate: rfq.prefillSourceDate ?? undefined,
     consolidatedBOM: bomItems.filter((b) => b.rfqId === rfq.id).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map((b) => ({ id: b.id, name: b.name, type: b.type, qty: b.qty ?? 0, unitPrice: b.unitPrice ?? 0, totalPrice: b.totalPrice ?? 0, currency: b.currency ?? "EUR", assignedContractId: b.assignedContractId ?? undefined })),
-    conversionItems: convItems.filter((c) => c.rfqId === rfq.id).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map((c) => ({ id: c.id, name: c.name, cost: c.cost ?? 0 })),
+    conversionItems: ensureCanonicalConversionItems(
+      convItems
+        .filter((c) => c.rfqId === rfq.id)
+        .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+        .map((c) => ({ id: c.id, name: c.name, cost: c.cost ?? 0 })),
+      rfq.id
+    ),
     tcoData: (rfq.tcoSnapshot as any) ?? lookupTcoRecord(rfq.project),
     tcoSnapshot: (rfq.tcoSnapshot as any) ?? undefined,
     accessToken: rfq.accessToken ?? undefined,
@@ -704,13 +710,26 @@ export const submitRfqPortalQuote = createServerFn({ method: "POST" })
     }
 
     await db.update(dbConversionRfqs).set(updatePayload).where(eq(dbConversionRfqs.id, data.rfqId));
-    for (const item of data.conversionItems) { 
-      await db.update(dbConversionRfqConversionItems)
+    for (const item of data.conversionItems) {
+      const updated = await db
+        .update(dbConversionRfqConversionItems)
         .set({
           cost: item.cost,
-          ...(item.comments !== undefined ? { comments: item.comments } : {})
+          ...(item.comments !== undefined ? { comments: item.comments } : {}),
         })
-        .where(eq(dbConversionRfqConversionItems.id, item.id)); 
+        .where(eq(dbConversionRfqConversionItems.id, item.id))
+        .returning({ id: dbConversionRfqConversionItems.id });
+
+      if (updated.length === 0 && item.id.endsWith("-material-welding-parts")) {
+        await db.insert(dbConversionRfqConversionItems).values({
+          id: crypto.randomUUID(),
+          rfqId: data.rfqId,
+          name: "Material - Welding Parts",
+          cost: Number(item.cost) || 0,
+          comments: item.comments ?? null,
+          sortOrder: 3,
+        });
+      }
     }
   
     await db.insert(dbConversionRfqAuditLog).values({

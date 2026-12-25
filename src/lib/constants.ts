@@ -101,6 +101,7 @@ export const BASE_CONVERSION_ITEMS = [
   "Material - Oil Platform",
   "Material - Heavy Boiling Area",
   "Material - Painting Area",
+  "Material - Welding Parts",
   "Labour - Cutting, Bevelling & Rolling",
   "Labour - Longitudinal welding",
   "Labour - Fit up and Circular Welding",
@@ -123,6 +124,7 @@ export const CONVERSION_CATEGORIES = [
       "Material - Oil Platform",
       "Material - Heavy Boiling Area",
       "Material - Painting Area",
+      "Material - Welding Parts",
     ],
   },
   {
@@ -154,6 +156,45 @@ export const CONVERSION_CATEGORIES = [
     ],
   },
 ] as const;
+
+export interface ConversionItemCostRow {
+  id: string;
+  name: string;
+  cost: number;
+}
+
+/**
+ * Ensures an RFQ's conversion items list includes `"Material - Welding Parts"`
+ * immediately after `"Material - Painting Area"` without discarding existing
+ * costs, order, or custom supplier items.
+ */
+export function ensureCanonicalConversionItems<T extends ConversionItemCostRow>(
+  items: ReadonlyArray<T>,
+  rfqKey = "rfq"
+): Array<T | ConversionItemCostRow> {
+  if (!items || items.length === 0) return [];
+  const hasWeldingParts = items.some(
+    (item) => item.name.trim().toLowerCase() === "material - welding parts"
+  );
+  if (hasWeldingParts) return [...items];
+
+  const paintingIdx = items.findIndex(
+    (item) => item.name.trim().toLowerCase() === "material - painting area"
+  );
+  const weldingEntry: ConversionItemCostRow = {
+    id: `${rfqKey}-material-welding-parts`,
+    name: "Material - Welding Parts",
+    cost: 0,
+  };
+  if (paintingIdx >= 0) {
+    return [
+      ...items.slice(0, paintingIdx + 1),
+      weldingEntry,
+      ...items.slice(paintingIdx + 1),
+    ];
+  }
+  return [...items, weldingEntry];
+}
 
 
 export const AVAILABLE_STEEL_GRADES = [
