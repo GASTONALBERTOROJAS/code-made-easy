@@ -2519,6 +2519,8 @@ function PortalQuotePage() {
 
   const { rfq, bomItems, conversionItems, tcoData, steelContractsDB } = data;
   const tcoSpecs = tcoData?.specs;
+  const tcoPaintingSystemSpec =
+    tcoSpecs?.paintingSystem || rfq?.paintingSystem || "C3 / C4 (h) - standard";
 
   const tcoRows = useMemo(() => {
     const specs = tcoData?.specs;
@@ -2526,10 +2528,7 @@ function PortalQuotePage() {
     const isCcv = modelStr.includes("CCV") || (specs?.climateVariant || "").toUpperCase().includes("COLD");
     const climateStr = isCcv ? "CCV (Cold Climate Variant)" : "NCV (Normal Climate Variant)";
 
-    // 1. Surface Protection & Coating
-    const paintingStr = specs?.paintingSystem || rfq?.paintingSystem || "C3 / C4 (h) - standard";
-
-    // 2. Tower Door Variant & Security Lock
+    // 1. Tower Door Variant & Security Lock (Painting System moved under 5. Conversion -> Material - Painting Area)
     const doorLockStr = specs?.doorLock || "Tower door variant C1 - RC2, horizontal panic bar, single lock";
 
     // 3. Open Door Detection Interlock
@@ -2585,13 +2584,6 @@ function PortalQuotePage() {
     });
 
     return [
-      {
-        id: "tco-paint",
-        category: "Surface Protection & Coating",
-        parameter: "Corrosion Protection / Painting System",
-        specification: paintingStr,
-        impact: "Tower Shell External & Internal Coating",
-      },
       {
         id: "tco-door-lock",
         category: "Tower Access & Security",
@@ -4831,8 +4823,18 @@ function PortalQuotePage() {
                                     <td className="text-center font-mono text-xs text-muted-foreground py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50">
                                       {globalIdx}
                                     </td>
-                                    <td className="font-medium text-xs pl-3 pr-3 py-2 text-foreground border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50">
+                                    <td className="font-medium text-xs pl-3 pr-3 py-2 text-foreground border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 align-top">
                                       <span className="font-semibold">{item.name}</span>
+                                      {item.name.trim().toLowerCase() === "material - painting area" && (
+                                        <div className="mt-1 space-y-0.5 pl-2 border-l-2 border-[#0D3A6B]/30">
+                                          <div className="text-[10.5px] text-muted-foreground flex items-center gap-1.5 font-normal">
+                                            <span className="text-slate-500 font-mono">• Painting System (TCO):</span>
+                                            <span className="font-semibold text-[#0D3A6B] dark:text-blue-400">
+                                              {tcoPaintingSystemSpec}
+                                            </span>
+                                          </div>
+                                        </div>
+                                      )}
                                     </td>
                                     <td className="py-1.5 px-3 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
                                       <div className="relative flex items-center justify-end">
@@ -5121,21 +5123,6 @@ function PortalQuotePage() {
                           € {addSummary.totalPerProject.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({totalWTG} WTG)
                         </span>
                       </div>
-                    )}
-                    {additionalCosts.length < MAX_ADDITIONAL_COST_LINES && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          addAdditionalCostLine();
-                        }}
-                        className="h-7 px-2.5 text-xs font-semibold border-[#0D3A6B]/40 text-[#0D3A6B] dark:text-blue-300 hover:bg-[#0D3A6B]/10"
-                      >
-                        <Plus className="w-3.5 h-3.5 mr-1" />
-                        Add Additional Cost
-                      </Button>
                     )}
                   </div>
                 </div>
