@@ -22,6 +22,11 @@ import { z } from "zod";
 import { lookupTcoRecord } from "./tco";
 import { BASE_CONVERSION_ITEMS, ensureCanonicalConversionItems } from "@/lib/constants";
 import { computeQuoteValidUntil, parseQuoteValidityDays } from "@/lib/quote-validity";
+import {
+  MAX_ADDITIONAL_COST_LINES,
+  sanitizeAdditionalCosts,
+  type AdditionalCostItem,
+} from "@/lib/additional-costs";
 import { getSteelContracts } from "./steel-contracts";
 import { resolveTowerDrawingsByModelNames } from "@/server/tower-drawings";
 import { sendMailWithFallback } from "@/server/mailer";
@@ -81,6 +86,9 @@ async function ensureQuoteEmailColumns(): Promise<void> {
     );
     await db.execute(
       sql`ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "quote_valid_until" text`
+    );
+    await db.execute(
+      sql`ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "additional_costs" jsonb`
     );
     quoteEmailColumnsEnsured = true;
   } catch (err: unknown) {
@@ -231,6 +239,9 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
     submittedAt: rfq.submittedAt ?? undefined,
     quoteValidityDays: rfq.quoteValidityDays ?? null,
     quoteValidUntil: rfq.quoteValidUntil ?? null,
+    additionalCosts: sanitizeAdditionalCosts(
+      (rfq.additionalCosts as AdditionalCostItem[] | null | undefined) ?? []
+    ),
     proposedSchedule: (rfq.proposedSchedule as SupplierScheduleProposal | null) ?? null,
     };
   });
@@ -1795,6 +1806,7 @@ export const saveDraftByToken = createServerFn({ method: "POST" })
     conversionExchangeRate?: number;
     submittedCopyEmail?: string;
     quoteValidityDays?: number | null;
+    additionalCosts?: AdditionalCostItem[];
     steelContracts?: PortalContractMatrixEntry[];
     flangesContracts?: PortalContractMatrixEntry[];
     doorFramesContracts?: PortalContractMatrixEntry[];
@@ -1829,6 +1841,12 @@ export const saveDraftByToken = createServerFn({ method: "POST" })
     }
     if (data.quoteValidityDays !== undefined) {
       updateFields.quoteValidityDays = parseQuoteValidityDays(data.quoteValidityDays);
+    }
+    if (Array.isArray(data.additionalCosts)) {
+      if (data.additionalCosts.length > MAX_ADDITIONAL_COST_LINES) {
+        throw new Error(`Maximum ${MAX_ADDITIONAL_COST_LINES} additional cost lines allowed.`);
+      }
+      updateFields.additionalCosts = sanitizeAdditionalCosts(data.additionalCosts, { keepEmpty: true });
     }
     if (data.grossSteelTonnage !== undefined && data.grossSteelTonnage !== null) {
       updateFields.grossSteelTonnage = Number(data.grossSteelTonnage);
@@ -1917,6 +1935,7 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     conversionExchangeRate?: number;
     submittedCopyEmail?: string;
     quoteValidityDays: number;
+    additionalCosts?: AdditionalCostItem[];
     steelContracts?: PortalContractMatrixEntry[];
     flangesContracts?: PortalContractMatrixEntry[];
     doorFramesContracts?: PortalContractMatrixEntry[];
@@ -1971,6 +1990,10 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     if (dynamicOtherCount > 2) {
       throw new Error("Maximum 2 additional lines allowed under Others.");
     }
+    if (Array.isArray(data.additionalCosts) && data.additionalCosts.length > MAX_ADDITIONAL_COST_LINES) {
+      throw new Error(`Maximum ${MAX_ADDITIONAL_COST_LINES} additional cost lines allowed.`);
+    }
+    const sanitizedAdditionalCosts = sanitizeAdditionalCosts(data.additionalCosts);
 
     const submittedAtIso = new Date().toISOString();
     const quoteValidUntil = computeQuoteValidUntil(validDays, new Date(submittedAtIso));
@@ -1981,6 +2004,7 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
       submittedAt: submittedAtIso,
       quoteValidityDays: validDays,
       quoteValidUntil,
+      additionalCosts: sanitizedAdditionalCosts,
       handlingFeeAmount,
       towerCost,
       totalLandedCost
@@ -2135,6 +2159,7 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
       submittedAtIso,
       quoteValidityDays: validDays,
       quoteValidUntil,
+      additionalCosts: sanitizedAdditionalCosts,
       recipients: receiptRecipients,
       steelContracts: normalizedSteel || [],
       flangesContracts: normalizedFlanges || [],

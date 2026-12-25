@@ -865,6 +865,7 @@ export const dbConversionRfqs = schema03Entrega.table("db_conversion_rfqs", {
 	submittedCopyEmail: text("submitted_copy_email"),
 	quoteValidityDays: integer("quote_validity_days"),
 	quoteValidUntil: text("quote_valid_until"),
+	additionalCosts: jsonb("additional_costs").$type<Array<{ id: string; itemNumber: number; description: string; costPerTower: number; notes?: string }>>(),
 	tcoSnapshot: jsonb("tco_snapshot"),
 	createdAt: date("created_at").defaultNow(),
 });

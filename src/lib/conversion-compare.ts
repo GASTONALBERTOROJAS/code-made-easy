@@ -6,6 +6,12 @@ import {
   type RfqInternalsSummary,
 } from "./conversion-internals-view";
 import type { SupplierScheduleProposal } from "./schedule-proposal";
+import {
+  sanitizeAdditionalCosts,
+  summarizeAdditionalCosts,
+  type AdditionalCostItem,
+  type AdditionalCostsSummary,
+} from "./additional-costs";
 
 export interface CompareConversionItemInput {
   id?: string;
@@ -60,6 +66,7 @@ export interface CompareRfqInput {
   quoteValidityDays?: number | null;
   quoteValidUntil?: string | null;
   proposedSchedule?: SupplierScheduleProposal | null;
+  additionalCosts?: AdditionalCostItem[];
   consolidatedBOM?: CompareBomItemInput[];
   conversionItems?: CompareConversionItemInput[];
   steelContracts?: CompareMatrixEntryInput[];
@@ -160,6 +167,8 @@ export interface CompareRfqMetrics<T extends CompareRfqInput = CompareRfqInput> 
   schedule: CompareScheduleSummary;
   conversionCurrency: string;
   conversionExchangeRate: number;
+  additionalCosts: AdditionalCostItem[];
+  additionalCostsSummary: AdditionalCostsSummary;
 }
 
 function round2(n: number): number {
@@ -329,6 +338,9 @@ export function computeCompareRfqMetrics<T extends CompareRfqInput>(
     };
   }
 
+  const additionalCosts = sanitizeAdditionalCosts(r.additionalCosts);
+  const additionalCostsSummary = summarizeAdditionalCosts(additionalCosts, wtgQty);
+
   return {
     r,
     steelCost,
@@ -351,5 +363,7 @@ export function computeCompareRfqMetrics<T extends CompareRfqInput>(
     schedule,
     conversionCurrency: (r.conversionCurrency || "EUR").toUpperCase(),
     conversionExchangeRate: Number(r.conversionExchangeRate) || 1.0,
+    additionalCosts,
+    additionalCostsSummary,
   };
 }

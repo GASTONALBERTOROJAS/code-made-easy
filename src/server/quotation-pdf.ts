@@ -1,4 +1,5 @@
 import PDFDocument from "pdfkit";
+import type { AdditionalCostItem } from "../lib/additional-costs";
 
 export interface QuotationPdfContractRow {
   isSpot?: boolean;
@@ -100,6 +101,7 @@ export interface QuotationPdfInput {
   submittedAtIso: string;
   quoteValidityDays?: number | null;
   quoteValidUntil?: string | null;
+  additionalCosts?: AdditionalCostItem[];
   recipients: string[];
   steelContracts: QuotationPdfContractRow[];
   flangesContracts: QuotationPdfContractRow[];
@@ -958,6 +960,99 @@ export async function generateQuotationPdf(
       doc.y += 10;
     }
 
+    // --- 7. ADDITIONAL / OPTIONAL COSTS ---
+    const validAdditionalCosts = (input.additionalCosts || []).filter(
+      (item) => (item.description && item.description.trim() !== "") || (Number(item.costPerTower) || 0) > 0
+    );
+    const additionalPerTowerTotal = validAdditionalCosts.reduce(
+      (sum, item) => sum + (Number(item.costPerTower) || 0),
+      0
+    );
+    const additionalProjectTotal = additionalPerTowerTotal * Math.max(1, input.wtgCount);
+
+    if (validAdditionalCosts.length > 0) {
+      drawSectionHeader(
+        "7. ADDITIONAL / OPTIONAL COSTS",
+        `(${validAdditionalCosts.length} item${validAdditionalCosts.length === 1 ? "" : "s"} · separate optional scope)`
+      );
+
+      const addCols = [
+        { label: "#", w: 30, align: "center" as const },
+        { label: "Description", w: 230, align: "left" as const },
+        { label: "Cost / Tower (EUR)", w: 115, align: "right" as const },
+        { label: `Total Project (${input.wtgCount} WTG)`, w: 125, align: "right" as const },
+        { label: "Notes / Details", w: contentW - 500, align: "left" as const },
+      ];
+
+      const drawAddHeader = () => {
+        const y = doc.y;
+        doc.rect(margin, y, contentW, 18).fill(NORDEX_BLUE);
+        let x = margin;
+        doc.fillColor("#FFFFFF").font("Helvetica-Bold").fontSize(7.4);
+        for (const c of addCols) {
+          doc.text(c.label, x + 5, y + 5, { width: c.w - 10, align: c.align });
+          x += c.w;
+        }
+        doc.y = y + 18;
+      };
+
+      drawAddHeader();
+
+      validAdditionalCosts.forEach((item, idx) => {
+        const perTower = Number(item.costPerTower) || 0;
+        const perProject = perTower * Math.max(1, input.wtgCount);
+        const rowH = 20;
+        if (doc.y + rowH > pageH - 42) {
+          doc.addPage();
+          doc.y = margin;
+          drawAddHeader();
+        }
+        const y = doc.y;
+        doc.rect(margin, y, contentW, rowH).fill(idx % 2 === 1 ? "#F8FAFC" : "#FFFFFF");
+        doc
+          .moveTo(margin, y + rowH)
+          .lineTo(margin + contentW, y + rowH)
+          .strokeColor(BORDER_COLOR)
+          .lineWidth(0.4)
+          .stroke();
+
+        const cells = [
+          String(item.itemNumber || idx + 1),
+          item.description || "—",
+          fmtMoney(perTower, "EUR"),
+          fmtMoney(perProject, "EUR"),
+          item.notes || "—",
+        ];
+        let x = margin;
+        cells.forEach((val, ci) => {
+          const col = addCols[ci];
+          doc
+            .fillColor(ci === 2 || ci === 3 ? NORDEX_BLUE : ci === 4 ? TEXT_MUTED : TEXT_DARK)
+            .font(ci === 1 || ci === 2 || ci === 3 ? "Helvetica-Bold" : "Helvetica")
+            .fontSize(7.3)
+            .text(val, x + 5, y + 6, { width: col.w - 10, align: col.align, ellipsis: true, lineBreak: false });
+          x += col.w;
+        });
+        doc.y = y + rowH;
+      });
+
+      // Total Additional Costs row
+      ensureSpace(22);
+      const ty = doc.y;
+      doc.rect(margin, ty, contentW, 20).fill(NORDEX_BLUE_LIGHT);
+      doc
+        .moveTo(margin, ty + 20)
+        .lineTo(margin + contentW, ty + 20)
+        .strokeColor(NORDEX_BLUE)
+        .lineWidth(0.8)
+        .stroke();
+      doc.fillColor(NORDEX_BLUE).font("Helvetica-Bold").fontSize(7.6);
+      doc.text("TOTAL ADDITIONAL / OPTIONAL COSTS", margin + 5, ty + 6, { width: 250 });
+      doc.text(fmtMoney(additionalPerTowerTotal, "EUR"), margin + 265, ty + 6, { width: 105, align: "right" });
+      doc.text(fmtMoney(additionalProjectTotal, "EUR"), margin + 380, ty + 6, { width: 115, align: "right" });
+      doc.y = ty + 28;
+    }
+
     // --- SECTION-BY-SECTION CONSOLIDATED COST SUMMARY ---
     ensureSpace(155);
     drawSectionHeader("CONSOLIDATED QUOTATION SUMMARY");
@@ -1005,6 +1100,15 @@ export async function generateQuotationPdf(
         perTower: fmtMoney(input.conversionTotalPerTower, input.conversionTargetCurrency),
         project: fmtMoney(input.conversionTotalProject, input.conversionTargetCurrency),
       },
+      ...(validAdditionalCosts.length > 0
+        ? [
+            {
+              label: `7. Additional / Optional Costs (${validAdditionalCosts.length} items — separate)`,
+              perTower: fmtMoney(additionalPerTowerTotal, "EUR"),
+              project: fmtMoney(additionalProjectTotal, "EUR"),
+            },
+          ]
+        : []),
     ];
 
     summaryRows.forEach((sr, idx) => {

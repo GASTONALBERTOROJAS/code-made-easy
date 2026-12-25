@@ -86,6 +86,10 @@ import {
   computeCompareRfqMetrics,
   formatCostDelta,
 } from "@/lib/conversion-compare";
+import {
+  summarizeAdditionalCosts,
+  type AdditionalCostItem,
+} from "@/lib/additional-costs";
 import type {
   CatalogLogisticsAgreement,
   CatalogPricelistOption,
@@ -350,6 +354,7 @@ interface Rfq {
   submittedAt?: string | null;
   quoteValidityDays?: number | null;
   quoteValidUntil?: string | null;
+  additionalCosts?: AdditionalCostItem[];
   proposedSchedule?: SupplierScheduleProposal | null;
 }
 
@@ -7244,6 +7249,82 @@ function ConversionPage() {
                     </TableBody>
                   </Table>
                 </div>
+
+                {/* Additional / Optional Costs submitted by Tower Manufacturer */}
+                {Array.isArray(selectedRfq.additionalCosts) && selectedRfq.additionalCosts.length > 0 && (() => {
+                  const wtgQty = Math.max(1, Number(selectedRfq.qty) || 1);
+                  const addSum = summarizeAdditionalCosts(selectedRfq.additionalCosts, wtgQty);
+                  return (
+                    <div className="space-y-2 pt-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
+                          Additional / Optional Costs ({selectedRfq.additionalCosts.length})
+                        </h4>
+                        <span className="text-[11px] font-mono text-muted-foreground">
+                          Separate optional scope · {wtgQty} WTG
+                        </span>
+                      </div>
+                      <div className="rounded-lg border border-border overflow-hidden">
+                        <Table>
+                          <TableHeader className="bg-muted/50">
+                            <TableRow className="hover:bg-transparent">
+                              <TableHead className="text-xs font-semibold text-muted-foreground w-10 text-center">
+                                #
+                              </TableHead>
+                              <TableHead className="text-xs font-semibold text-muted-foreground">
+                                Description &amp; Notes
+                              </TableHead>
+                              <TableHead className="text-xs font-semibold text-muted-foreground text-right w-40">
+                                Cost / Tower (€)
+                              </TableHead>
+                              <TableHead className="text-xs font-semibold text-muted-foreground text-right w-44">
+                                Total Project (€)
+                              </TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {selectedRfq.additionalCosts.map((item, idx) => {
+                              const perTower = Number(item.costPerTower) || 0;
+                              const perProj = perTower * wtgQty;
+                              return (
+                                <TableRow key={item.id || idx} className="hover:bg-transparent border-b border-border/50">
+                                  <TableCell className="text-center font-mono text-xs font-bold text-muted-foreground">
+                                    {item.itemNumber || idx + 1}
+                                  </TableCell>
+                                  <TableCell className="text-xs">
+                                    <div className="font-medium text-foreground">{item.description || "—"}</div>
+                                    {item.notes && (
+                                      <div className="text-[10.5px] italic text-muted-foreground mt-0.5">
+                                        {item.notes}
+                                      </div>
+                                    )}
+                                  </TableCell>
+                                  <TableCell className="text-right font-mono text-xs font-semibold">
+                                    € {perTower.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  </TableCell>
+                                  <TableCell className="text-right font-mono text-xs font-bold text-foreground">
+                                    € {perProj.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  </TableCell>
+                                </TableRow>
+                              );
+                            })}
+                            <TableRow className="bg-muted/60 font-bold border-t border-border">
+                              <TableCell colSpan={2} className="text-xs text-foreground uppercase tracking-wider">
+                                Total Additional / Optional Costs
+                              </TableCell>
+                              <TableCell className="text-right font-mono text-xs text-primary">
+                                € {addSum.totalPerTower.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / WTG
+                              </TableCell>
+                              <TableCell className="text-right font-mono text-xs text-primary">
+                                € {addSum.totalPerProject.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </TableCell>
+                            </TableRow>
+                          </TableBody>
+                        </Table>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
               </TabsContent>
             </Tabs>
@@ -8969,6 +9050,95 @@ function ConversionPage() {
                             );
                           })}
                         </TableRow>
+
+                        {/* SECTION 5: ADDITIONAL / OPTIONAL COSTS (SEPARATE OPTIONAL SCOPE) */}
+                        {(() => {
+                          const maxAdditionalSlots = Math.max(
+                            0,
+                            ...rfqMetrics.map((m) => m.additionalCosts.length)
+                          );
+                          if (maxAdditionalSlots === 0) return null;
+                          return (
+                            <>
+                              <TableRow className="bg-primary/5">
+                                <TableCell
+                                  colSpan={rfqMetrics.length + 1}
+                                  className="py-2 px-4 text-xs font-bold text-primary uppercase tracking-wider border-y border-primary/10"
+                                >
+                                  5. Additional / Optional Costs (Separate Optional Scope — Max 10 per Supplier)
+                                </TableCell>
+                              </TableRow>
+                              {Array.from({ length: maxAdditionalSlots }).map((_, slotIdx) => (
+                                <TableRow
+                                  key={`add-slot-${slotIdx}`}
+                                  className="border-b border-border/30 hover:bg-muted/20"
+                                >
+                                  <TableCell className="text-[12px] font-medium text-muted-foreground/90 pl-8 align-top py-2">
+                                    Additional Cost #{slotIdx + 1}
+                                  </TableCell>
+                                  {rfqMetrics.map((m) => {
+                                    const item = m.additionalCosts[slotIdx];
+                                    if (!item) {
+                                      return (
+                                        <TableCell
+                                          key={`add-${slotIdx}-${m.r.id}`}
+                                          className="text-xs text-right font-mono text-muted-foreground border-l border-border/30 py-2"
+                                        >
+                                          —
+                                        </TableCell>
+                                      );
+                                    }
+                                    return (
+                                      <TableCell
+                                        key={`add-${slotIdx}-${m.r.id}`}
+                                        className="text-xs text-right border-l border-border/30 align-top py-2"
+                                      >
+                                        <div className="flex flex-col items-end gap-0.5">
+                                          <span className="text-[11.5px] font-semibold text-[#0D3A6B] dark:text-blue-300 text-right">
+                                            {item.description || `Item #${slotIdx + 1}`}
+                                          </span>
+                                          <span className="font-mono font-bold text-foreground">
+                                            € {item.costPerTower.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / tw
+                                          </span>
+                                          {item.notes && (
+                                            <span className="text-[10px] italic text-muted-foreground max-w-[220px] text-right leading-snug">
+                                              &ldquo;{item.notes}&rdquo;
+                                            </span>
+                                          )}
+                                        </div>
+                                      </TableCell>
+                                    );
+                                  })}
+                                </TableRow>
+                              ))}
+                              <TableRow className="bg-muted/30 border-b-2 border-border font-bold">
+                                <TableCell className="text-xs font-bold text-foreground py-2.5 uppercase">
+                                  Total Additional / Optional Costs
+                                  <span className="block text-[10px] text-muted-foreground font-normal">
+                                    Per Tower &amp; Entire Lot ({lotQty} WTG)
+                                  </span>
+                                </TableCell>
+                                {rfqMetrics.map((m, idx) => {
+                                  const perTw = m.additionalCostsSummary.totalPerTower;
+                                  const perProj = perTw * lotQty;
+                                  return (
+                                    <TableCell
+                                      key={`add-tot-${idx}`}
+                                      className="text-xs font-mono font-bold text-right border-l border-border/50 py-2.5 text-[#0D3A6B] dark:text-blue-300"
+                                    >
+                                      <div>
+                                        € {perTw.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / tw
+                                      </div>
+                                      <span className="block text-[10px] text-muted-foreground font-semibold">
+                                        € {Math.round(perProj).toLocaleString()} ({lotQty} WTG)
+                                      </span>
+                                    </TableCell>
+                                  );
+                                })}
+                              </TableRow>
+                            </>
+                          );
+                        })()}
 
                         {/* Award Offer Actions */}
                         <TableRow className="bg-muted/20">

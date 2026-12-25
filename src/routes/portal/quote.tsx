@@ -22,6 +22,12 @@ import {
   MIN_QUOTE_VALIDITY_DAYS,
   parseQuoteValidityDays,
 } from "@/lib/quote-validity";
+import {
+  MAX_ADDITIONAL_COST_LINES,
+  sanitizeAdditionalCosts,
+  summarizeAdditionalCosts,
+  type AdditionalCostItem,
+} from "@/lib/additional-costs";
 import { useState, useEffect, useMemo, Fragment } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -1218,6 +1224,62 @@ function PortalQuotePage() {
       : ""
   );
   const [quoteValidityError, setQuoteValidityError] = useState<boolean>(false);
+  const [additionalCosts, setAdditionalCosts] = useState<AdditionalCostItem[]>(() =>
+    sanitizeAdditionalCosts(
+      (data?.rfq?.additionalCosts as AdditionalCostItem[] | null | undefined) ?? [],
+      { keepEmpty: true }
+    )
+  );
+
+  const addAdditionalCostLine = () => {
+    if (additionalCosts.length >= MAX_ADDITIONAL_COST_LINES) {
+      toast.info(`Maximum ${MAX_ADDITIONAL_COST_LINES} additional cost lines allowed.`);
+      return;
+    }
+    setIsDirty(true);
+    setExpandedContracts((prev) => ({ ...prev, additional: true }));
+    setAdditionalCosts((prev) => {
+      if (prev.length >= MAX_ADDITIONAL_COST_LINES) return prev;
+      return [
+        ...prev,
+        {
+          id: `add-cost-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          itemNumber: prev.length + 1,
+          description: "",
+          costPerTower: 0,
+          notes: "",
+        },
+      ];
+    });
+  };
+
+  const updateAdditionalCostLine = (
+    id: string,
+    field: "description" | "costPerTower" | "notes",
+    value: string | number
+  ) => {
+    setIsDirty(true);
+    setAdditionalCosts((prev) =>
+      prev.map((row, idx) =>
+        row.id === id
+          ? {
+              ...row,
+              itemNumber: idx + 1,
+              [field]: field === "costPerTower" ? Math.max(0, Number(value) || 0) : String(value),
+            }
+          : { ...row, itemNumber: idx + 1 }
+      )
+    );
+  };
+
+  const deleteAdditionalCostLine = (id: string) => {
+    setIsDirty(true);
+    setAdditionalCosts((prev) =>
+      prev
+        .filter((row) => row.id !== id)
+        .map((row, idx) => ({ ...row, itemNumber: idx + 1 }))
+    );
+  };
   const [supplierErpRef, setSupplierErpRef] = useState<string>(
     () => data?.rfq?.supplierErpRef || ""
   );
@@ -2031,6 +2093,7 @@ function PortalQuotePage() {
     internals: false,
     conversion: false,
     tco: false,
+    additional: false,
   });
 
   const toggleContractExpanded = (section: string) => {
@@ -2048,6 +2111,7 @@ function PortalQuotePage() {
       internals: true,
       conversion: true,
       tco: true,
+      additional: true,
     });
 
   const collapseAll = () =>
@@ -2058,6 +2122,7 @@ function PortalQuotePage() {
       internals: false,
       conversion: false,
       tco: false,
+      additional: false,
     });
 
   const expandedCount = Object.values(expandedContracts).filter(Boolean).length;
@@ -2828,6 +2893,7 @@ function PortalQuotePage() {
           conversionExchangeRate: effectiveConversionFx,
           submittedCopyEmail: submittedCopyEmail.trim() || undefined,
           quoteValidityDays: parseQuoteValidityDays(quoteValidityDaysInput),
+          additionalCosts: sanitizeAdditionalCosts(additionalCosts, { keepEmpty: true }),
           proposedSchedule,
           steelContracts: serializeMatrixForDb(steelMatrix),
           flangesContracts: serializeMatrixForDb(flangesMatrix),
@@ -3070,6 +3136,7 @@ function PortalQuotePage() {
           conversionExchangeRate: effectiveConversionFx,
           submittedCopyEmail: submittedCopyEmail.trim() || undefined,
           quoteValidityDays: parsedValidityDays,
+          additionalCosts: sanitizeAdditionalCosts(additionalCosts),
           proposedSchedule,
           steelContracts: serializeMatrixForDb(steelMatrix),
           flangesContracts: serializeMatrixForDb(flangesMatrix),
@@ -5020,6 +5087,222 @@ function PortalQuotePage() {
               </div>
             )}
           </div>
+
+          {/* 7. ADDITIONAL / OPTIONAL COSTS */}
+          {(() => {
+            const addSummary = summarizeAdditionalCosts(additionalCosts, totalWTG);
+            return (
+              <div className="rounded-xl border border-border bg-card/60 w-full transition-colors overflow-hidden shadow-xs">
+                <div
+                  onClick={() => toggleContractExpanded("additional")}
+                  className="p-4 flex items-center justify-between gap-3 cursor-pointer hover:bg-muted/20 select-none transition-colors flex-wrap"
+                >
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    {expandedContracts.additional ? (
+                      <ChevronDown className="h-4 w-4 text-primary shrink-0" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+                    )}
+                    <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
+                      <Coins className="h-4 w-4 text-primary" /> 7. ADDITIONAL / OPTIONAL COSTS
+                    </span>
+                    <Badge variant="outline" className="text-[10px] font-mono bg-background">
+                      {additionalCosts.length}/{MAX_ADDITIONAL_COST_LINES} items
+                    </Badge>
+                  </div>
+                  <div className="flex items-center gap-3 flex-wrap">
+                    {addSummary.totalPerTower > 0 && (
+                      <div className="flex items-center gap-2 text-xs font-mono">
+                        <span className="text-muted-foreground">
+                          € {addSummary.totalPerTower.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/tw
+                        </span>
+                        <span className="text-slate-300 dark:text-slate-700">|</span>
+                        <span className="font-bold text-[#0D3A6B] dark:text-blue-400">
+                          € {addSummary.totalPerProject.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({totalWTG} WTG)
+                        </span>
+                      </div>
+                    )}
+                    {additionalCosts.length < MAX_ADDITIONAL_COST_LINES && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          addAdditionalCostLine();
+                        }}
+                        className="h-7 px-2.5 text-xs font-semibold border-[#0D3A6B]/40 text-[#0D3A6B] dark:text-blue-300 hover:bg-[#0D3A6B]/10"
+                      >
+                        <Plus className="w-3.5 h-3.5 mr-1" />
+                        Add Additional Cost
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
+                {expandedContracts.additional && (
+                  <div className="p-4 pt-4 space-y-4 border-t border-border/40 bg-muted/5">
+                    <div className="bg-card rounded-xl border border-border/70 p-5 shadow-xs space-y-3">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <p className="text-xs text-muted-foreground">
+                          Optional / additional costs (e.g. alternative Incoterm, corrosion protection upgrade, optional storage). Up to{" "}
+                          <strong className="text-foreground">{MAX_ADDITIONAL_COST_LINES} items</strong>, shown per tower and for the full project ({totalWTG} WTG).
+                        </p>
+                      </div>
+
+                      <div className="border border-slate-300 dark:border-slate-700 rounded-lg overflow-x-auto bg-card shadow-xs ring-1 ring-slate-200/60 dark:ring-slate-800/60">
+                        <table className="w-full text-left text-xs border-collapse">
+                          <thead className="bg-[#0D3A6B] text-white">
+                            <tr className="border-b border-[#0A2E55] text-[10.5px] font-bold uppercase tracking-wider text-white">
+                              <th className="py-3 px-3 text-center whitespace-nowrap !text-white border-r border-white/20 w-12">
+                                #
+                              </th>
+                              <th className="py-3 px-4 text-left whitespace-nowrap !text-white border-r border-white/20 min-w-[260px]">
+                                Description
+                              </th>
+                              <th className="py-3 px-3 text-right whitespace-nowrap !text-white border-r border-white/20 w-44">
+                                Cost / Tower (€)
+                              </th>
+                              <th className="py-3 px-4 text-right whitespace-nowrap !text-white border-r border-white/20 w-44">
+                                Total / Project ({totalWTG} WTG)
+                              </th>
+                              <th className="py-3 px-3 text-left whitespace-nowrap !text-white min-w-[200px]">
+                                Notes / Details
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {additionalCosts.length === 0 ? (
+                              <tr>
+                                <td
+                                  colSpan={5}
+                                  className="py-6 px-4 text-center text-xs text-muted-foreground bg-slate-50/40 dark:bg-slate-900/30 border-b border-slate-300 dark:border-slate-700"
+                                >
+                                  No additional or optional costs added. Click{" "}
+                                  <strong className="text-foreground">+ Add Additional Cost</strong> if you need to quote optional items (up to {MAX_ADDITIONAL_COST_LINES}).
+                                </td>
+                              </tr>
+                            ) : (
+                              additionalCosts.map((item, idx) => {
+                                const perTower = Number(item.costPerTower) || 0;
+                                const perProject = perTower * totalWTG;
+                                return (
+                                  <tr
+                                    key={item.id}
+                                    className="hover:bg-blue-50/20 dark:hover:bg-slate-900/60 transition-colors"
+                                  >
+                                    <td className="py-2 px-2 text-center font-mono font-bold text-xs text-[#0D3A6B] dark:text-blue-400 border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50">
+                                      {idx + 1}
+                                    </td>
+                                    <td className="py-1.5 px-2.5 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
+                                      <Input
+                                        type="text"
+                                        value={item.description}
+                                        onChange={(e) =>
+                                          updateAdditionalCostLine(item.id, "description", e.target.value)
+                                        }
+                                        placeholder={`Additional item #${idx + 1} description (e.g. C4/C5 Painting, Optional storage)...`}
+                                        className="h-8 px-2.5 text-xs md:text-xs bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] rounded shadow-2xs"
+                                      />
+                                    </td>
+                                    <td className="py-1.5 px-2.5 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
+                                      <div className="relative flex items-center">
+                                        <span className="absolute left-2.5 text-xs text-muted-foreground font-mono select-none pointer-events-none">
+                                          €
+                                        </span>
+                                        <Input
+                                          type="number"
+                                          min="0"
+                                          step="any"
+                                          value={item.costPerTower === 0 ? "" : item.costPerTower}
+                                          onKeyDown={(e) => {
+                                            if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
+                                          }}
+                                          onChange={(e) => {
+                                            const val = parseFloat(e.target.value);
+                                            updateAdditionalCostLine(
+                                              item.id,
+                                              "costPerTower",
+                                              isNaN(val) ? 0 : Math.max(0, val)
+                                            );
+                                          }}
+                                          placeholder="0.00"
+                                          className="h-8 pl-6 pr-2 text-xs md:text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-right rounded shadow-2xs"
+                                        />
+                                      </div>
+                                    </td>
+                                    <td className="py-2 px-4 text-right font-mono font-semibold text-xs text-foreground border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 whitespace-nowrap">
+                                      € {perProject.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </td>
+                                    <td className="py-1.5 px-2.5 pr-3 border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
+                                      <div className="flex items-center gap-1.5">
+                                        <Input
+                                          type="text"
+                                          value={item.notes || ""}
+                                          onChange={(e) =>
+                                            updateAdditionalCostLine(item.id, "notes", e.target.value)
+                                          }
+                                          placeholder="Notes / conditions (optional)..."
+                                          className="h-8 px-2.5 text-xs md:text-xs bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] rounded shadow-2xs flex-1"
+                                        />
+                                        <button
+                                          type="button"
+                                          onClick={() => deleteAdditionalCostLine(item.id)}
+                                          className="p-1.5 text-muted-foreground hover:text-destructive rounded transition-colors cursor-pointer shrink-0"
+                                          title="Remove additional cost"
+                                        >
+                                          <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              })
+                            )}
+                            {additionalCosts.length < MAX_ADDITIONAL_COST_LINES && (
+                              <tr className="bg-slate-50/60 dark:bg-slate-900/40">
+                                <td colSpan={5} className="py-2 px-3 border-b border-slate-300 dark:border-slate-700">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={addAdditionalCostLine}
+                                    className="h-7 px-2.5 text-xs font-semibold border-[#0D3A6B]/40 text-[#0D3A6B] dark:text-blue-300 hover:bg-[#0D3A6B]/10"
+                                  >
+                                    <Plus className="w-3.5 h-3.5 mr-1.5" />
+                                    Add Additional Cost
+                                  </Button>
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                          <tfoot className="border-t-2 border-slate-400 dark:border-slate-600 font-bold">
+                            <tr>
+                              <td
+                                colSpan={2}
+                                className="py-2.5 px-4 text-center font-bold text-foreground uppercase tracking-wider text-xs whitespace-nowrap border-r border-slate-300 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-900/60"
+                              >
+                                TOTAL ADDITIONAL / OPTIONAL COSTS
+                              </td>
+                              <td className="py-2.5 px-3 text-right font-mono font-bold text-xs tabular-nums border-r border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-[#0D3A6B] dark:text-blue-400 whitespace-nowrap">
+                                € {addSummary.totalPerTower.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / tower
+                              </td>
+                              <td className="py-2.5 px-4 text-right font-mono font-bold text-xs tabular-nums border-r border-slate-300 dark:border-slate-700 bg-blue-50/30 dark:bg-blue-950/25 text-[#0D3A6B] dark:text-blue-400 whitespace-nowrap">
+                                € {addSummary.totalPerProject.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </td>
+                              <td className="py-2.5 px-3 text-[11px] font-normal text-muted-foreground bg-slate-50/60 dark:bg-slate-900/40">
+                                {totalWTG} WTG · Separate optional scope
+                              </td>
+                            </tr>
+                          </tfoot>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Grand Total Summary Card - Per-Model Breakdown (Multi-Model) or Single-Model Totals */}
           {isMultiModel ? (
