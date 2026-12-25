@@ -21,6 +21,7 @@ import { eq, desc, and, asc, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { lookupTcoRecord } from "./tco";
 import { BASE_CONVERSION_ITEMS, ensureCanonicalConversionItems } from "@/lib/constants";
+import { computeQuoteValidUntil, parseQuoteValidityDays } from "@/lib/quote-validity";
 import { getSteelContracts } from "./steel-contracts";
 import { resolveTowerDrawingsByModelNames } from "@/server/tower-drawings";
 import { sendMailWithFallback } from "@/server/mailer";
@@ -74,6 +75,12 @@ async function ensureQuoteEmailColumns(): Promise<void> {
     );
     await db.execute(
       sql`ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "extension_request_status" text`
+    );
+    await db.execute(
+      sql`ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "quote_validity_days" integer`
+    );
+    await db.execute(
+      sql`ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "quote_valid_until" text`
     );
     quoteEmailColumnsEnsured = true;
   } catch (err: unknown) {
@@ -218,6 +225,9 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
     extensionRequestReason: rfq.extensionRequestReason ?? undefined,
     extensionRequestStatus: rfq.extensionRequestStatus ?? undefined,
     dispatchedToEmail: rfq.dispatchedToEmail ?? undefined,
+    submittedAt: rfq.submittedAt ?? undefined,
+    quoteValidityDays: rfq.quoteValidityDays ?? null,
+    quoteValidUntil: rfq.quoteValidUntil ?? null,
     proposedSchedule: (rfq.proposedSchedule as SupplierScheduleProposal | null) ?? null,
     };
   });
@@ -1781,6 +1791,7 @@ export const saveDraftByToken = createServerFn({ method: "POST" })
     conversionTargetCurrency?: string;
     conversionExchangeRate?: number;
     submittedCopyEmail?: string;
+    quoteValidityDays?: number | null;
     steelContracts?: PortalContractMatrixEntry[];
     flangesContracts?: PortalContractMatrixEntry[];
     doorFramesContracts?: PortalContractMatrixEntry[];
@@ -1807,6 +1818,9 @@ export const saveDraftByToken = createServerFn({ method: "POST" })
     }
     if (data.submittedCopyEmail !== undefined) {
       updateFields.submittedCopyEmail = data.submittedCopyEmail.trim() || null;
+    }
+    if (data.quoteValidityDays !== undefined) {
+      updateFields.quoteValidityDays = parseQuoteValidityDays(data.quoteValidityDays);
     }
     if (data.grossSteelTonnage !== undefined && data.grossSteelTonnage !== null) {
       updateFields.grossSteelTonnage = Number(data.grossSteelTonnage);
@@ -1894,6 +1908,7 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     conversionTargetCurrency?: string;
     conversionExchangeRate?: number;
     submittedCopyEmail?: string;
+    quoteValidityDays: number;
     steelContracts?: PortalContractMatrixEntry[];
     flangesContracts?: PortalContractMatrixEntry[];
     doorFramesContracts?: PortalContractMatrixEntry[];
@@ -1939,12 +1954,20 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     const transportCost = Number(rfq.towerTransportCost) || 0;
     const totalLandedCost = towerCost + transportCost;
 
+    const validDays = parseQuoteValidityDays(data.quoteValidityDays);
+    if (validDays === null) {
+      throw new Error("Quotation validity days is required (1 to 365 calendar days).");
+    }
+
     const submittedAtIso = new Date().toISOString();
+    const quoteValidUntil = computeQuoteValidUntil(validDays, new Date(submittedAtIso));
     // Process update
     const updateFields: Record<string, unknown> = { 
       status: "Cotizado", 
       capable: true,
       submittedAt: submittedAtIso,
+      quoteValidityDays: validDays,
+      quoteValidUntil,
       handlingFeeAmount,
       towerCost,
       totalLandedCost
@@ -2097,6 +2120,8 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
       conversionTargetCurrency: data.conversionTargetCurrency || rfq.conversionTargetCurrency || "EUR",
       conversionExchangeRate: Number(data.conversionExchangeRate ?? rfq.conversionExchangeRate ?? 1.0),
       submittedAtIso,
+      quoteValidityDays: validDays,
+      quoteValidUntil,
       recipients: receiptRecipients,
       steelContracts: normalizedSteel || [],
       flangesContracts: normalizedFlanges || [],

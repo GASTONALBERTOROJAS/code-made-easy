@@ -863,6 +863,8 @@ export const dbConversionRfqs = schema03Entrega.table("db_conversion_rfqs", {
 	proposedSchedule: jsonb("proposed_schedule"),
 	dispatchedToEmail: text("dispatched_to_email"),
 	submittedCopyEmail: text("submitted_copy_email"),
+	quoteValidityDays: integer("quote_validity_days"),
+	quoteValidUntil: text("quote_valid_until"),
 	tcoSnapshot: jsonb("tco_snapshot"),
 	createdAt: date("created_at").defaultNow(),
 });

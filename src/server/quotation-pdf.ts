@@ -98,6 +98,8 @@ export interface QuotationPdfInput {
   conversionTargetCurrency: string;
   conversionExchangeRate: number;
   submittedAtIso: string;
+  quoteValidityDays?: number | null;
+  quoteValidUntil?: string | null;
   recipients: string[];
   steelContracts: QuotationPdfContractRow[];
   flangesContracts: QuotationPdfContractRow[];
@@ -283,10 +285,30 @@ export async function generateQuotationPdf(
       .fillColor("#CBD5E1")
       .font("Helvetica")
       .fontSize(8.5)
-      .text(`Submitted: ${submittedFormatted}`, pageW - margin - 300, 34, {
+      .text(`Submitted: ${submittedFormatted}`, pageW - margin - 300, 32, {
         width: 300,
         align: "right",
       });
+    if (input.quoteValidityDays && input.quoteValidUntil) {
+      const untilParts = input.quoteValidUntil.split("-");
+      const untilDisplay =
+        untilParts.length === 3
+          ? `${untilParts[2]}/${untilParts[1]}/${untilParts[0]}`
+          : input.quoteValidUntil;
+      doc
+        .fillColor("#FFFFFF")
+        .font("Helvetica-Bold")
+        .fontSize(8.5)
+        .text(
+          `Offer Validity: ${input.quoteValidityDays} days (Valid until ${untilDisplay})`,
+          pageW - margin - 300,
+          46,
+          {
+            width: 300,
+            align: "right",
+          }
+        );
+    }
 
     doc.y = 74;
 

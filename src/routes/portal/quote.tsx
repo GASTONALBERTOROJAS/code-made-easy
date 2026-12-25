@@ -15,6 +15,13 @@ import {
   findUnjustifiedInternalsDeviations,
   formatCleanInternalsSupplierName,
 } from "@/lib/conversion-internals-view";
+import {
+  computeQuoteValidUntil,
+  formatIsoDateDmy,
+  MAX_QUOTE_VALIDITY_DAYS,
+  MIN_QUOTE_VALIDITY_DAYS,
+  parseQuoteValidityDays,
+} from "@/lib/quote-validity";
 import { useState, useEffect, useMemo, Fragment } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -1205,6 +1212,12 @@ function PortalQuotePage() {
   const [submittedCopyEmail, setSubmittedCopyEmail] = useState<string>(
     () => data?.rfq?.submittedCopyEmail || ""
   );
+  const [quoteValidityDaysInput, setQuoteValidityDaysInput] = useState<string>(() =>
+    data?.rfq?.quoteValidityDays !== undefined && data?.rfq?.quoteValidityDays !== null
+      ? String(data.rfq.quoteValidityDays)
+      : ""
+  );
+  const [quoteValidityError, setQuoteValidityError] = useState<boolean>(false);
   const [supplierErpRef, setSupplierErpRef] = useState<string>(
     () => data?.rfq?.supplierErpRef || ""
   );
@@ -2805,6 +2818,7 @@ function PortalQuotePage() {
           conversionTargetCurrency,
           conversionExchangeRate: effectiveConversionFx,
           submittedCopyEmail: submittedCopyEmail.trim() || undefined,
+          quoteValidityDays: parseQuoteValidityDays(quoteValidityDaysInput),
           proposedSchedule,
           steelContracts: serializeMatrixForDb(steelMatrix),
           flangesContracts: serializeMatrixForDb(flangesMatrix),
@@ -2915,6 +2929,21 @@ function PortalQuotePage() {
 
   const handleSubmit = async () => {
     if (!search.token) return;
+    const parsedValidityDays = parseQuoteValidityDays(quoteValidityDaysInput);
+    if (parsedValidityDays === null) {
+      setQuoteValidityError(true);
+      toast.error(
+        `Please enter the quotation validity period (${MIN_QUOTE_VALIDITY_DAYS}–${MAX_QUOTE_VALIDITY_DAYS} days) before submitting.`
+      );
+      const validityEl = document.getElementById("quote-validity-days-input");
+      if (validityEl instanceof HTMLInputElement) {
+        validityEl.scrollIntoView({ behavior: "smooth", block: "center" });
+        validityEl.focus();
+      }
+      return;
+    }
+    setQuoteValidityError(false);
+
     const hasNegative = Object.values(costs).some((c) => (Number(c) || 0) < 0);
     if (hasNegative) {
       alert("Manufacturing process costs cannot be negative.");
@@ -3031,6 +3060,7 @@ function PortalQuotePage() {
           conversionTargetCurrency,
           conversionExchangeRate: effectiveConversionFx,
           submittedCopyEmail: submittedCopyEmail.trim() || undefined,
+          quoteValidityDays: parsedValidityDays,
           proposedSchedule,
           steelContracts: serializeMatrixForDb(steelMatrix),
           flangesContracts: serializeMatrixForDb(flangesMatrix),
@@ -5117,6 +5147,93 @@ function PortalQuotePage() {
 
           {/* Final Submit Quotation Card */}
           <div className="p-4 bg-card rounded-xl border border-border/70 space-y-4 shadow-xs mt-6">
+            {/* Mandatory Offer Validity Period */}
+            {(() => {
+              const parsedDays = parseQuoteValidityDays(quoteValidityDaysInput);
+              const previewValidUntil =
+                parsedDays !== null ? formatIsoDateDmy(computeQuoteValidUntil(parsedDays)) : null;
+              return (
+                <div
+                  className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b ${
+                    quoteValidityError
+                      ? "border-amber-400 bg-amber-50/60 dark:bg-amber-950/20 -mx-2 px-2 py-2 rounded-lg"
+                      : "border-border/60"
+                  }`}
+                >
+                  <div className="flex items-start gap-2 text-xs text-muted-foreground">
+                    <Calendar className="w-4 h-4 text-[#0D3A6B] dark:text-blue-400 shrink-0 mt-0.5" />
+                    <div>
+                      <span className="font-semibold text-foreground">
+                        Quotation Validity Period <span className="text-rose-600">*</span>:
+                      </span>{" "}
+                      Specify how many calendar days your firm offer remains valid from submission.
+                      {previewValidUntil ? (
+                        <span className="ml-1.5 inline-flex items-center px-2 py-0.5 rounded bg-[#0D3A6B]/10 text-[#0D3A6B] dark:text-blue-300 font-mono font-semibold text-[11px]">
+                          Valid until {previewValidUntil}
+                        </span>
+                      ) : quoteValidityError ? (
+                        <span className="block text-[11px] font-semibold text-amber-700 dark:text-amber-400 mt-0.5">
+                          Required: enter a whole number between {MIN_QUOTE_VALIDITY_DAYS} and {MAX_QUOTE_VALIDITY_DAYS} days before submitting.
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                    <div className="flex items-center gap-1">
+                      {[30, 60, 90].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => {
+                            setQuoteValidityDaysInput(String(preset));
+                            setQuoteValidityError(false);
+                            setIsDirty(true);
+                          }}
+                          className={`h-8 px-2 rounded text-[11px] font-mono font-semibold border transition-colors cursor-pointer ${
+                            quoteValidityDaysInput === String(preset)
+                              ? "bg-[#0D3A6B] text-white border-[#0D3A6B]"
+                              : "bg-background text-muted-foreground border-border hover:border-[#0D3A6B]/50 hover:text-foreground"
+                          }`}
+                        >
+                          {preset}d
+                        </button>
+                      ))}
+                    </div>
+                    <div className="relative flex items-center">
+                      <Input
+                        id="quote-validity-days-input"
+                        type="number"
+                        step="1"
+                        min={MIN_QUOTE_VALIDITY_DAYS}
+                        max={MAX_QUOTE_VALIDITY_DAYS}
+                        required
+                        value={quoteValidityDaysInput}
+                        onKeyDown={(e) => {
+                          if (e.key === "-" || e.key === "." || e.key === "," || e.key === "e" || e.key === "E") {
+                            e.preventDefault();
+                          }
+                        }}
+                        onChange={(e) => {
+                          setQuoteValidityDaysInput(e.target.value);
+                          setQuoteValidityError(false);
+                          setIsDirty(true);
+                        }}
+                        placeholder="Days (required)"
+                        className={`h-8 pr-11 pl-2.5 text-xs font-mono font-semibold w-36 bg-background text-right ${
+                          quoteValidityError
+                            ? "border-amber-500 ring-1 ring-amber-500/40"
+                            : "border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B]"
+                        }`}
+                      />
+                      <span className="absolute right-2.5 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">
+                        days
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border/60">
               <div className="flex items-start gap-2 text-xs text-muted-foreground">
                 <Mail className="w-4 h-4 text-[#0D3A6B] dark:text-blue-400 shrink-0 mt-0.5" />

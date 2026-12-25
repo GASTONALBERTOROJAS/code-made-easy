@@ -77,6 +77,10 @@ import {
   summarizeRfqInternals,
   type RfqInternalsAllocationRecord,
 } from "@/lib/conversion-internals-view";
+import {
+  evaluateQuoteValidity,
+  formatIsoDateDmy,
+} from "@/lib/quote-validity";
 import type {
   CatalogLogisticsAgreement,
   CatalogPricelistOption,
@@ -334,6 +338,9 @@ interface Rfq {
   extensionRequestReason?: string;
   extensionRequestStatus?: string;
   dispatchedToEmail?: string;
+  submittedAt?: string | null;
+  quoteValidityDays?: number | null;
+  quoteValidUntil?: string | null;
   proposedSchedule?: SupplierScheduleProposal | null;
 }
 
@@ -6552,6 +6559,52 @@ function ConversionPage() {
                     </Badge>
                   </div>
                 </div>
+                <div className="col-span-2 sm:col-span-3 pt-2 border-t border-border/40 flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[10px] text-muted-foreground uppercase tracking-wider">
+                    Supplier Offer Validity
+                  </span>
+                  {(() => {
+                    const valEval = evaluateQuoteValidity({
+                      quoteValidityDays: selectedRfq.quoteValidityDays,
+                      quoteValidUntil: selectedRfq.quoteValidUntil,
+                      submittedAt: selectedRfq.submittedAt,
+                    });
+                    if (!valEval.hasValidity) {
+                      return (
+                        <span className="text-[11px] text-muted-foreground italic">
+                          Not specified by supplier
+                        </span>
+                      );
+                    }
+                    const badgeCls =
+                      valEval.state === "expired"
+                        ? "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30"
+                        : valEval.state === "expiring_soon"
+                          ? "bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30"
+                          : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30";
+                    const remainingText =
+                      valEval.daysRemaining === null
+                        ? ""
+                        : valEval.daysRemaining < 0
+                          ? `Expired (${Math.abs(valEval.daysRemaining)}d ago)`
+                          : valEval.daysRemaining === 0
+                            ? "Expires today"
+                            : `${valEval.daysRemaining}d left`;
+                    return (
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono font-semibold text-foreground text-xs">
+                          {valEval.days ? `${valEval.days} days` : "Valid"}
+                          {valEval.validUntil ? ` · Valid until ${formatIsoDateDmy(valEval.validUntil)}` : ""}
+                        </span>
+                        {remainingText && (
+                          <Badge variant="outline" className={`text-[10px] font-mono h-5 font-bold ${badgeCls}`}>
+                            {remainingText}
+                          </Badge>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
               </div>
 
               {/* Status Alert for Rejections */}
@@ -8273,6 +8326,33 @@ function ConversionPage() {
                                   >
                                     Incoterm: {r.offeredIncoterm || "EXW"}
                                   </Badge>
+
+                                  {/* Supplier Offer Validity Badge */}
+                                  {(() => {
+                                    const valEval = evaluateQuoteValidity({
+                                      quoteValidityDays: r.quoteValidityDays,
+                                      quoteValidUntil: r.quoteValidUntil,
+                                      submittedAt: r.submittedAt,
+                                    });
+                                    if (!valEval.hasValidity || !valEval.validUntil) return null;
+                                    const badgeCls =
+                                      valEval.state === "expired"
+                                        ? "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30"
+                                        : valEval.state === "expiring_soon"
+                                          ? "bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30"
+                                          : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30";
+                                    return (
+                                      <Badge
+                                        variant="outline"
+                                        className={`text-[9.5px] font-mono px-1.5 py-0.5 ${badgeCls}`}
+                                        title={`Supplier quote valid for ${valEval.days ?? "—"} days (until ${formatIsoDateDmy(valEval.validUntil)})`}
+                                      >
+                                        {valEval.state === "expired"
+                                          ? `Expired ${formatIsoDateDmy(valEval.validUntil)}`
+                                          : `Valid ${valEval.days ? `${valEval.days}d · ` : ""}until ${formatIsoDateDmy(valEval.validUntil)}`}
+                                      </Badge>
+                                    );
+                                  })()}
 
                                   {/* Volume Discount Badge if applicable */}
                                   {r.hasDiscount && (
