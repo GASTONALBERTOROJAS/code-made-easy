@@ -12,6 +12,7 @@ import {
   type SubmitQuoteReceiptResult,
 } from "@/functions/conversion-rfqs";
 import {
+  evaluateInternalsLogisticsEditability,
   findUnjustifiedInternalsDeviations,
   formatCleanInternalsSupplierName,
 } from "@/lib/conversion-internals-view";
@@ -296,6 +297,9 @@ export interface InternalsMatrixRowData {
   exchangeRate: number;
   logisticCost: number;
   deliveryIncoterm: string;
+  hasNordexLogisticsAgreement?: boolean;
+  nordexLogisticsIncoterm?: string | null;
+  nordexLogisticsCostEur?: number;
   handlingFeePct: number;
   antiDumpingPct: number;
   tariffPct: number;
@@ -1396,6 +1400,9 @@ function PortalQuotePage() {
         baselinePrice: m ? m.baselinePrice : fallbackPrice,
         currency: m?.currency || "EUR",
         contractIncoterm: m?.incoterm || fallbackIncoterm,
+        hasNordexLogisticsAgreement: Boolean(m?.hasNordexLogisticsAgreement),
+        nordexLogisticsIncoterm: m?.nordexLogisticsIncoterm ?? null,
+        nordexLogisticsCostEur: Number(m?.logisticsCostEur) || 0,
       };
     };
 
@@ -1583,18 +1590,60 @@ function PortalQuotePage() {
       },
     ];
 
+    const applyLogisticsPolicy = (row: InternalsMatrixRowData): InternalsMatrixRowData => {
+      const rule = evaluateInternalsLogisticsEditability({
+        contractIncoterm: row.contractIncoterm,
+        hasNordexLogisticsAgreement: row.hasNordexLogisticsAgreement,
+        nordexLogisticsIncoterm: row.nordexLogisticsIncoterm,
+        nordexLogisticsCostEur: row.nordexLogisticsCostEur,
+      });
+      if (!rule.canTmEditLogistics && rule.lockedValueEur !== null) {
+        return {
+          ...row,
+          logisticCost: rule.lockedValueEur,
+        };
+      }
+      // Editable (EXW/FCA/FOB/CIF without DAP/DDP/DPU agreement): keep TM value or prefill partial CIF port rate
+      const nextLog =
+        row.logisticCost > 0
+          ? row.logisticCost
+          : rule.nordexLogisticsCostEur > 0
+            ? rule.nordexLogisticsCostEur
+            : 0;
+      return {
+        ...row,
+        logisticCost: nextLog,
+      };
+    };
+
+    const hydratedBaseRows = baseRows.map(applyLogisticsPolicy);
+
     if (Array.isArray(savedRows) && savedRows.length > 0) {
       const hasMatrixShape = savedRows.some(
         (r: unknown) => typeof r === "object" && r !== null && "component" in (r as Record<string, unknown>)
       );
       if (hasMatrixShape) {
-        return baseRows.map((defRow) => {
+        return hydratedBaseRows.map((defRow) => {
           const savedMatch = (savedRows as Array<Record<string, unknown>>).find(
             (sr) =>
               String(sr.component || "").trim().toLowerCase() === defRow.component.trim().toLowerCase()
           );
           if (!savedMatch) return defRow;
-          return {
+          const savedHasAgreement =
+            typeof savedMatch.hasNordexLogisticsAgreement === "boolean"
+              ? savedMatch.hasNordexLogisticsAgreement
+              : defRow.hasNordexLogisticsAgreement;
+          const savedLogIncoterm =
+            typeof savedMatch.nordexLogisticsIncoterm === "string"
+              ? savedMatch.nordexLogisticsIncoterm
+              : defRow.nordexLogisticsIncoterm;
+          const savedLogCostRef =
+            savedMatch.nordexLogisticsCostEur !== undefined &&
+            savedMatch.nordexLogisticsCostEur !== null
+              ? Number(savedMatch.nordexLogisticsCostEur) || 0
+              : defRow.nordexLogisticsCostEur;
+
+          return applyLogisticsPolicy({
             ...defRow,
             contract: typeof savedMatch.contract === "string" && savedMatch.contract ? savedMatch.contract : defRow.contract,
             baselinePrice: Number(savedMatch.baselinePrice) > 0 ? Number(savedMatch.baselinePrice) : defRow.baselinePrice,
@@ -1609,18 +1658,21 @@ function PortalQuotePage() {
             exchangeRate: Number(savedMatch.exchangeRate) > 0 ? Number(savedMatch.exchangeRate) : defRow.exchangeRate,
             logisticCost: Number(savedMatch.logisticCost) || 0,
             deliveryIncoterm: typeof savedMatch.deliveryIncoterm === "string" && savedMatch.deliveryIncoterm ? savedMatch.deliveryIncoterm : defRow.deliveryIncoterm,
+            hasNordexLogisticsAgreement: savedHasAgreement,
+            nordexLogisticsIncoterm: savedLogIncoterm,
+            nordexLogisticsCostEur: savedLogCostRef,
             handlingFeePct: Number(savedMatch.handlingFeePct) || 0,
             antiDumpingPct: Number(savedMatch.antiDumpingPct) || 0,
             tariffPct: Number(savedMatch.tariffPct) || 0,
             quantity: 1,
             comments: typeof savedMatch.comments === "string" ? savedMatch.comments : "",
             subComponents: [],
-          };
+          });
         });
       }
     }
 
-    return baseRows;
+    return hydratedBaseRows;
   };
 
   const [internalsMatrix, setInternalsMatrix] = useState<InternalsMatrixRowData[]>(() =>
@@ -2884,6 +2936,9 @@ function PortalQuotePage() {
             exchangeRate: row.exchangeRate,
             logisticCost: row.logisticCost,
             deliveryIncoterm: row.deliveryIncoterm,
+            hasNordexLogisticsAgreement: Boolean(row.hasNordexLogisticsAgreement),
+            nordexLogisticsIncoterm: row.nordexLogisticsIncoterm ?? null,
+            nordexLogisticsCostEur: Number(row.nordexLogisticsCostEur) || 0,
             handlingFeePct: row.handlingFeePct,
             antiDumpingPct: row.antiDumpingPct,
             tariffPct: row.tariffPct,
@@ -3135,6 +3190,9 @@ function PortalQuotePage() {
             exchangeRate: row.exchangeRate,
             logisticCost: row.logisticCost,
             deliveryIncoterm: row.deliveryIncoterm,
+            hasNordexLogisticsAgreement: Boolean(row.hasNordexLogisticsAgreement),
+            nordexLogisticsIncoterm: row.nordexLogisticsIncoterm ?? null,
+            nordexLogisticsCostEur: Number(row.nordexLogisticsCostEur) || 0,
             handlingFeePct: row.handlingFeePct,
             antiDumpingPct: row.antiDumpingPct,
             tariffPct: row.tariffPct,
@@ -4323,24 +4381,70 @@ function PortalQuotePage() {
                                   />
                                 </td>
 
-                                {/* 6. Logistic Cost (Locked for Tower Manufacturer) */}
-                                <td
-                                  className="py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 align-top"
-                                  title="Logistic cost defined by Nordex Internals Logistics Agreements (read-only)"
-                                >
-                                  <div className="relative flex items-center justify-end">
-                                    <span className="absolute left-2 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">€</span>
-                                    <Input
-                                      type="number"
-                                      step="0.01"
-                                      min={0}
-                                      disabled
-                                      readOnly
-                                      value={row.logisticCost !== undefined && row.logisticCost !== null ? row.logisticCost : 0}
-                                      className="h-8 pl-5 pr-2 text-xs font-mono font-semibold bg-slate-100 dark:bg-slate-800/70 text-muted-foreground border-slate-300 dark:border-slate-700 text-right w-24 rounded shadow-2xs cursor-not-allowed opacity-80"
-                                    />
-                                  </div>
-                                </td>
+                                {/* 6. Logistic Cost (Locked if DAP/DDP/DPU delivered to TM; Editable if Incoterm does not cover delivery to TM plant) */}
+                                {(() => {
+                                  const logisticsRule = evaluateInternalsLogisticsEditability({
+                                    contractIncoterm: row.contractIncoterm,
+                                    hasNordexLogisticsAgreement: row.hasNordexLogisticsAgreement,
+                                    nordexLogisticsIncoterm: row.nordexLogisticsIncoterm,
+                                    nordexLogisticsCostEur: row.nordexLogisticsCostEur,
+                                  });
+                                  const isLogisticsLocked = !logisticsRule.canTmEditLogistics;
+                                  const displayLogisticVal = isLogisticsLocked
+                                    ? (logisticsRule.lockedValueEur ?? 0)
+                                    : (row.logisticCost !== undefined && row.logisticCost !== null ? row.logisticCost : 0);
+
+                                  return (
+                                    <td
+                                      className={`py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 align-top ${
+                                        isLogisticsLocked
+                                          ? "bg-slate-50/70 dark:bg-slate-900/50"
+                                          : "bg-white dark:bg-slate-950"
+                                      }`}
+                                      title={logisticsRule.helperTooltip}
+                                    >
+                                      <div className="relative flex items-center justify-end">
+                                        <span className="absolute left-2 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">€</span>
+                                        <Input
+                                          type="number"
+                                          step="0.01"
+                                          min={0}
+                                          disabled={isLogisticsLocked}
+                                          readOnly={isLogisticsLocked}
+                                          value={displayLogisticVal}
+                                          onKeyDown={(e) => {
+                                            if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
+                                          }}
+                                          onChange={(e) => {
+                                            if (isLogisticsLocked) return;
+                                            const raw = e.target.value;
+                                            updateInternalsRow(
+                                              row.id,
+                                              "logisticCost",
+                                              raw === "" ? 0 : Math.max(0, parseFloat(raw) || 0)
+                                            );
+                                          }}
+                                          className={`h-8 pl-5 pr-2 text-xs md:text-xs font-mono font-semibold text-right w-24 rounded shadow-2xs ${
+                                            isLogisticsLocked
+                                              ? "bg-slate-100 dark:bg-slate-800/70 text-muted-foreground border-slate-300 dark:border-slate-700 cursor-not-allowed opacity-80"
+                                              : "bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B]"
+                                          }`}
+                                        />
+                                      </div>
+                                      <div
+                                        className={`mt-1 text-right text-[9.5px] font-medium whitespace-nowrap ${
+                                          isLogisticsLocked
+                                            ? "text-muted-foreground"
+                                            : logisticsRule.mode === "partial_logistics_port_only"
+                                              ? "text-amber-700 dark:text-amber-400"
+                                              : "text-[#0D3A6B] dark:text-blue-400"
+                                        }`}
+                                      >
+                                        {logisticsRule.badgeLabel}
+                                      </div>
+                                    </td>
+                                  );
+                                })()}
 
                                 {/* 7. Delivery Incoterms (Editable Select) */}
                                 <td className="py-2 px-2 text-center border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 align-top">

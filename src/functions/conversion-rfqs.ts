@@ -14,6 +14,8 @@ import {
   dbInternalsContracts,
   dbInternalsPricelists,
   dbInternalsPricelistItems,
+  dbInternalsLogisticsContracts,
+  dbInternalsLogisticsTiers,
   dbInternalsMarketIndices,
   dbUserNotifications,
 } from "@/db/migrations/schema";
@@ -51,10 +53,13 @@ import {
 import { sendMailWithFallback } from "@/server/mailer";
 import {
   filterPricelistsForComponent,
+  resolveLogisticsAgreementForLot,
   resolveMaterialCostForTower,
   resolveTowerLightingMaterialCostForTower,
+  type CatalogLogisticsAgreement,
   type CatalogPricelistOption,
 } from "@/lib/internals-assignment-engine";
+import { isDeliveredToTmIncoterm } from "@/lib/conversion-internals-view";
 import {
   generateQuotationPdf,
   buildQuotationReceiptEmailHtml,
@@ -1255,6 +1260,8 @@ export const getRfqByToken = createServerFn({ method: "GET" })
       prodSchedRows,
       internalsPls,
       internalsItems,
+      internalsLogisticsRows,
+      internalsLogisticsTierRows,
       marketIdx,
     ] = await Promise.all([
         Promise.resolve(frozenTco),
@@ -1315,6 +1322,8 @@ export const getRfqByToken = createServerFn({ method: "GET" })
           : Promise.resolve([]),
         db.select().from(dbInternalsPricelists).catch(() => []),
         db.select().from(dbInternalsPricelistItems).catch(() => []),
+        db.select().from(dbInternalsLogisticsContracts).catch(() => []),
+        db.select().from(dbInternalsLogisticsTiers).catch(() => []),
         db.select().from(dbInternalsMarketIndices).catch(() => []),
       ]);
 
@@ -1463,6 +1472,40 @@ export const getRfqByToken = createServerFn({ method: "GET" })
       items: itemsByPl.get(pl.id) || [],
     }));
 
+    const tiersByLogisticsContract = new Map<string, CatalogLogisticsAgreement["tiers"]>();
+    for (const tier of internalsLogisticsTierRows) {
+      if (!tier.logisticsContractId) continue;
+      const list = tiersByLogisticsContract.get(tier.logisticsContractId) || [];
+      list.push({
+        id: tier.id,
+        minQuantity: Number(tier.minQuantity) || 1,
+        maxQuantity: tier.maxQuantity !== null ? Number(tier.maxQuantity) : null,
+        costPerSet: Number(tier.costPerSet) || 0,
+        currency: tier.currency || "EUR",
+        notes: tier.notes || null,
+      });
+      tiersByLogisticsContract.set(tier.logisticsContractId, list);
+    }
+
+    const catalogLogisticsAgreements: CatalogLogisticsAgreement[] = internalsLogisticsRows.map((lc) => ({
+      id: lc.id,
+      supplierId: lc.supplierId || null,
+      supplierName: lc.supplierName,
+      category: lc.category || null,
+      logisticsProvider: lc.logisticsProvider,
+      incoterm: lc.incoterm || "DAP",
+      deliveryDestinationType: lc.deliveryDestinationType || "to_tower_manufacturer",
+      destinationName: lc.destinationName,
+      originCountry: lc.originCountry || null,
+      destinationCountry: lc.destinationCountry || null,
+      transitTimeWeeks: lc.transitTimeWeeks !== null ? Number(lc.transitTimeWeeks) : null,
+      currency: lc.currency || "EUR",
+      exchangeRate: lc.exchangeRate !== null ? Number(lc.exchangeRate) : 1,
+      status: lc.status || "active",
+      notes: lc.notes || null,
+      tiers: tiersByLogisticsContract.get(lc.id) || [],
+    }));
+
     const targetCategories: Array<{ key: string; category: string; preferredSupplier?: string }> = [
       { key: "int-mech", category: "Interior Mechanical Internals" },
       { key: "int-small", category: "Small Parts", preferredSupplier: "Resolux" },
@@ -1525,13 +1568,40 @@ export const getRfqByToken = createServerFn({ method: "GET" })
             return a.match.materialCostPerSet - b.match.materialCostPerSet;
           });
           const best = scored[0];
+          const plIncoterm = (best.match.incoterm || best.pl.incoterm || "FCA").toUpperCase();
+          let logisticsCostEur = 0;
+          let hasNordexLogisticsAgreement = false;
+          let nordexLogisticsIncoterm: string | null = null;
+
+          if (!isDeliveredToTmIncoterm(plIncoterm) && catalogLogisticsAgreements.length > 0) {
+            const logMatch = resolveLogisticsAgreementForLot({
+              supplierName: best.pl.supplierName,
+              category: tc.category,
+              deliveryDestination: "Tower Manufacturer",
+              towerManufacturer: rfqTmName,
+              towerManufacturerCountry: rfqTmCountry,
+              projectCountry: msPrimary?.country || rfqTmCountry,
+              setsAssigned: rfqTotalQty,
+              towerModel: targetModel,
+              logisticsAgreements: catalogLogisticsAgreements,
+            });
+            if (logMatch.found && logMatch.costPerSet > 0) {
+              logisticsCostEur = Number(logMatch.costPerSet.toFixed(2));
+              hasNordexLogisticsAgreement = true;
+              nordexLogisticsIncoterm = (logMatch.incoterm || "DAP").toUpperCase();
+            }
+          }
+
           resolved[tc.key] = {
             supplierName: best.pl.supplierName,
             contractLabel: `${best.pl.supplierName} (${best.pl.year})`,
             baselinePrice: best.match.materialCostPerSet,
             currency: best.match.currency,
-            incoterm: best.match.incoterm || best.pl.incoterm || "DAP",
+            incoterm: plIncoterm,
             sourcePricelistId: best.pl.id,
+            logisticsCostEur,
+            hasNordexLogisticsAgreement,
+            nordexLogisticsIncoterm,
           };
         }
       }
@@ -1843,6 +1913,9 @@ export interface PortalInternalsPricelistMatch {
   currency: string;
   incoterm: string;
   sourcePricelistId: string;
+  logisticsCostEur?: number;
+  hasNordexLogisticsAgreement?: boolean;
+  nordexLogisticsIncoterm?: string | null;
 }
 
 export interface PortalTowerModelSpec {

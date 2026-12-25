@@ -2,8 +2,10 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   buildInternalsSummaryFields,
+  evaluateInternalsLogisticsEditability,
   findUnjustifiedInternalsDeviations,
   formatCleanInternalsSupplierName,
+  isDeliveredToTmIncoterm,
   isDetailedComponentBreakdown,
   normalizeRfqInternalsList,
   resolveTowerInternalsForRfq,
@@ -309,5 +311,51 @@ describe("Conversion RFQ Tower Internals Breakdown", () => {
     // Idempotent: calling again does not duplicate
     const again = ensureCanonicalConversionItems(normalized, "RFQ-2026-009");
     assert.equal(again.length, 6);
+  });
+
+  it("enforces Incoterm-driven logistics editability in Supplier Portal (DAP/DDP locked vs EXW/FCA/CIF editable)", () => {
+    assert.equal(isDeliveredToTmIncoterm("DAP"), true);
+    assert.equal(isDeliveredToTmIncoterm("DDP"), true);
+    assert.equal(isDeliveredToTmIncoterm("DPU"), true);
+    assert.equal(isDeliveredToTmIncoterm("CIF"), false);
+    assert.equal(isDeliveredToTmIncoterm("FCA"), false);
+    assert.equal(isDeliveredToTmIncoterm("EXW"), false);
+
+    // Case A: Price List is DAP -> locked at €0
+    const dapPl = evaluateInternalsLogisticsEditability({ contractIncoterm: "DAP" });
+    assert.equal(dapPl.canTmEditLogistics, false);
+    assert.equal(dapPl.mode, "included_in_pricelist");
+    assert.equal(dapPl.lockedValueEur, 0);
+
+    // Case B: EXW Price List + Nordex Logistics Agreement in DAP -> locked at Nordex rate
+    const exwWithDapLog = evaluateInternalsLogisticsEditability({
+      contractIncoterm: "EXW",
+      hasNordexLogisticsAgreement: true,
+      nordexLogisticsIncoterm: "DAP",
+      nordexLogisticsCostEur: 780,
+    });
+    assert.equal(exwWithDapLog.canTmEditLogistics, false);
+    assert.equal(exwWithDapLog.mode, "covered_by_logistics_dap");
+    assert.equal(exwWithDapLog.lockedValueEur, 780);
+
+    // Case C: FCA Price List without Logistics Agreement -> editable by TM
+    const fcaNoLog = evaluateInternalsLogisticsEditability({
+      contractIncoterm: "FCA",
+      hasNordexLogisticsAgreement: false,
+    });
+    assert.equal(fcaNoLog.canTmEditLogistics, true);
+    assert.equal(fcaNoLog.mode, "tm_quotes_full_logistics");
+
+    // Case D: EXW Price List + Nordex Logistics Agreement in CIF (port-only) -> editable by TM to add port-to-plant inland transport
+    const cifPortOnly = evaluateInternalsLogisticsEditability({
+      contractIncoterm: "EXW",
+      hasNordexLogisticsAgreement: true,
+      nordexLogisticsIncoterm: "CIF",
+      nordexLogisticsCostEur: 1200,
+    });
+    assert.equal(cifPortOnly.canTmEditLogistics, true);
+    assert.equal(cifPortOnly.mode, "partial_logistics_port_only");
+    assert.equal(cifPortOnly.nordexLogisticsCostEur, 1200);
+    assert.equal(cifPortOnly.nordexLogisticsIncoterm, "CIF");
   });
 });

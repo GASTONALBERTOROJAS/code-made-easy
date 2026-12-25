@@ -34,6 +34,9 @@ export interface RfqInternalsAllocationRecord {
   handlingFeePct?: number;
   contractIncoterm?: string;
   deliveryIncoterm?: string;
+  hasNordexLogisticsAgreement?: boolean;
+  nordexLogisticsIncoterm?: string | null;
+  nordexLogisticsCostEur?: number;
   comments?: string;
   subSpecs?: RfqInternalsSubSpec[];
   subComponents?: unknown[];
@@ -63,6 +66,108 @@ export interface NormalizedInternalsRow {
   hasPrice: boolean;
   specsSummary: string;
   source: RfqInternalsAllocationRecord;
+}
+
+export const DELIVERED_TO_TM_INCOTERMS = new Set(["DAP", "DDP", "DPU"]);
+
+export type InternalsLogisticsCoverageMode =
+  | "included_in_pricelist"
+  | "covered_by_logistics_dap"
+  | "partial_logistics_port_only"
+  | "tm_quotes_full_logistics";
+
+export interface InternalsLogisticsEditability {
+  canTmEditLogistics: boolean;
+  mode: InternalsLogisticsCoverageMode;
+  effectiveIncoterm: string;
+  lockedValueEur: number | null;
+  nordexLogisticsCostEur: number;
+  nordexLogisticsIncoterm: string | null;
+  badgeLabel: string;
+  helperTooltip: string;
+}
+
+/**
+ * Returns true only for ICC Incoterms where the seller/Nordex delivers all the way
+ * to the Tower Manufacturer's workshop/plant (DAP, DDP, DPU).
+ * Port/origin Incoterms (EXW, FCA, FAS, FOB, CFR, CIF, CPT, CIP) do NOT cover delivery to the TM plant.
+ */
+export function isDeliveredToTmIncoterm(incoterm: string | null | undefined): boolean {
+  const norm = (incoterm || "").trim().toUpperCase().split(/\s+/)[0] || "";
+  return DELIVERED_TO_TM_INCOTERMS.has(norm);
+}
+
+/**
+ * Determines whether the Tower Manufacturer can quote logistics cost for an Internals
+ * component row in the Supplier Portal based on Price List Incoterm + Nordex Logistics Agreement:
+ * - Locked (€0) when Price List Incoterm is DAP / DDP / DPU (delivery included).
+ * - Locked (Nordex rate) when an active Nordex Logistics Agreement covers DAP / DDP / DPU to TM plant.
+ * - Editable when Incoterm is EXW / FCA / FOB / CIF / CFR / CPT / CIP without a DAP/DDP/DPU agreement
+ *   (including partial port-only agreements such as CIF where inland transport to TM plant is still needed).
+ */
+export function evaluateInternalsLogisticsEditability(params: {
+  contractIncoterm?: string | null;
+  hasNordexLogisticsAgreement?: boolean;
+  nordexLogisticsIncoterm?: string | null;
+  nordexLogisticsCostEur?: number | null;
+}): InternalsLogisticsEditability {
+  const plIncoterm = (params.contractIncoterm || "").trim().toUpperCase();
+  const hasAgreement = Boolean(params.hasNordexLogisticsAgreement);
+  const logCost = Math.max(0, Number(params.nordexLogisticsCostEur ?? 0) || 0);
+  const logIncoterm = (params.nordexLogisticsIncoterm || "").trim().toUpperCase() || null;
+
+  if (isDeliveredToTmIncoterm(plIncoterm)) {
+    return {
+      canTmEditLogistics: false,
+      mode: "included_in_pricelist",
+      effectiveIncoterm: plIncoterm,
+      lockedValueEur: 0,
+      nordexLogisticsCostEur: 0,
+      nordexLogisticsIncoterm: null,
+      badgeLabel: `Included (${plIncoterm})`,
+      helperTooltip: `Price List Incoterm ${plIncoterm} already includes delivery to the Tower Manufacturer — logistics cannot be quoted separately.`,
+    };
+  }
+
+  if (hasAgreement && isDeliveredToTmIncoterm(logIncoterm)) {
+    const fixedCost = round2(logCost);
+    return {
+      canTmEditLogistics: false,
+      mode: "covered_by_logistics_dap",
+      effectiveIncoterm: logIncoterm!,
+      lockedValueEur: fixedCost,
+      nordexLogisticsCostEur: fixedCost,
+      nordexLogisticsIncoterm: logIncoterm,
+      badgeLabel: `Nordex Logistics (${logIncoterm})`,
+      helperTooltip: `Delivery to Tower Manufacturer plant is covered by Nordex Logistics Agreement (${logIncoterm}: €${fixedCost.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}) — read-only.`,
+    };
+  }
+
+  if (hasAgreement && logIncoterm && !isDeliveredToTmIncoterm(logIncoterm)) {
+    const portCost = round2(logCost);
+    return {
+      canTmEditLogistics: true,
+      mode: "partial_logistics_port_only",
+      effectiveIncoterm: logIncoterm,
+      lockedValueEur: null,
+      nordexLogisticsCostEur: portCost,
+      nordexLogisticsIncoterm: logIncoterm,
+      badgeLabel: `${logIncoterm} port · quote to plant`,
+      helperTooltip: `Nordex Logistics Agreement only covers ${logIncoterm} (€${portCost.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}) — does not include delivery to Tower Manufacturer plant. Enter total logistics cost to plant.`,
+    };
+  }
+
+  const displayIncoterm = plIncoterm || "EXW";
+  return {
+    canTmEditLogistics: true,
+    mode: "tm_quotes_full_logistics",
+    effectiveIncoterm: displayIncoterm,
+    lockedValueEur: null,
+    nordexLogisticsCostEur: 0,
+    nordexLogisticsIncoterm: null,
+    badgeLabel: `Quote logistics (${displayIncoterm})`,
+    helperTooltip: `Incoterm ${displayIncoterm} does not include delivery to the Tower Manufacturer — enter logistics cost to your plant.`,
+  };
 }
 
 /**
@@ -383,7 +488,9 @@ export function resolveTowerInternalsForRfq(params: {
     // Resolve logistics cost strictly for the winning supplier & category (never cross-supplier)
     let logisticCost = 0;
     let deliveryIncoterm = contractIncoterm;
-    if (contractIncoterm !== "DAP" && mutableLogistics.length > 0) {
+    let hasNordexLogisticsAgreement = false;
+    let nordexLogisticsIncoterm: string | null = null;
+    if (!isDeliveredToTmIncoterm(contractIncoterm) && mutableLogistics.length > 0) {
       const logMatch = resolveLogisticsAgreementForLot({
         supplierName: winner.pl.supplierName,
         category: spec.category,
@@ -398,6 +505,8 @@ export function resolveTowerInternalsForRfq(params: {
       if (logMatch.found && logMatch.costPerSet > 0) {
         logisticCost = round2(logMatch.costPerSet);
         deliveryIncoterm = (logMatch.incoterm || "DAP").toUpperCase();
+        hasNordexLogisticsAgreement = true;
+        nordexLogisticsIncoterm = deliveryIncoterm;
       }
     }
 
@@ -422,6 +531,9 @@ export function resolveTowerInternalsForRfq(params: {
       handlingFeePct: 0,
       contractIncoterm,
       deliveryIncoterm,
+      hasNordexLogisticsAgreement,
+      nordexLogisticsIncoterm,
+      nordexLogisticsCostEur: logisticCost,
       comments: "",
       subSpecs: [],
       subComponents: [],
