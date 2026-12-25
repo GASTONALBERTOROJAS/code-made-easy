@@ -1631,6 +1631,8 @@ function PortalQuotePage() {
     ];
   };
 
+  const MAX_OTHER_CONVERSION_LINES = 2;
+
   const [otherConversionLines, setOtherConversionLines] = useState<OtherConversionLine[]>(() => {
     const cur = data?.rfq?.conversionCurrency || "EUR";
     const fx = Number(data?.rfq?.conversionExchangeRate) || DEFAULT_CONVERSION_FX[cur] || 1.0;
@@ -1639,17 +1641,24 @@ function PortalQuotePage() {
   });
 
   const addOtherConversionLine = () => {
+    if (otherConversionLines.length >= MAX_OTHER_CONVERSION_LINES) {
+      toast.info(`Maximum ${MAX_OTHER_CONVERSION_LINES} additional lines allowed under Others.`);
+      return;
+    }
     setIsDirty(true);
     setExpandedConversionCategories((prev) => ({ ...prev, Others: true }));
-    setOtherConversionLines((prev) => [
-      ...prev,
-      {
-        id: `other-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        description: "",
-        cost: 0,
-        comments: "",
-      },
-    ]);
+    setOtherConversionLines((prev) => {
+      if (prev.length >= MAX_OTHER_CONVERSION_LINES) return prev;
+      return [
+        ...prev,
+        {
+          id: `other-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          description: "",
+          cost: 0,
+          comments: "",
+        },
+      ];
+    });
   };
 
   const updateOtherConversionLine = (
@@ -4708,7 +4717,9 @@ function PortalQuotePage() {
                                         {catIdx + 1}. {cat.category}
                                       </span>
                                       <span className="text-[11px] text-muted-foreground font-normal">
-                                        ({isOthersCategory ? `${otherConversionLines.length} ${otherConversionLines.length === 1 ? "line" : "lines"}` : cat.description})
+                                        ({isOthersCategory
+                                          ? `${otherConversionLines.length}/${MAX_OTHER_CONVERSION_LINES} ${otherConversionLines.length >= MAX_OTHER_CONVERSION_LINES ? "max" : "lines"}`
+                                          : cat.description})
                                       </span>
                                     </div>
                                     {isOthersCategory && (
@@ -4716,14 +4727,20 @@ function PortalQuotePage() {
                                         type="button"
                                         size="sm"
                                         variant="outline"
+                                        disabled={otherConversionLines.length >= MAX_OTHER_CONVERSION_LINES}
+                                        title={
+                                          otherConversionLines.length >= MAX_OTHER_CONVERSION_LINES
+                                            ? `Maximum ${MAX_OTHER_CONVERSION_LINES} additional lines reached`
+                                            : "Add additional line (max 2)"
+                                        }
                                         onClick={(e) => {
                                           e.stopPropagation();
                                           addOtherConversionLine();
                                         }}
-                                        className="h-6.5 px-2 text-[10.5px] font-semibold border-[#0D3A6B]/40 text-[#0D3A6B] dark:text-blue-300 hover:bg-[#0D3A6B]/10"
+                                        className="h-6.5 px-2 text-[10.5px] font-semibold border-[#0D3A6B]/40 text-[#0D3A6B] dark:text-blue-300 hover:bg-[#0D3A6B]/10 disabled:opacity-50 disabled:cursor-not-allowed"
                                       >
                                         <Plus className="w-3 h-3 mr-1" />
-                                        Add Line
+                                        {otherConversionLines.length >= MAX_OTHER_CONVERSION_LINES ? "Max 2 Lines" : "Add Line"}
                                       </Button>
                                     )}
                                   </div>
@@ -4738,7 +4755,7 @@ function PortalQuotePage() {
                                   {targetSymbol} {categoryEurTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </td>
                                 <td className="py-2.5 px-3 text-[10.5px] text-muted-foreground font-normal">
-                                  {isOthersCategory ? "Dynamic additional items" : ""}
+                                  {isOthersCategory ? "Up to 2 additional items" : ""}
                                 </td>
                               </tr>
 
@@ -4897,16 +4914,24 @@ function PortalQuotePage() {
                                   })}
                                   <tr className="bg-slate-50/60 dark:bg-slate-900/40">
                                     <td colSpan={6} className="py-2 px-3 border-b border-slate-300 dark:border-slate-700">
-                                      <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="outline"
-                                        onClick={addOtherConversionLine}
-                                        className="h-7 px-2.5 text-xs font-semibold border-[#0D3A6B]/40 text-[#0D3A6B] dark:text-blue-300 hover:bg-[#0D3A6B]/10"
-                                      >
-                                        <Plus className="w-3.5 h-3.5 mr-1.5" />
-                                        Add Line
-                                      </Button>
+                                      <div className="flex items-center gap-2.5">
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="outline"
+                                          disabled={otherConversionLines.length >= MAX_OTHER_CONVERSION_LINES}
+                                          onClick={addOtherConversionLine}
+                                          className="h-7 px-2.5 text-xs font-semibold border-[#0D3A6B]/40 text-[#0D3A6B] dark:text-blue-300 hover:bg-[#0D3A6B]/10 disabled:opacity-50 disabled:cursor-not-allowed"
+                                        >
+                                          <Plus className="w-3.5 h-3.5 mr-1.5" />
+                                          {otherConversionLines.length >= MAX_OTHER_CONVERSION_LINES ? "Max 2 Lines" : "Add Line"}
+                                        </Button>
+                                        {otherConversionLines.length >= MAX_OTHER_CONVERSION_LINES && (
+                                          <span className="text-xs text-muted-foreground">
+                                            Maximum of {MAX_OTHER_CONVERSION_LINES} additional lines reached.
+                                          </span>
+                                        )}
+                                      </div>
                                     </td>
                                   </tr>
                                 </>

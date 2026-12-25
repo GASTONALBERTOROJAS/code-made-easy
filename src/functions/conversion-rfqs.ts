@@ -1809,6 +1809,11 @@ export const saveDraftByToken = createServerFn({ method: "POST" })
       throw new Error("Token expired");
     }
 
+    const dynamicOtherCount = data.conversionItems.filter((item) => item.isDynamicOther).length;
+    if (dynamicOtherCount > 2) {
+      throw new Error("Maximum 2 additional lines allowed under Others.");
+    }
+
     const draftSavedAtIso = new Date().toISOString();
     const updateFields: Record<string, unknown> = {
       draftSavedAt: draftSavedAtIso,
@@ -1957,6 +1962,11 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     const validDays = parseQuoteValidityDays(data.quoteValidityDays);
     if (validDays === null) {
       throw new Error("Quotation validity days is required (1 to 365 calendar days).");
+    }
+
+    const dynamicOtherCount = data.conversionItems.filter((item) => item.isDynamicOther).length;
+    if (dynamicOtherCount > 2) {
+      throw new Error("Maximum 2 additional lines allowed under Others.");
     }
 
     const submittedAtIso = new Date().toISOString();
