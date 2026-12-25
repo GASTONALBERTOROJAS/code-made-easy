@@ -4722,25 +4722,20 @@ function PortalQuotePage() {
                                           : cat.description})
                                       </span>
                                     </div>
-                                    {isOthersCategory && (
+                                    {isOthersCategory && otherConversionLines.length < MAX_OTHER_CONVERSION_LINES && (
                                       <Button
                                         type="button"
                                         size="sm"
                                         variant="outline"
-                                        disabled={otherConversionLines.length >= MAX_OTHER_CONVERSION_LINES}
-                                        title={
-                                          otherConversionLines.length >= MAX_OTHER_CONVERSION_LINES
-                                            ? `Maximum ${MAX_OTHER_CONVERSION_LINES} additional lines reached`
-                                            : "Add additional line (max 2)"
-                                        }
+                                        title="Add additional line (max 2)"
                                         onClick={(e) => {
                                           e.stopPropagation();
                                           addOtherConversionLine();
                                         }}
-                                        className="h-6.5 px-2 text-[10.5px] font-semibold border-[#0D3A6B]/40 text-[#0D3A6B] dark:text-blue-300 hover:bg-[#0D3A6B]/10 disabled:opacity-50 disabled:cursor-not-allowed"
+                                        className="h-6.5 px-2 text-[10.5px] font-semibold border-[#0D3A6B]/40 text-[#0D3A6B] dark:text-blue-300 hover:bg-[#0D3A6B]/10"
                                       >
                                         <Plus className="w-3 h-3 mr-1" />
-                                        {otherConversionLines.length >= MAX_OTHER_CONVERSION_LINES ? "Max 2 Lines" : "Add Line"}
+                                        Add Line
                                       </Button>
                                     )}
                                   </div>
@@ -4912,28 +4907,22 @@ function PortalQuotePage() {
                                       </tr>
                                     );
                                   })}
-                                  <tr className="bg-slate-50/60 dark:bg-slate-900/40">
-                                    <td colSpan={6} className="py-2 px-3 border-b border-slate-300 dark:border-slate-700">
-                                      <div className="flex items-center gap-2.5">
+                                  {otherConversionLines.length < MAX_OTHER_CONVERSION_LINES && (
+                                    <tr className="bg-slate-50/60 dark:bg-slate-900/40">
+                                      <td colSpan={6} className="py-2 px-3 border-b border-slate-300 dark:border-slate-700">
                                         <Button
                                           type="button"
                                           size="sm"
                                           variant="outline"
-                                          disabled={otherConversionLines.length >= MAX_OTHER_CONVERSION_LINES}
                                           onClick={addOtherConversionLine}
-                                          className="h-7 px-2.5 text-xs font-semibold border-[#0D3A6B]/40 text-[#0D3A6B] dark:text-blue-300 hover:bg-[#0D3A6B]/10 disabled:opacity-50 disabled:cursor-not-allowed"
+                                          className="h-7 px-2.5 text-xs font-semibold border-[#0D3A6B]/40 text-[#0D3A6B] dark:text-blue-300 hover:bg-[#0D3A6B]/10"
                                         >
                                           <Plus className="w-3.5 h-3.5 mr-1.5" />
-                                          {otherConversionLines.length >= MAX_OTHER_CONVERSION_LINES ? "Max 2 Lines" : "Add Line"}
+                                          Add Line
                                         </Button>
-                                        {otherConversionLines.length >= MAX_OTHER_CONVERSION_LINES && (
-                                          <span className="text-xs text-muted-foreground">
-                                            Maximum of {MAX_OTHER_CONVERSION_LINES} additional lines reached.
-                                          </span>
-                                        )}
-                                      </div>
-                                    </td>
-                                  </tr>
+                                      </td>
+                                    </tr>
+                                  )}
                                 </>
                               )}
                             </Fragment>
