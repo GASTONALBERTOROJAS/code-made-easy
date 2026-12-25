@@ -23,6 +23,10 @@ import {
   type ProjectUrgencyLevel,
   type ProjectUrgencyMetrics,
 } from "@/lib/conversion-urgency";
+import {
+  formatDrawingEntryLabel,
+  type RfqDrawingModelSnapshot,
+} from "@/lib/rfq-snapshots";
 import { REAL_USERS, type UserProfile } from "@/lib/role";
 import { toast } from "sonner";
 import {
@@ -934,6 +938,15 @@ function ConversionProjectsPage() {
                           <span className="px-1.5 py-0.5 bg-muted rounded-sm font-medium text-slate-700 dark:text-slate-200">
                             {project.towerModel}
                           </span>
+                          {project.drawingSummary && (
+                            <span
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-[#0D3A6B]/10 text-[#0D3A6B] dark:text-blue-300 rounded-sm font-mono text-[10px] font-semibold border border-[#0D3A6B]/20"
+                              title={`Official Engineering Drawing: ${project.drawingSummary}`}
+                            >
+                              <FileText className="w-2.5 h-2.5 shrink-0" />
+                              Drw: {project.drawingSummary}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </TableCell>
@@ -1186,6 +1199,27 @@ function ConversionProjectsPage() {
                           <div className="grid grid-cols-[110px_1fr] gap-2 items-center border-b border-muted/20 py-2.5">
                             <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Full Tower</span>
                             <span className="font-semibold text-foreground text-sm break-words">{selectedProject.towerModel || '-'}</span>
+                          </div>
+                          <div className="grid grid-cols-[110px_1fr] gap-2 items-start border-b border-muted/20 py-2.5">
+                            <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider pt-0.5">Drawing No.</span>
+                            {selectedProject.drawingSnapshot?.models && selectedProject.drawingSnapshot.models.length > 0 ? (
+                              <div className="flex flex-col gap-1">
+                                {(selectedProject.drawingSnapshot.models as RfqDrawingModelSnapshot[]).map((drw, dIdx) => (
+                                  <div key={`${drw.towerCode}-${dIdx}`} className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="font-mono text-xs font-semibold text-[#0D3A6B] dark:text-blue-300">
+                                      {formatDrawingEntryLabel(drw)}
+                                    </span>
+                                    {drw.statusLabel && (
+                                      <Badge variant="outline" className="text-[9.5px] px-1.5 py-0 h-4 font-mono">
+                                        {drw.statusLabel}
+                                      </Badge>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="text-xs text-muted-foreground italic">Not available in Tower Catalog</span>
+                            )}
                           </div>
                           <div className="grid grid-cols-[110px_1fr] gap-2 items-center border-b border-muted/20 py-2.5">
                             <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">{t("conversion.projects.detail.qty")}</span>

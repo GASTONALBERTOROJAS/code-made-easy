@@ -10,6 +10,12 @@ import { lookupTcoRecord } from "./tco";
 import { normalizeCountryName } from "./conversion-rules";
 import { getInternalsComponentDestination } from "@/lib/types";
 import { computeProjectUrgency } from "@/lib/conversion-urgency";
+import { resolveTowerDrawingsByModelNames } from "@/server/tower-drawings";
+import {
+  buildDrawingSnapshotFromMap,
+  extractModelNamesFromRfqModelString,
+  formatDrawingSnapshotSummary,
+} from "@/lib/rfq-snapshots";
 
 // In-flight mutex and cooldown to prevent parallel race conditions and DB thrashing
 let activeSyncPromise: Promise<{ success: boolean; error?: any }> | null = null;
@@ -239,6 +245,19 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
     const doorframesContracts = flangesContracts.filter((c: any) => c.componentType === 'door_frames' || c.componentType === 'doorframes');
     const internalsContracts = (await getInternalsContracts()).filter((c: any) => isContractActive(c.status));
 
+    // Batch-resolve official Engineering Drawing Numbers for all project tower models in one query
+    const allProjectModelNames = Array.from(
+      new Set([
+        ...projects.flatMap((p) => extractModelNamesFromRfqModelString(p.towerModel)),
+        ...msProjects
+          .map((ms) => ms.fullTower?.trim() || "")
+          .filter((name) => name.length > 0),
+      ])
+    );
+    const projectDrawingsMap = await resolveTowerDrawingsByModelNames(allProjectModelNames).catch(
+      () => ({})
+    );
+
     // Group assignments by project
     const result = projects.map(p => {
       const pAssignments = assignments.filter(a => a.conversionProjectId === p.id);
@@ -322,8 +341,17 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
       });
       const weeksToFirstExw = urgency.weeksToFirstExw;
 
+      const projectModelNames =
+        resolvedTowers.length > 0
+          ? resolvedTowers.map((t) => t.model)
+          : extractModelNamesFromRfqModelString(p.towerModel);
+      const drawingSnapshot = buildDrawingSnapshotFromMap(projectModelNames, projectDrawingsMap);
+      const drawingSummary = formatDrawingSnapshotSummary(drawingSnapshot);
+
       return {
         ...p,
+        drawingSnapshot,
+        drawingSummary,
         isAwarded: isCapaAwarded,
         isActive: !isCapaAwarded,
         capaStatus,

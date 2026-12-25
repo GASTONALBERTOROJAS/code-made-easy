@@ -90,6 +90,14 @@ import {
   summarizeAdditionalCosts,
   type AdditionalCostItem,
 } from "@/lib/additional-costs";
+import {
+  formatDrawingEntryLabel,
+  lookupDrawingInSnapshot,
+  type DrawingSnapshotModelDiff,
+  type RfqCatalogUpdateAlert,
+  type RfqDrawingSnapshot,
+  type TcoSnapshotFieldDiff,
+} from "@/lib/rfq-snapshots";
 import type {
   CatalogLogisticsAgreement,
   CatalogPricelistOption,
@@ -356,6 +364,12 @@ interface Rfq {
   quoteValidUntil?: string | null;
   additionalCosts?: AdditionalCostItem[];
   proposedSchedule?: SupplierScheduleProposal | null;
+  tcoData?: ProjectTcoRecord | null;
+  tcoSnapshot?: ProjectTcoRecord | null;
+  drawingSnapshot?: RfqDrawingSnapshot | null;
+  drawingSummary?: string | null;
+  isSnapshotFrozen?: boolean;
+  catalogUpdateAlert?: RfqCatalogUpdateAlert;
 }
 
 interface Project {
@@ -399,6 +413,8 @@ interface Project {
   capaStatus?: string;
   capaOrdered?: string | null;
   capaAwards?: string | null;
+  drawingSnapshot?: RfqDrawingSnapshot | null;
+  drawingSummary?: string | null;
 }
 
 const getCurrencySymbol = (cur: string) => {
@@ -1586,6 +1602,8 @@ function ConversionPage() {
       capaStatus: p.capaStatus || (p.isAwarded ? "awarded" : "active"),
       capaOrdered: p.capaOrdered || null,
       capaAwards: p.capaAwards || null,
+      drawingSnapshot: (p.drawingSnapshot as RfqDrawingSnapshot | null) ?? null,
+      drawingSummary: (p.drawingSummary as string | null) ?? null,
     };
   }), [allProjects]);
 
@@ -4134,6 +4152,13 @@ function ConversionPage() {
         if (createRes?.conversionContract) {
           newRfq.conversionContract = createRes.conversionContract;
         }
+        if (createRes?.drawingSnapshot !== undefined) {
+          newRfq.drawingSnapshot = createRes.drawingSnapshot;
+          newRfq.drawingSummary = createRes.drawingSummary ?? null;
+        }
+        if (createRes?.snapshotsFrozen) {
+          newRfq.isSnapshotFrozen = true;
+        }
         if (createRes?.prefillMatchTier) {
           newRfq.prefillMatchTier = createRes.prefillMatchTier;
           newRfq.prefillSourceRfqId = createRes.prefillSourceRfqId;
@@ -4639,9 +4664,10 @@ function ConversionPage() {
     await handleSaveDraft();
   };
 
-  const handleOpenNewRfq = () => {
+  const handleOpenNewRfq = (preselectedProjectName?: string) => {
     setActiveDraftId(null);
-    setNewRfqProjectName("");
+    setEditingPendingRfqId(null);
+    setNewRfqProjectName(preselectedProjectName || "");
     setNewRfqManufacturers([]);
     setNewRfqProvider("");
     setNewRfqContract("");
@@ -5617,6 +5643,24 @@ function ConversionPage() {
                                           {proj.model}
                                         </span>
                                       )}
+                                      {proj?.drawingSummary && (
+                                        <span
+                                          className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold text-[#0D3A6B] dark:text-blue-300 bg-[#0D3A6B]/10 px-1.5 py-0.2 rounded border border-[#0D3A6B]/20"
+                                          title={`Engineering Drawing: ${proj.drawingSummary}`}
+                                        >
+                                          Drw: {proj.drawingSummary}
+                                        </span>
+                                      )}
+                                      {groupRfqs.some((r) => r.catalogUpdateAlert?.hasAnyUpdate) && (
+                                        <Badge
+                                          variant="outline"
+                                          className="text-[9.5px] py-0 px-1.5 h-4.5 gap-1 bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/40 font-semibold"
+                                          title="One or more dispatched RFQs in this project have a newer TCO or Drawing Number in the master catalog"
+                                        >
+                                          <AlertTriangle className="h-2.5 w-2.5 shrink-0" />
+                                          Catalog Updated
+                                        </Badge>
+                                      )}
                                       <span className="text-[10px] font-normal text-muted-foreground bg-background px-1.5 py-0.2 rounded-full border border-border">
                                         {groupRfqs.length} {groupRfqs.length === 1 ? "offer" : "offers"}
                                       </span>
@@ -5744,6 +5788,37 @@ function ConversionPage() {
                                             {rfq.prefillMatchTier === "workshop" && (
                                               <Badge variant="outline" className="text-[9.5px] py-0 px-1.5 h-4 font-mono font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30" title={`Pre-filled workshop baseline from ${rfq.prefillSourceProject ?? 'previous tender'}`}>
                                                 Pre-filled (WS)
+                                              </Badge>
+                                            )}
+                                            {rfq.drawingSummary && (
+                                              <span
+                                                className="inline-flex items-center gap-1 text-[9.5px] font-mono text-[#0D3A6B] dark:text-blue-300 bg-[#0D3A6B]/10 px-1.5 py-0 h-4 rounded border border-[#0D3A6B]/20"
+                                                title={
+                                                  rfq.isSnapshotFrozen
+                                                    ? `Frozen Drawing Snapshot: ${rfq.drawingSummary}`
+                                                    : `Engineering Drawing: ${rfq.drawingSummary}`
+                                                }
+                                              >
+                                                {rfq.isSnapshotFrozen && <Lock className="h-2.5 w-2.5 shrink-0 opacity-80" />}
+                                                {rfq.drawingSummary}
+                                              </span>
+                                            )}
+                                            {rfq.catalogUpdateAlert?.hasAnyUpdate && rfq.catalogUpdateAlert.summaryLabel && (
+                                              <Badge
+                                                variant="outline"
+                                                className="text-[9.5px] py-0 px-1.5 h-4 gap-1 bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/40 font-semibold"
+                                                title={[
+                                                  "Master catalog updated after this RFQ was sent (RFQ remains immutable):",
+                                                  ...rfq.catalogUpdateAlert.tcoDiffs.map(
+                                                    (d: TcoSnapshotFieldDiff) => `TCO ${d.label}: ${d.sentValue} → ${d.currentValue}`
+                                                  ),
+                                                  ...rfq.catalogUpdateAlert.drawingDiffs.map(
+                                                    (d: DrawingSnapshotModelDiff) => `Drawing ${d.towerCode}: ${d.sentDrawing} → ${d.currentDrawing}`
+                                                  ),
+                                                ].join("\n")}
+                                              >
+                                                <AlertTriangle className="h-2.5 w-2.5 shrink-0" />
+                                                {rfq.catalogUpdateAlert.summaryLabel}
                                               </Badge>
                                             )}
                                           </div>
@@ -6102,6 +6177,37 @@ function ConversionPage() {
                                               <span className="text-[10px] text-muted-foreground font-mono bg-background/80 px-1.5 py-0.2 rounded border border-border/60">
                                                 {rfq.model || proj?.model}
                                               </span>
+                                            )}
+                                            {rfq.drawingSummary && (
+                                              <span
+                                                className="inline-flex items-center gap-1 text-[9.5px] font-mono text-[#0D3A6B] dark:text-blue-300 bg-[#0D3A6B]/10 px-1.5 py-0 h-4 rounded border border-[#0D3A6B]/20"
+                                                title={
+                                                  rfq.isSnapshotFrozen
+                                                    ? `Frozen Drawing Snapshot: ${rfq.drawingSummary}`
+                                                    : `Engineering Drawing: ${rfq.drawingSummary}`
+                                                }
+                                              >
+                                                {rfq.isSnapshotFrozen && <Lock className="h-2.5 w-2.5 shrink-0 opacity-80" />}
+                                                {rfq.drawingSummary}
+                                              </span>
+                                            )}
+                                            {rfq.catalogUpdateAlert?.hasAnyUpdate && rfq.catalogUpdateAlert.summaryLabel && (
+                                              <Badge
+                                                variant="outline"
+                                                className="text-[9.5px] py-0 px-1.5 h-4 gap-1 bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/40 font-semibold"
+                                                title={[
+                                                  "Master catalog updated after this RFQ was sent (RFQ remains immutable):",
+                                                  ...rfq.catalogUpdateAlert.tcoDiffs.map(
+                                                    (d: TcoSnapshotFieldDiff) => `TCO ${d.label}: ${d.sentValue} → ${d.currentValue}`
+                                                  ),
+                                                  ...rfq.catalogUpdateAlert.drawingDiffs.map(
+                                                    (d: DrawingSnapshotModelDiff) => `Drawing ${d.towerCode}: ${d.sentDrawing} → ${d.currentDrawing}`
+                                                  ),
+                                                ].join("\n")}
+                                              >
+                                                <AlertTriangle className="h-2.5 w-2.5 shrink-0" />
+                                                {rfq.catalogUpdateAlert.summaryLabel}
+                                              </Badge>
                                             )}
                                           </div>
                                         </TableCell>
@@ -6578,6 +6684,32 @@ function ConversionPage() {
                   </div>
                 </div>
                 <div className="col-span-2 sm:col-span-3 pt-2 border-t border-border/40 flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[10px] text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                    <FileText className="h-3 w-3 text-[#0D3A6B] dark:text-blue-400" />
+                    Engineering Drawing &amp; TCO Baseline
+                  </span>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-mono font-semibold text-xs text-[#0D3A6B] dark:text-blue-300">
+                      {selectedRfq.drawingSummary || "Not linked"}
+                    </span>
+                    {selectedRfq.tcoData?.specs?.tcoRevision && (
+                      <Badge variant="outline" className="text-[10px] font-mono h-5 bg-background text-foreground border-border">
+                        TCO {selectedRfq.tcoData.specs.tcoRevision}
+                      </Badge>
+                    )}
+                    {selectedRfq.isSnapshotFrozen && (
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] font-mono h-5 gap-1 bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-500/30"
+                        title="TCO and Engineering Drawing are frozen on this dispatched RFQ. Create a new RFQ to quote against newer revisions."
+                      >
+                        <Lock className="h-2.5 w-2.5" />
+                        Immutable Snapshot
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+                <div className="col-span-2 sm:col-span-3 pt-2 border-t border-border/40 flex items-center justify-between gap-2 flex-wrap">
                   <span className="text-[10px] text-muted-foreground uppercase tracking-wider">
                     Supplier Offer Validity
                   </span>
@@ -6624,6 +6756,88 @@ function ConversionPage() {
                   })()}
                 </div>
               </div>
+
+              {/* Alert Banner when Master TCO or Engineering Drawing was updated after dispatch */}
+              {selectedRfq.catalogUpdateAlert?.hasAnyUpdate && (
+                <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/40 text-xs space-y-2.5">
+                  <div className="flex items-start justify-between gap-3 flex-wrap">
+                    <div className="flex items-start gap-2.5">
+                      <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                      <div>
+                        <div className="font-bold text-amber-900 dark:text-amber-200 flex items-center gap-2 flex-wrap">
+                          <span>Master Catalog Updated Since Dispatch</span>
+                          {selectedRfq.catalogUpdateAlert.summaryLabel && (
+                            <Badge variant="outline" className="text-[10px] py-0 px-1.5 h-4.5 bg-amber-500/20 text-amber-900 dark:text-amber-200 border-amber-500/40 font-semibold">
+                              {selectedRfq.catalogUpdateAlert.summaryLabel}
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-amber-900/80 dark:text-amber-200/80 mt-0.5">
+                          This RFQ stays strictly locked to the TCO &amp; Drawing sent to{" "}
+                          <strong>{selectedRfq.manufacturer}</strong>. To request a quote under the updated
+                          specification, generate a new RFQ.
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        const targetProject = selectedRfq.project;
+                        setSelectedRfq(null);
+                        handleOpenNewRfq(targetProject);
+                      }}
+                      className="h-7 px-2.5 text-[11px] bg-background border-amber-500/50 text-amber-900 dark:text-amber-200 hover:bg-amber-500/15 shrink-0 font-semibold"
+                    >
+                      <Plus className="h-3 w-3 mr-1" />
+                      Create New Updated RFQ
+                    </Button>
+                  </div>
+
+                  <div className="rounded-lg border border-amber-500/25 bg-background/80 overflow-hidden">
+                    <table className="w-full text-[11px]">
+                      <thead>
+                        <tr className="bg-amber-500/10 text-amber-950 dark:text-amber-200 border-b border-amber-500/20">
+                          <th className="text-left py-1.5 px-2.5 font-semibold">Parameter / Model</th>
+                          <th className="text-left py-1.5 px-2.5 font-semibold">Sent in RFQ (Frozen)</th>
+                          <th className="text-left py-1.5 px-2.5 font-semibold">Current Master Catalog</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/40">
+                        {selectedRfq.catalogUpdateAlert.drawingDiffs.map((diff, idx) => (
+                          <tr key={`drw-diff-${idx}`}>
+                            <td className="py-1.5 px-2.5 font-medium text-foreground">
+                              Drawing ({diff.towerCode})
+                            </td>
+                            <td className="py-1.5 px-2.5 font-mono text-muted-foreground">
+                              {diff.sentDrawing}
+                              {diff.sentStatus ? ` · ${diff.sentStatus}` : ""}
+                            </td>
+                            <td className="py-1.5 px-2.5 font-mono font-semibold text-amber-800 dark:text-amber-300">
+                              {diff.currentDrawing}
+                              {diff.currentStatus ? ` · ${diff.currentStatus}` : ""}
+                            </td>
+                          </tr>
+                        ))}
+                        {selectedRfq.catalogUpdateAlert.tcoDiffs.map((diff, idx) => (
+                          <tr key={`tco-diff-${idx}`}>
+                            <td className="py-1.5 px-2.5 font-medium text-foreground">
+                              TCO · {diff.label}
+                            </td>
+                            <td className="py-1.5 px-2.5 font-mono text-muted-foreground">
+                              {diff.sentValue}
+                            </td>
+                            <td className="py-1.5 px-2.5 font-mono font-semibold text-amber-800 dark:text-amber-300">
+                              {diff.currentValue}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
 
               {/* Status Alert for Rejections */}
               {selectedRfq.status === "Rechazado" && (
@@ -8324,6 +8538,36 @@ function ConversionPage() {
                                   </div>
 
                                   {/* Supplier Offer Validity Badge */}
+                                  {r.drawingSummary && (
+                                    <Badge
+                                      variant="outline"
+                                      className="text-[9.5px] font-mono px-1.5 py-0.5 bg-[#0D3A6B]/10 text-[#0D3A6B] dark:text-blue-300 border-[#0D3A6B]/25"
+                                      title={
+                                        r.isSnapshotFrozen
+                                          ? `Frozen Drawing sent to ${r.manufacturer}: ${r.drawingSummary}`
+                                          : `Engineering Drawing: ${r.drawingSummary}`
+                                      }
+                                    >
+                                      {r.isSnapshotFrozen ? "🔒 " : ""}Drw: {r.drawingSummary}
+                                    </Badge>
+                                  )}
+                                  {r.catalogUpdateAlert?.hasAnyUpdate && r.catalogUpdateAlert.summaryLabel && (
+                                    <Badge
+                                      variant="outline"
+                                      className="text-[9.5px] px-1.5 py-0.5 bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/40 font-semibold"
+                                      title={[
+                                        "Master catalog changed after this RFQ was sent:",
+                                        ...r.catalogUpdateAlert.tcoDiffs.map(
+                                          (d) => `TCO ${d.label}: ${d.sentValue} → ${d.currentValue}`
+                                        ),
+                                        ...r.catalogUpdateAlert.drawingDiffs.map(
+                                          (d) => `Drawing ${d.towerCode}: ${d.sentDrawing} → ${d.currentDrawing}`
+                                        ),
+                                      ].join("\n")}
+                                    >
+                                      ⚠ {r.catalogUpdateAlert.summaryLabel}
+                                    </Badge>
+                                  )}
                                   {(() => {
                                     const valEval = evaluateQuoteValidity({
                                       quoteValidityDays: r.quoteValidityDays,
@@ -9266,6 +9510,16 @@ function ConversionPage() {
                       Edit Scope Mode
                     </Badge>
                   )}
+                  {editingPendingRfqId && rfqs.find((r) => r.id === editingPendingRfqId)?.isSnapshotFrozen && (
+                    <Badge
+                      variant="outline"
+                      className="bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/30 text-[10px] font-mono gap-1"
+                      title="TCO and Engineering Drawing snapshots are immutable once dispatched. Create a new RFQ to quote against updated specifications."
+                    >
+                      <Lock className="h-2.5 w-2.5" />
+                      TCO &amp; Drawing Frozen
+                    </Badge>
+                  )}
                 </div>
                 <SheetDescription className="text-xs text-muted-foreground">
                   {activeDraftId
@@ -9589,6 +9843,58 @@ function ConversionPage() {
                               Pre-execution pipeline (TCO pending PM issuance)
                             </div>
                           )}
+                          {(() => {
+                            const editingRfqObj = editingPendingRfqId
+                              ? rfqs.find((r) => r.id === editingPendingRfqId)
+                              : null;
+                            const isFrozenEdit = Boolean(editingRfqObj?.isSnapshotFrozen);
+                            const activeDrawingSnap = isFrozenEdit
+                              ? editingRfqObj?.drawingSnapshot ?? selectedProject?.drawingSnapshot ?? null
+                              : selectedProject?.drawingSnapshot ?? null;
+                            const matchedModelDrw = newRfqModel
+                              ? lookupDrawingInSnapshot(activeDrawingSnap, newRfqModel)
+                              : activeDrawingSnap?.models?.[0] ?? null;
+                            return (
+                              <div className="pt-1.5 mt-1.5 border-t border-border/50 space-y-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground flex items-center gap-1.5">
+                                    <FileText className="h-3 w-3 text-[#0D3A6B] dark:text-blue-400" />
+                                    <span>Engineering Drawing Number</span>
+                                  </span>
+                                  {isFrozenEdit && (
+                                    <Badge
+                                      variant="outline"
+                                      className="text-[9px] py-0 px-1.5 h-4 font-mono gap-1 bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-500/30"
+                                    >
+                                      <Lock className="h-2.5 w-2.5" />
+                                      Frozen
+                                    </Badge>
+                                  )}
+                                </div>
+                                {matchedModelDrw ? (
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="font-mono text-[11px] font-semibold text-[#0D3A6B] dark:text-blue-300">
+                                      {formatDrawingEntryLabel(matchedModelDrw)}
+                                    </span>
+                                    {matchedModelDrw.statusLabel && (
+                                      <Badge variant="outline" className="text-[9px] py-0 px-1 h-4 font-mono">
+                                        {matchedModelDrw.statusLabel}
+                                      </Badge>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <div className="text-[11px] text-muted-foreground italic">
+                                    No drawing linked in Tower Catalog for this model
+                                  </div>
+                                )}
+                                {isFrozenEdit && (
+                                  <p className="text-[10.5px] text-amber-700 dark:text-amber-300 pt-0.5">
+                                    TCO &amp; Drawing are locked on dispatched RFQs. To quote a newer revision, create a new RFQ.
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </div>
                       )}
 

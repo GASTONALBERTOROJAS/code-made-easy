@@ -27,8 +27,22 @@ import {
   sanitizeAdditionalCosts,
   type AdditionalCostItem,
 } from "@/lib/additional-costs";
+import {
+  buildDrawingSnapshotFromMap,
+  compareSnapshotsAgainstCurrentCatalog,
+  extractModelNamesFromRfqModelString,
+  formatDrawingSnapshotSummary,
+  isRfqSnapshotFrozen,
+  lookupDrawingInSnapshot,
+  resolveImmutableSnapshotsOnSave,
+  type RfqDrawingSnapshot,
+  type TcoSnapshotLike,
+} from "@/lib/rfq-snapshots";
 import { getSteelContracts } from "./steel-contracts";
-import { resolveTowerDrawingsByModelNames } from "@/server/tower-drawings";
+import {
+  resolveTowerDrawingsByModelNames,
+  type TowerDrawingResolution,
+} from "@/server/tower-drawings";
 import { sendMailWithFallback } from "@/server/mailer";
 import {
   filterPricelistsForComponent,
@@ -89,6 +103,9 @@ async function ensureQuoteEmailColumns(): Promise<void> {
     );
     await db.execute(
       sql`ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "additional_costs" jsonb`
+    );
+    await db.execute(
+      sql`ALTER TABLE "03_entrega"."db_conversion_rfqs" ADD COLUMN IF NOT EXISTS "drawing_snapshot" jsonb`
     );
     quoteEmailColumnsEnsured = true;
   } catch (err: unknown) {
@@ -151,11 +168,32 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
 
   const bomItems = await db.select().from(dbConversionRfqBomItems);
   const convItems = await db.select().from(dbConversionRfqConversionItems);
+
+  const allModelNames = Array.from(
+    new Set(rfqs.flatMap((rfq) => extractModelNamesFromRfqModelString(rfq.model)))
+  );
+  const currentDrawingsMap = await resolveTowerDrawingsByModelNames(allModelNames).catch(() => ({}));
+
   return rfqs.map((rfq) => {
     const projectMaxTowers = projsMap.get(rfq.project ?? "") ?? null;
     const safeQty = projectMaxTowers !== null && projectMaxTowers > 0
       ? Math.min(rfq.qty ?? 0, projectMaxTowers)
       : (rfq.qty ?? 0);
+
+    const frozen = isRfqSnapshotFrozen(rfq);
+    const liveTco = rfq.project ? lookupTcoRecord(rfq.project) : null;
+    const frozenTco = (rfq.tcoSnapshot as TcoSnapshotLike | null) ?? null;
+    const rfqModelNames = extractModelNamesFromRfqModelString(rfq.model);
+    const liveDrawing = buildDrawingSnapshotFromMap(rfqModelNames, currentDrawingsMap);
+    const frozenDrawing = (rfq.drawingSnapshot as RfqDrawingSnapshot | null) ?? null;
+    const effectiveDrawing = frozenDrawing ?? liveDrawing;
+    const catalogUpdateAlert = compareSnapshotsAgainstCurrentCatalog({
+      isFrozen: frozen,
+      sentTco: frozenTco,
+      currentTco: liveTco,
+      sentDrawing: frozenDrawing,
+      currentDrawing: liveDrawing,
+    });
 
     return {
       id: rfq.id,
@@ -227,8 +265,12 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
         .map((c) => ({ id: c.id, name: c.name, cost: c.cost ?? 0, comments: c.comments ?? null })),
       rfq.id
     ),
-    tcoData: (rfq.tcoSnapshot as any) ?? lookupTcoRecord(rfq.project),
+    tcoData: (rfq.tcoSnapshot as any) ?? liveTco,
     tcoSnapshot: (rfq.tcoSnapshot as any) ?? undefined,
+    drawingSnapshot: effectiveDrawing,
+    drawingSummary: formatDrawingSnapshotSummary(effectiveDrawing),
+    isSnapshotFrozen: frozen,
+    catalogUpdateAlert,
     accessToken: rfq.accessToken ?? undefined,
     tokenExpiresAt: rfq.tokenExpiresAt ?? undefined,
     extensionRequestedAt: rfq.extensionRequestedAt ?? undefined,
@@ -525,56 +567,90 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
 
   const existingRfqRow = (await db.select().from(dbConversionRfqs).where(eq(dbConversionRfqs.id, data.id)).limit(1))[0];
   const isUpdateOfExisting = Boolean(existingRfqRow && !isDraft);
+  const existingIsFrozen = isRfqSnapshotFrozen(existingRfqRow);
 
-  await db.insert(dbConversionRfqs).values(valuesToSave).onConflictDoUpdate({
+  // Resolve current engineering drawing snapshot when creating a new/draft RFQ
+  // or when backfilling a legacy RFQ without one. Never overwrite frozen snapshots.
+  let incomingDrawingSnapshot: RfqDrawingSnapshot | null = null;
+  if (!existingIsFrozen || !existingRfqRow?.drawingSnapshot) {
+    const modelNames = extractModelNamesFromRfqModelString(valuesToSave.model);
+    if (modelNames.length > 0) {
+      const resolvedDrawings = await resolveTowerDrawingsByModelNames(modelNames).catch(() => ({}));
+      incomingDrawingSnapshot = buildDrawingSnapshotFromMap(modelNames, resolvedDrawings);
+    }
+  }
+
+  const resolvedSnapshots = resolveImmutableSnapshotsOnSave({
+    existingRfq: existingRfqRow
+      ? {
+          accessToken: existingRfqRow.accessToken,
+          dispatchedToEmail: existingRfqRow.dispatchedToEmail,
+          submittedAt: existingRfqRow.submittedAt,
+          status: existingRfqRow.status,
+          tcoSnapshot: existingRfqRow.tcoSnapshot,
+          drawingSnapshot: existingRfqRow.drawingSnapshot,
+        }
+      : null,
+    incomingTco: valuesToSave.tcoSnapshot,
+    incomingDrawing: incomingDrawingSnapshot,
+  });
+
+  const finalValuesToSave = {
+    ...valuesToSave,
+    tcoSnapshot: resolvedSnapshots.tcoSnapshot,
+    drawingSnapshot: resolvedSnapshots.drawingSnapshot,
+  };
+
+  await db.insert(dbConversionRfqs).values(finalValuesToSave).onConflictDoUpdate({
     target: dbConversionRfqs.id,
     set: {
-      project: valuesToSave.project,
-      manufacturerId: valuesToSave.manufacturerId,
-      manufacturerName: valuesToSave.manufacturerName,
-      status: valuesToSave.status,
-      date: valuesToSave.date,
-      model: valuesToSave.model,
-      qty: valuesToSave.qty,
-      steelTonnage: valuesToSave.steelTonnage,
-      grossSteelTonnage: valuesToSave.grossSteelTonnage,
-      flangesTonnage: valuesToSave.flangesTonnage,
-      flangeCurrency: valuesToSave.flangeCurrency,
-      flangeExchangeRate: valuesToSave.flangeExchangeRate,
-      steelProvider: valuesToSave.steelProvider,
-      steelContract: valuesToSave.steelContract,
-      steelContracts: valuesToSave.steelContracts,
-      steelPortOfEntry: valuesToSave.steelPortOfEntry,
-      steelExchangeRate: valuesToSave.steelExchangeRate,
-      steelLogisticCost: valuesToSave.steelLogisticCost,
-      steelIncoterm: valuesToSave.steelIncoterm,
-      steelHandlingFeeRate: valuesToSave.steelHandlingFeeRate,
-      steelAntiDumping: valuesToSave.steelAntiDumping,
-      steelTariff: valuesToSave.steelTariff,
-      flangesProvider: valuesToSave.flangesProvider,
-      flangesContract: valuesToSave.flangesContract,
-      flangesContracts: valuesToSave.flangesContracts,
-      doorFramesProvider: valuesToSave.doorFramesProvider,
-      doorFramesContract: valuesToSave.doorFramesContract,
-      doorFramesContracts: valuesToSave.doorFramesContracts,
-      internalsProvider: valuesToSave.internalsProvider,
-      internalsContract: valuesToSave.internalsContract,
-      internalsContracts: valuesToSave.internalsContracts,
-      handlingFeeRate: valuesToSave.handlingFeeRate,
-      handlingFeeAmount: valuesToSave.handlingFeeAmount,
-      towerTransportCost: valuesToSave.towerTransportCost,
-      destinationPort: valuesToSave.destinationPort,
-      paintingSystem: valuesToSave.paintingSystem,
-      partialScopeNotes: valuesToSave.partialScopeNotes,
-      variantLabel: valuesToSave.variantLabel,
-      variantGroupId: valuesToSave.variantGroupId,
-      prefillMatchTier: valuesToSave.prefillMatchTier,
-      prefillSourceRfqId: valuesToSave.prefillSourceRfqId,
-      prefillSourceProject: valuesToSave.prefillSourceProject,
-      prefillSourceDate: valuesToSave.prefillSourceDate,
-      towerCost: valuesToSave.towerCost,
-      totalLandedCost: valuesToSave.totalLandedCost,
-      tcoSnapshot: valuesToSave.tcoSnapshot,
+      project: finalValuesToSave.project,
+      manufacturerId: finalValuesToSave.manufacturerId,
+      manufacturerName: finalValuesToSave.manufacturerName,
+      status: finalValuesToSave.status,
+      date: finalValuesToSave.date,
+      model: finalValuesToSave.model,
+      qty: finalValuesToSave.qty,
+      steelTonnage: finalValuesToSave.steelTonnage,
+      grossSteelTonnage: finalValuesToSave.grossSteelTonnage,
+      flangesTonnage: finalValuesToSave.flangesTonnage,
+      flangeCurrency: finalValuesToSave.flangeCurrency,
+      flangeExchangeRate: finalValuesToSave.flangeExchangeRate,
+      steelProvider: finalValuesToSave.steelProvider,
+      steelContract: finalValuesToSave.steelContract,
+      steelContracts: finalValuesToSave.steelContracts,
+      steelPortOfEntry: finalValuesToSave.steelPortOfEntry,
+      steelExchangeRate: finalValuesToSave.steelExchangeRate,
+      steelLogisticCost: finalValuesToSave.steelLogisticCost,
+      steelIncoterm: finalValuesToSave.steelIncoterm,
+      steelHandlingFeeRate: finalValuesToSave.steelHandlingFeeRate,
+      steelAntiDumping: finalValuesToSave.steelAntiDumping,
+      steelTariff: finalValuesToSave.steelTariff,
+      flangesProvider: finalValuesToSave.flangesProvider,
+      flangesContract: finalValuesToSave.flangesContract,
+      flangesContracts: finalValuesToSave.flangesContracts,
+      doorFramesProvider: finalValuesToSave.doorFramesProvider,
+      doorFramesContract: finalValuesToSave.doorFramesContract,
+      doorFramesContracts: finalValuesToSave.doorFramesContracts,
+      internalsProvider: finalValuesToSave.internalsProvider,
+      internalsContract: finalValuesToSave.internalsContract,
+      internalsContracts: finalValuesToSave.internalsContracts,
+      handlingFeeRate: finalValuesToSave.handlingFeeRate,
+      handlingFeeAmount: finalValuesToSave.handlingFeeAmount,
+      towerTransportCost: finalValuesToSave.towerTransportCost,
+      destinationPort: finalValuesToSave.destinationPort,
+      paintingSystem: finalValuesToSave.paintingSystem,
+      partialScopeNotes: finalValuesToSave.partialScopeNotes,
+      variantLabel: finalValuesToSave.variantLabel,
+      variantGroupId: finalValuesToSave.variantGroupId,
+      prefillMatchTier: finalValuesToSave.prefillMatchTier,
+      prefillSourceRfqId: finalValuesToSave.prefillSourceRfqId,
+      prefillSourceProject: finalValuesToSave.prefillSourceProject,
+      prefillSourceDate: finalValuesToSave.prefillSourceDate,
+      towerCost: finalValuesToSave.towerCost,
+      totalLandedCost: finalValuesToSave.totalLandedCost,
+      tcoSnapshot: resolvedSnapshots.tcoSnapshot,
+      drawingSnapshot: resolvedSnapshots.drawingSnapshot,
     }
   });
 
@@ -661,7 +737,10 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
     prefillSourceRfqId: valuesToSave.prefillSourceRfqId ?? undefined,
     prefillSourceProject: valuesToSave.prefillSourceProject ?? undefined,
     prefillSourceDate: valuesToSave.prefillSourceDate ?? undefined,
-    conversionItems: incomingConvItems
+    conversionItems: incomingConvItems,
+    drawingSnapshot: resolvedSnapshots.drawingSnapshot,
+    drawingSummary: formatDrawingSnapshotSummary(resolvedSnapshots.drawingSnapshot),
+    snapshotsFrozen: resolvedSnapshots.preservedFrozen,
   };
 });
 
@@ -828,10 +907,19 @@ export const generateRfqToken = createServerFn({ method: "POST" })
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + effectiveDays);
     
-    // Query RFQ & Project details first so the email Subject & Body use the full official format and we freeze TCO snapshot
+    // Query RFQ & Project details first so the email Subject & Body use the full official format and we freeze TCO + Drawing snapshots
     const rfqQuery = await db.select().from(dbConversionRfqs).where(eq(dbConversionRfqs.id, data.rfqId));
     const rfq = rfqQuery[0];
     const snapshotToSave = rfq?.tcoSnapshot ?? (rfq?.project ? lookupTcoRecord(rfq.project) : null);
+
+    let drawingSnapshotToSave: RfqDrawingSnapshot | null = rfq?.drawingSnapshot ?? null;
+    if (!drawingSnapshotToSave && rfq?.model) {
+      const dispatchModelNames = extractModelNamesFromRfqModelString(rfq.model);
+      if (dispatchModelNames.length > 0) {
+        const resolvedDrawings = await resolveTowerDrawingsByModelNames(dispatchModelNames).catch(() => ({}));
+        drawingSnapshotToSave = buildDrawingSnapshotFromMap(dispatchModelNames, resolvedDrawings);
+      }
+    }
 
     await db.update(dbConversionRfqs)
       .set({ 
@@ -843,7 +931,8 @@ export const generateRfqToken = createServerFn({ method: "POST" })
         extensionRequestStatus: null,
         submittedAt: null,
         dispatchedToEmail: data.email || null,
-        ...(snapshotToSave && !rfq?.tcoSnapshot ? { tcoSnapshot: snapshotToSave } : {})
+        ...(snapshotToSave && !rfq?.tcoSnapshot ? { tcoSnapshot: snapshotToSave } : {}),
+        ...(drawingSnapshotToSave && !rfq?.drawingSnapshot ? { drawingSnapshot: drawingSnapshotToSave } : {})
       })
       .where(eq(dbConversionRfqs.id, data.rfqId));
       
@@ -852,7 +941,7 @@ export const generateRfqToken = createServerFn({ method: "POST" })
       rfqId: data.rfqId,
       action: "Portal Links Dispatched",
       newValue: `Expires in: ${effectiveDays} days`,
-      justification: "Official external RFQ & Logistics portal links dispatched (TCO Baseline frozen)",
+      justification: "Official external RFQ & Logistics portal links dispatched (TCO & Drawing Baseline frozen)",
       userName: "Nordex Supply Chain"
     });
       
@@ -1526,12 +1615,27 @@ export const getRfqByToken = createServerFn({ method: "GET" })
     const defaultNetSteelPerTower =
       rfqTotalNetSteel > 0 ? Math.round(rfqTotalNetSteel / sumModelQtys) : 0;
 
-    const drawingMap = await resolveTowerDrawingsByModelNames(
-      rawModelSpecs.map((spec) => spec.modelName)
-    );
+    // Strictly use frozen drawing snapshot when persisted so supplier portal never mutates
+    // after dispatch. Only backfill once for legacy RFQs created prior to drawing snapshots.
+    let activeDrawingSnapshot: RfqDrawingSnapshot | null = rfq.drawingSnapshot ?? null;
+    if (!activeDrawingSnapshot) {
+      const liveDrawingMap = await resolveTowerDrawingsByModelNames(
+        rawModelSpecs.map((spec) => spec.modelName)
+      );
+      activeDrawingSnapshot = buildDrawingSnapshotFromMap(
+        rawModelSpecs.map((spec) => spec.modelName),
+        liveDrawingMap
+      );
+      if (activeDrawingSnapshot) {
+        db.update(dbConversionRfqs)
+          .set({ drawingSnapshot: activeDrawingSnapshot })
+          .where(eq(dbConversionRfqs.id, rfq.id))
+          .catch((e) => console.warn("Could not backfill drawingSnapshot on RFQ:", e));
+      }
+    }
 
     const towerModels: PortalTowerModelSpec[] = rawModelSpecs.map((spec) => {
-      const drw = drawingMap[spec.modelName];
+      const drw = lookupDrawingInSnapshot(activeDrawingSnapshot, spec.modelName);
       return {
         key: spec.key,
         modelName: spec.modelName,
@@ -2138,10 +2242,16 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     const grandProject =
       data.grandTotalProjectEur !== undefined ? data.grandTotalProjectEur : grandPerTower * wtgCount;
 
-    const resolvedDrawingsForPdf = await resolveTowerDrawingsByModelNames(
-      rfq.model ? [rfq.model] : []
-    );
-    const dbDrawing = rfq.model ? resolvedDrawingsForPdf[rfq.model] : undefined;
+    const frozenPdfDrawing = rfq.drawingSnapshot
+      ? lookupDrawingInSnapshot(rfq.drawingSnapshot, rfq.model || "")
+      : null;
+    const legacyResolvedDrawings: Record<string, TowerDrawingResolution> =
+      !frozenPdfDrawing && rfq.model
+        ? await resolveTowerDrawingsByModelNames([rfq.model]).catch(
+            (): Record<string, TowerDrawingResolution> => ({})
+          )
+        : {};
+    const dbDrawing = frozenPdfDrawing ?? (rfq.model ? legacyResolvedDrawings[rfq.model] : undefined);
 
     const pdfInput = {
       offerId: rfq.id,
@@ -2152,9 +2262,9 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
       manufacturerName: rfq.manufacturerName || "Tower Manufacturer",
       towerModel: rfq.model || "—",
       towerVariant: data.towerVariant ?? null,
-      drawingNoIec: data.drawingNoIec ?? dbDrawing?.drawingNoIec ?? null,
-      drawingNoDibt: data.drawingNoDibt ?? dbDrawing?.drawingNoDibt ?? null,
-      drawingRevision: data.drawingRevision ?? dbDrawing?.drawingRevision ?? null,
+      drawingNoIec: frozenPdfDrawing?.drawingNoIec ?? data.drawingNoIec ?? dbDrawing?.drawingNoIec ?? null,
+      drawingNoDibt: frozenPdfDrawing?.drawingNoDibt ?? data.drawingNoDibt ?? dbDrawing?.drawingNoDibt ?? null,
+      drawingRevision: frozenPdfDrawing?.drawingRevision ?? data.drawingRevision ?? dbDrawing?.drawingRevision ?? null,
       wtgCount,
       netSteelTonnage: data.netSteelTonnage ?? (rfq.steelTonnage ? Number(rfq.steelTonnage) : undefined),
       scrapPct: data.scrapPct,
