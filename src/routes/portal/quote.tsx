@@ -106,6 +106,7 @@ function extractNumberFromRow(rowStr: string): number | null {
 }
 import {
   Lock,
+  Unlock,
   Send,
   CheckCircle2,
   Factory,
@@ -1697,6 +1698,62 @@ function PortalQuotePage() {
   const [activeModelKey, setActiveModelKey] = useState<string>(
     () => data?.towerModels?.[0]?.key || (data?.rfq?.model || "TOWER").toUpperCase()
   );
+  const [unlockedTmPriceIds, setUnlockedTmPriceIds] = useState<Record<string, boolean>>({});
+  const [tmPriceUnlockModal, setTmPriceUnlockModal] = useState<{
+    rowId: string;
+    component: string;
+    supplier: string;
+    nordexPrice: number;
+    justification: string;
+  } | null>(null);
+
+  const openTmPriceUnlockModal = (
+    rowId: string,
+    component: string,
+    supplier: string,
+    nordexPrice: number,
+    existingComments?: string
+  ) => {
+    setTmPriceUnlockModal({
+      rowId,
+      component,
+      supplier,
+      nordexPrice,
+      justification: (existingComments || "").trim(),
+    });
+  };
+
+  const confirmTmPriceUnlock = () => {
+    if (!tmPriceUnlockModal) return;
+    const reason = tmPriceUnlockModal.justification.trim();
+    if (reason.length < 5) {
+      toast.error("Please provide a brief justification (at least 5 characters) before unlocking the price.");
+      return;
+    }
+    const targetRowId = tmPriceUnlockModal.rowId;
+    const unlockKey = `${activeModelKey}:${targetRowId}`;
+    updateInternalsRow(targetRowId, "comments", reason);
+    setUnlockedTmPriceIds((prev) => ({ ...prev, [unlockKey]: true }));
+    setTmPriceUnlockModal(null);
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`tm-price-input-${targetRowId}`);
+      if (el instanceof HTMLInputElement) {
+        el.focus();
+        el.select();
+      }
+    });
+  };
+
+  const relockAndRevertTmPrice = (rowId: string) => {
+    const unlockKey = `${activeModelKey}:${rowId}`;
+    updateInternalsRow(rowId, "towerManufacturerPrice", "");
+    setUnlockedTmPriceIds((prev) => {
+      const next = { ...prev };
+      delete next[unlockKey];
+      return next;
+    });
+  };
+
   const [modelQuotesStore, setModelQuotesStore] = useState<Record<string, ModelFormState>>({});
 
   const buildDefaultSteelForModel = (modelSpec: PortalTowerModelSpec): MatrixRowData[] => {
@@ -3973,8 +4030,17 @@ function PortalQuotePage() {
                       <tbody>
                         {internalsMatrixSummary.calculatedRows.map((row) => {
                           const cleanSupplier = formatCleanInternalsSupplierName(row.contract);
+                          const hasJustificationText = Boolean((row.comments || "").trim());
+                          const hasSavedTmOverride =
+                            row.towerManufacturerPrice !== undefined &&
+                            row.towerManufacturerPrice !== null &&
+                            row.towerManufacturerPrice !== "";
+                          const unlockKey = `${activeModelKey}:${row.id}`;
+                          const isTmPriceUnlocked =
+                            hasJustificationText &&
+                            (Boolean(unlockedTmPriceIds[unlockKey]) || hasSavedTmOverride);
                           const needsDeviationJustification =
-                            row.calc.hasPriceDeviation && !(row.comments || "").trim();
+                            row.calc.hasPriceDeviation && !hasJustificationText;
                           if (row.notRequired) {
                             return (
                               <tr key={row.id} className="bg-slate-100/80 dark:bg-slate-900/70 opacity-85">
@@ -4034,33 +4100,93 @@ function PortalQuotePage() {
                                   {row.baselinePrice > 0 ? `€ ${row.baselinePrice.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "—"}
                                 </td>
 
-                                {/* 4. Tower Manufacturer Price (Editable override with deviation badge) */}
-                                <td className="py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 align-top">
-                                  <div className="relative flex items-center justify-end">
-                                    <span className="absolute left-2 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">€</span>
-                                    <Input
-                                      type="number"
-                                      step="0.01"
-                                      min={0}
-                                      placeholder="—"
-                                      value={row.towerManufacturerPrice ?? ""}
-                                      onKeyDown={(e) => {
-                                        if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
-                                      }}
-                                      onChange={(e) => {
-                                        const val = e.target.value;
-                                        updateInternalsRow(
-                                          row.id,
-                                          "towerManufacturerPrice",
-                                          val === "" ? "" : Math.max(0, parseFloat(val) || 0)
-                                        );
-                                      }}
-                                      className={`h-8 pl-5 pr-2 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground text-right w-28 rounded shadow-2xs ${
-                                        row.calc.hasPriceDeviation
-                                          ? "border-amber-500 ring-1 ring-amber-500/40 focus:border-amber-600"
-                                          : "border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B]"
+                                {/* 4. Tower Manufacturer Price (Locked by default; requires justification to unlock per component) */}
+                                <td
+                                  className={`py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 align-top ${
+                                    isTmPriceUnlocked
+                                      ? "bg-white dark:bg-slate-950"
+                                      : "bg-slate-50/70 dark:bg-slate-900/50"
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-end gap-1.5">
+                                    <div
+                                      className={`relative flex items-center justify-end ${
+                                        !isTmPriceUnlocked ? "cursor-pointer" : ""
                                       }`}
-                                    />
+                                      onClick={() => {
+                                        if (!isTmPriceUnlocked) {
+                                          openTmPriceUnlockModal(
+                                            row.id,
+                                            row.component,
+                                            cleanSupplier,
+                                            row.baselinePrice,
+                                            row.comments
+                                          );
+                                        }
+                                      }}
+                                      title={
+                                        isTmPriceUnlocked
+                                          ? "Unlocked — enter your total component price"
+                                          : "Locked by default — click to add justification and unlock"
+                                      }
+                                    >
+                                      <span className="absolute left-2 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">€</span>
+                                      <Input
+                                        id={`tm-price-input-${row.id}`}
+                                        type="number"
+                                        step="0.01"
+                                        min={0}
+                                        disabled={!isTmPriceUnlocked}
+                                        readOnly={!isTmPriceUnlocked}
+                                        placeholder="—"
+                                        value={row.towerManufacturerPrice ?? ""}
+                                        onKeyDown={(e) => {
+                                          if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
+                                        }}
+                                        onChange={(e) => {
+                                          const val = e.target.value;
+                                          updateInternalsRow(
+                                            row.id,
+                                            "towerManufacturerPrice",
+                                            val === "" ? "" : Math.max(0, parseFloat(val) || 0)
+                                          );
+                                        }}
+                                        className={`h-8 pl-5 pr-2 text-xs font-mono font-semibold text-right w-24 rounded shadow-2xs ${
+                                          !isTmPriceUnlocked
+                                            ? "bg-slate-100 dark:bg-slate-800/70 text-muted-foreground border-slate-300 dark:border-slate-700 cursor-pointer opacity-80 pointer-events-none"
+                                            : row.calc.hasPriceDeviation
+                                              ? "bg-white dark:bg-slate-900 text-foreground border-amber-500 ring-1 ring-amber-500/40 focus:border-amber-600"
+                                              : "bg-white dark:bg-slate-900 text-foreground border-[#0D3A6B] ring-1 ring-[#0D3A6B]/30 focus:border-[#0D3A6B]"
+                                        }`}
+                                      />
+                                    </div>
+                                    {!isTmPriceUnlocked ? (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          openTmPriceUnlockModal(
+                                            row.id,
+                                            row.component,
+                                            cleanSupplier,
+                                            row.baselinePrice,
+                                            row.comments
+                                          )
+                                        }
+                                        title="Unlock Tower Manufacturer Price (justification required)"
+                                        className="h-8 w-8 shrink-0 inline-flex items-center justify-center rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-[#0D3A6B] hover:text-[#0D3A6B] hover:bg-blue-50/50 dark:hover:bg-blue-950/30 transition-colors cursor-pointer"
+                                      >
+                                        <Lock className="w-3.5 h-3.5" />
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => relockAndRevertTmPrice(row.id)}
+                                        title="Revert to Nordex price and re-lock"
+                                        className="h-8 w-8 shrink-0 inline-flex items-center justify-center rounded border border-amber-400/70 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors cursor-pointer"
+                                      >
+                                        <Unlock className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
                                   </div>
                                   {row.calc.hasPriceDeviation && (
                                     <div
@@ -5165,6 +5291,93 @@ function PortalQuotePage() {
             >
               <Clock className="w-3.5 h-3.5 mr-1.5" />
               {isRequestingExtension ? "Submitting..." : "Send Request to GSM"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Unlock Tower Manufacturer Price Dialog (Mandatory justification before editing) */}
+      <Dialog
+        open={Boolean(tmPriceUnlockModal)}
+        onOpenChange={(open) => {
+          if (!open) setTmPriceUnlockModal(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <Unlock className="w-5 h-5 text-[#0D3A6B] dark:text-blue-400 shrink-0" />
+              Unlock Tower Manufacturer Price
+            </DialogTitle>
+            <DialogDescription className="text-xs leading-relaxed pt-1">
+              To maintain full price traceability, explain why the actual component price differs from the Nordex reference price before unlocking this field.
+            </DialogDescription>
+          </DialogHeader>
+          {tmPriceUnlockModal && (
+            <div className="space-y-3 py-2 text-xs">
+              <div className="rounded-md bg-slate-50 dark:bg-slate-900 border border-border px-3 py-2.5 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Component:</span>
+                  <span className="font-semibold text-foreground">{tmPriceUnlockModal.component}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Supplier:</span>
+                  <span className="font-semibold text-[#0D3A6B] dark:text-blue-400">
+                    {tmPriceUnlockModal.supplier}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Nordex Reference Price:</span>
+                  <span className="font-mono font-bold text-foreground">
+                    {tmPriceUnlockModal.nordexPrice > 0
+                      ? `€ ${tmPriceUnlockModal.nordexPrice.toLocaleString("en-US", {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}`
+                      : "—"}
+                  </span>
+                </div>
+              </div>
+              <div className="space-y-1">
+                <label className="font-semibold text-foreground block">
+                  Justification for Price Deviation *
+                </label>
+                <Textarea
+                  rows={3}
+                  autoFocus
+                  value={tmPriceUnlockModal.justification}
+                  onChange={(e) =>
+                    setTmPriceUnlockModal((prev) =>
+                      prev ? { ...prev, justification: e.target.value } : null
+                    )
+                  }
+                  placeholder="Explain the cost difference (e.g., updated supplier quote, local scope addition, revised component spec)..."
+                  className="text-xs"
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  This justification will be recorded in Comments and shown to Nordex Conversion upon submission.
+                </p>
+              </div>
+            </div>
+          )}
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setTmPriceUnlockModal(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={confirmTmPriceUnlock}
+              disabled={!tmPriceUnlockModal || tmPriceUnlockModal.justification.trim().length < 5}
+              className="bg-[#0D3A6B] hover:bg-[#0A2E55] text-white font-semibold"
+            >
+              <Unlock className="w-3.5 h-3.5 mr-1.5" />
+              Unlock & Edit Price
             </Button>
           </DialogFooter>
         </DialogContent>
