@@ -1,0 +1,377 @@
+import {
+  filterPricelistsForComponent,
+  resolveLogisticsAgreementForLot,
+  resolveMaterialCostForTower,
+  resolveTowerLightingMaterialCostForTower,
+  type CatalogLogisticsAgreement,
+  type CatalogPricelistOption,
+} from "./internals-assignment-engine";
+
+export interface RfqInternalsSubSpec {
+  label: string;
+  value: string;
+}
+
+/**
+ * Unified persisted shape for `db_conversion_rfqs.internals_contracts` entries.
+ * Supports both the detailed Financial/BOM component snapshot (`component`, `contract`,
+ * `baselinePrice`, `logisticCost`) and legacy single-package allocations (`packageCategory`,
+ * `supplierName`, `contractId`).
+ */
+export interface RfqInternalsAllocationRecord {
+  id?: string;
+  // Detailed per-component fields (persisted by Financial / RFQ builder)
+  component?: string;
+  contract?: string;
+  currency?: string;
+  quantity?: number;
+  baselinePrice?: number;
+  logisticCost?: number;
+  exchangeRate?: number;
+  tariffPct?: number;
+  antiDumpingPct?: number;
+  handlingFeePct?: number;
+  contractIncoterm?: string;
+  deliveryIncoterm?: string;
+  comments?: string;
+  subSpecs?: RfqInternalsSubSpec[];
+  subComponents?: unknown[];
+  // Legacy package fields (kept in sync for backwards compatibility)
+  supplierName?: string;
+  contractId?: string;
+  packageCategory?: string;
+  assignedQty?: number;
+}
+
+export interface NormalizedInternalsRow {
+  key: string;
+  component: string;
+  supplierOrContract: string;
+  incoterm: string;
+  currency: string;
+  quantityPerTower: number;
+  materialUnitCost: number;
+  logisticsUnitCost: number;
+  unitCostEur: number;
+  hasPrice: boolean;
+  specsSummary: string;
+  source: RfqInternalsAllocationRecord;
+}
+
+export interface RfqInternalsSummary {
+  componentCount: number;
+  pricedCount: number;
+  unquotedCount: number;
+  totalMaterialPerTower: number;
+  totalLogisticsPerTower: number;
+  totalPerTower: number;
+  totalForProject: number;
+  grandTotalWithExtra: number;
+}
+
+export const CANONICAL_RFQ_INTERNALS_COMPONENTS: ReadonlyArray<{
+  key: string;
+  component: string;
+  category: string;
+  preferredSupplier?: string;
+}> = [
+  { key: "int-mech", component: "Interior mechanical internals", category: "Interior Mechanical Internals" },
+  { key: "int-small", component: "Small parts", category: "Small Parts", preferredSupplier: "Resolux" },
+  { key: "int-supply-cable", component: "Supply cable (LV)", category: "Supply Cable (LV)" },
+  { key: "int-net-cable", component: "Network cable", category: "Network Cable", preferredSupplier: "Lapp" },
+  { key: "int-lighting", component: "Tower Lighting", category: "Tower Lighting" },
+  { key: "int-clamps", component: "Powercable clamps (ID Technik)", category: "Powercable Clamps", preferredSupplier: "ID Technik" },
+  { key: "int-lift", component: "Service lift", category: "Service Lift", preferredSupplier: "Hailo" },
+  { key: "int-ladder", component: "Ladder", category: "Ladder", preferredSupplier: "3S" },
+  { key: "int-door", component: "Tower door", category: "Tower Door" },
+  { key: "int-aviation", component: "Tower Aviation Light (TAVL)", category: "Tower Aviation Light" },
+  { key: "int-tarpaulins", component: "Tarpaulins", category: "Tarpaulins", preferredSupplier: "Hans Aa" },
+  { key: "int-fire", component: "Fire Detection System", category: "Fire Detection System", preferredSupplier: "Lapp" },
+];
+
+function toFiniteNumber(value: unknown, fallback = 0): number {
+  const num = Number(value);
+  return Number.isFinite(num) ? num : fallback;
+}
+
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+export function normalizeRfqInternalsRow(
+  raw: RfqInternalsAllocationRecord,
+  idx: number,
+  resolveContractName?: (contractId: string) => string
+): NormalizedInternalsRow {
+  const component =
+    (raw.component || raw.packageCategory || "").trim() || `Component #${idx + 1}`;
+
+  const rawContractLabel = (raw.contract || "").trim();
+  const rawSupplier = (raw.supplierName || "").trim();
+  const rawContractId = (raw.contractId || "").trim();
+
+  let supplierOrContract = rawContractLabel;
+  if (!supplierOrContract) {
+    const resolvedContract =
+      rawContractId && resolveContractName ? resolveContractName(rawContractId) : rawContractId;
+    if (rawSupplier && resolvedContract && resolvedContract !== rawSupplier) {
+      supplierOrContract = `${rawSupplier} · ${resolvedContract}`;
+    } else {
+      supplierOrContract = rawSupplier || resolvedContract || "—";
+    }
+  }
+
+  const incoterm = (raw.deliveryIncoterm || raw.contractIncoterm || "").trim().toUpperCase() || "—";
+  const currency = (raw.currency || "EUR").trim().toUpperCase() || "EUR";
+  const quantityPerTower = Math.max(1, toFiniteNumber(raw.quantity, 1));
+  const fx = toFiniteNumber(raw.exchangeRate, 1) || 1;
+
+  const rawBaseline = Math.max(0, toFiniteNumber(raw.baselinePrice, 0));
+  const rawLogistics = Math.max(0, toFiniteNumber(raw.logisticCost, 0));
+  const materialUnitCost = round2(rawBaseline * quantityPerTower * fx);
+  const logisticsUnitCost = round2(rawLogistics * quantityPerTower * fx);
+  const unitCostEur = round2(materialUnitCost + logisticsUnitCost);
+
+  const specsSummary = Array.isArray(raw.subSpecs)
+    ? raw.subSpecs
+        .filter((s) => s && typeof s.label === "string" && s.value !== undefined && String(s.value).trim() !== "")
+        .map((s) => `${s.label}: ${s.value}`)
+        .join(" · ")
+    : "";
+
+  return {
+    key: raw.id || `${component.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${idx}`,
+    component,
+    supplierOrContract,
+    incoterm,
+    currency,
+    quantityPerTower,
+    materialUnitCost,
+    logisticsUnitCost,
+    unitCostEur,
+    hasPrice: unitCostEur > 0,
+    specsSummary,
+    source: raw,
+  };
+}
+
+export function normalizeRfqInternalsList(
+  rawList: ReadonlyArray<RfqInternalsAllocationRecord> | null | undefined,
+  resolveContractName?: (contractId: string) => string
+): NormalizedInternalsRow[] {
+  if (!Array.isArray(rawList) || rawList.length === 0) return [];
+  return rawList.map((row, idx) => normalizeRfqInternalsRow(row, idx, resolveContractName));
+}
+
+export function summarizeRfqInternals(
+  rows: ReadonlyArray<NormalizedInternalsRow>,
+  wtgQty: number,
+  extraBomTotal = 0
+): RfqInternalsSummary {
+  const safeQty = Math.max(0, Number.isFinite(wtgQty) ? wtgQty : 0);
+  const totalMaterialPerTower = round2(rows.reduce((sum, r) => sum + r.materialUnitCost, 0));
+  const totalLogisticsPerTower = round2(rows.reduce((sum, r) => sum + r.logisticsUnitCost, 0));
+  const totalPerTower = round2(totalMaterialPerTower + totalLogisticsPerTower);
+  const totalForProject = round2(totalPerTower * safeQty);
+  const safeExtra = Number.isFinite(extraBomTotal) ? extraBomTotal : 0;
+
+  return {
+    componentCount: rows.length,
+    pricedCount: rows.filter((r) => r.hasPrice).length,
+    unquotedCount: rows.filter((r) => !r.hasPrice).length,
+    totalMaterialPerTower,
+    totalLogisticsPerTower,
+    totalPerTower,
+    totalForProject,
+    grandTotalWithExtra: round2(totalForProject + safeExtra),
+  };
+}
+
+export function isDetailedComponentBreakdown(
+  rawList: ReadonlyArray<RfqInternalsAllocationRecord> | null | undefined
+): boolean {
+  if (!Array.isArray(rawList) || rawList.length === 0) return false;
+  return rawList.some((r) => Boolean(r.component && r.component.trim().length > 0));
+}
+
+/**
+ * Resolves the complete 12-component Tower Internals breakdown for an RFQ from
+ * live PostgreSQL Price Lists + Logistics Agreements. Strictly fail-closed:
+ * components without a valid quote for the tower/destination keep price = 0
+ * and supplier = "—" without inventing values.
+ */
+export function resolveTowerInternalsForRfq(params: {
+  towerModel: string;
+  towerQty: number;
+  towerManufacturer?: string | null;
+  towerManufacturerCountry?: string | null;
+  projectCountry?: string | null;
+  pricelists: ReadonlyArray<CatalogPricelistOption>;
+  logisticsAgreements: ReadonlyArray<CatalogLogisticsAgreement>;
+  copperEurPerKg?: number;
+}): RfqInternalsAllocationRecord[] {
+  const {
+    towerModel,
+    towerQty,
+    towerManufacturer = null,
+    towerManufacturerCountry = null,
+    projectCountry = null,
+    pricelists,
+    logisticsAgreements,
+    copperEurPerKg = 8.5,
+  } = params;
+
+  const safeQty = Math.max(1, Number.isFinite(towerQty) ? towerQty : 1);
+  const destHint = `${towerManufacturer || ""} ${towerManufacturerCountry || ""} ${projectCountry || ""}`.trim();
+  const mutablePricelists = pricelists as CatalogPricelistOption[];
+  const mutableLogistics = logisticsAgreements as CatalogLogisticsAgreement[];
+
+  return CANONICAL_RFQ_INTERNALS_COMPONENTS.map((spec) => {
+    const candidates = filterPricelistsForComponent(mutablePricelists, spec.category);
+
+    const scored = candidates
+      .map((pl) => {
+        if (spec.category === "Tower Lighting") {
+          const lm = resolveTowerLightingMaterialCostForTower(pl, towerModel, {
+            towerQty: safeQty,
+            tmName: towerManufacturer,
+            tmCountry: towerManufacturerCountry || projectCountry,
+          });
+          return {
+            pl,
+            materialCost: lm.found ? lm.materialCostPerSet : 0,
+            incoterm: lm.incoterm || pl.incoterm || "DAP",
+            matched: lm.found && lm.materialCostPerSet > 0,
+          };
+        }
+
+        const mat = resolveMaterialCostForTower(pl, towerModel, copperEurPerKg, destHint);
+        return {
+          pl,
+          materialCost: mat.matchQuality !== "none" ? mat.materialCostPerSet : 0,
+          incoterm: mat.incoterm || pl.incoterm || "FCA",
+          matched: mat.matchQuality !== "none" && mat.materialCostPerSet > 0,
+        };
+      })
+      .filter((entry) => entry.matched);
+
+    if (scored.length === 0) {
+      return {
+        id: spec.key,
+        component: spec.component,
+        packageCategory: spec.component,
+        contract: "",
+        supplierName: "",
+        contractId: "",
+        currency: "EUR",
+        quantity: 1,
+        baselinePrice: 0,
+        logisticCost: 0,
+        exchangeRate: 1,
+        tariffPct: 0,
+        antiDumpingPct: 0,
+        handlingFeePct: 0,
+        contractIncoterm: "",
+        deliveryIncoterm: "",
+        comments: "",
+        subSpecs: [],
+        subComponents: [],
+      };
+    }
+
+    scored.sort((a, b) => {
+      if (spec.preferredSupplier) {
+        const aPref = a.pl.supplierName.toLowerCase().includes(spec.preferredSupplier.toLowerCase());
+        const bPref = b.pl.supplierName.toLowerCase().includes(spec.preferredSupplier.toLowerCase());
+        if (aPref !== bPref) return aPref ? -1 : 1;
+      }
+      if (a.pl.isAwarded !== b.pl.isAwarded) return a.pl.isAwarded ? -1 : 1;
+      return a.materialCost - b.materialCost;
+    });
+
+    const winner = scored[0];
+    const contractIncoterm = (winner.incoterm || "FCA").toUpperCase();
+
+    // Resolve logistics cost strictly for the winning supplier & category (never cross-supplier)
+    let logisticCost = 0;
+    let deliveryIncoterm = contractIncoterm;
+    if (contractIncoterm !== "DAP" && mutableLogistics.length > 0) {
+      const logMatch = resolveLogisticsAgreementForLot({
+        supplierName: winner.pl.supplierName,
+        category: spec.category,
+        deliveryDestination: "Tower Manufacturer",
+        towerManufacturer: towerManufacturer || "",
+        towerManufacturerCountry: towerManufacturerCountry || projectCountry || "",
+        projectCountry: projectCountry || "",
+        setsAssigned: safeQty,
+        towerModel,
+        logisticsAgreements: mutableLogistics,
+      });
+      if (logMatch.found && logMatch.costPerSet > 0) {
+        logisticCost = round2(logMatch.costPerSet);
+        deliveryIncoterm = (logMatch.incoterm || "DAP").toUpperCase();
+      }
+    }
+
+    const contractLabel = winner.pl.year
+      ? `${winner.pl.supplierName} (${winner.pl.year})`
+      : winner.pl.supplierName;
+
+    return {
+      id: spec.key,
+      component: spec.component,
+      packageCategory: spec.component,
+      contract: contractLabel,
+      supplierName: winner.pl.supplierName,
+      contractId: winner.pl.id,
+      currency: "EUR",
+      quantity: 1,
+      baselinePrice: round2(winner.materialCost),
+      logisticCost,
+      exchangeRate: 1,
+      tariffPct: 0,
+      antiDumpingPct: 0,
+      handlingFeePct: 0,
+      contractIncoterm,
+      deliveryIncoterm,
+      comments: "",
+      subSpecs: [],
+      subComponents: [],
+    };
+  });
+}
+
+/**
+ * Formats a concise human-readable supplier/contract summary for persistence on
+ * legacy summary columns (`internals_provider` / `internals_contract`) without
+ * discarding the full `internals_contracts` component breakdown array.
+ */
+export function buildInternalsSummaryFields(
+  rawList: ReadonlyArray<RfqInternalsAllocationRecord>,
+  fallbackProvider: string,
+  fallbackContract: string
+): { internalsProvider: string; internalsContract: string } {
+  const rows = normalizeRfqInternalsList(rawList);
+  const pricedSuppliers = Array.from(
+    new Set(
+      rows
+        .filter((r) => r.supplierOrContract !== "—")
+        .map((r) => (r.source.supplierName || r.supplierOrContract).trim())
+        .filter(Boolean)
+    )
+  );
+  const contractIds = Array.from(
+    new Set(
+      rawList
+        .map((r) => (r.contractId || r.contract || "").trim())
+        .filter(Boolean)
+    )
+  );
+
+  return {
+    internalsProvider:
+      pricedSuppliers.length > 0 ? pricedSuppliers.slice(0, 4).join(", ") : fallbackProvider,
+    internalsContract:
+      contractIds.length > 0 ? contractIds.slice(0, 4).join(", ") : fallbackContract,
+  };
+}

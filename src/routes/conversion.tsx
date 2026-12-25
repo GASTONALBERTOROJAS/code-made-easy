@@ -69,6 +69,18 @@ import {
   formatContractSnapshotSummary,
   type OverrideComponentType,
 } from "@/lib/rfq-override-helpers";
+import {
+  buildInternalsSummaryFields,
+  isDetailedComponentBreakdown,
+  normalizeRfqInternalsList,
+  resolveTowerInternalsForRfq,
+  summarizeRfqInternals,
+  type RfqInternalsAllocationRecord,
+} from "@/lib/conversion-internals-view";
+import type {
+  CatalogLogisticsAgreement,
+  CatalogPricelistOption,
+} from "@/lib/internals-assignment-engine";
 import { RfqScheduleComparison } from "@/components/conversion/rfq-schedule-comparison";
 import {
   hasScheduleDeviation,
@@ -126,6 +138,7 @@ import {
   Unlock,
   Trash2,
   Pencil,
+  RefreshCw,
   Search,
   ChevronDown,
   ChevronRight,
@@ -196,7 +209,7 @@ interface Capability {
   supportedModels: string[];
 }
 
-export interface InternalsAllocation {
+export interface InternalsAllocation extends RfqInternalsAllocationRecord {
   id: string;
   supplierName: string;
   contractId: string;
@@ -1850,6 +1863,16 @@ function ConversionPage() {
     return newRfqBOM.reduce((sum, item) => sum + (Number(item.totalPrice) || 0), 0);
   }, [newRfqBOM]);
 
+  const normalizedNewRfqInternals = useMemo(() => {
+    return normalizeRfqInternalsList(newRfqInternalsAllocations, (cid) =>
+      resolveContractDisplayName("internals", cid, "SPOT")
+    );
+  }, [newRfqInternalsAllocations, internalsContractsDB]);
+
+  const internalsBreakdownSummary = useMemo(() => {
+    return summarizeRfqInternals(normalizedNewRfqInternals, newRfqQty || 0, totalBomSum);
+  }, [normalizedNewRfqInternals, newRfqQty, totalBomSum]);
+
   const directBuyTotalPerTower = useMemo(() => {
     return newRfqQty > 0 ? totalBomSum / newRfqQty : 0;
   }, [totalBomSum, newRfqQty]);
@@ -2869,18 +2892,35 @@ function ConversionPage() {
       const internalsContract = compat.internals.contractId || newRfqInternalsContract || (internalsContractsDB?.[0]?.id || "");
       const internalsProvider = compat.internals.supplierName || newRfqInternalsProvider || (internalsContractsDB?.[0]?.supplierName || "Lynxeo");
 
-      const internalsAllocations: InternalsAllocation[] = compat.internals.contractId
-        ? [
-            {
-              id: `int-alloc-${tmName}-${Date.now()}`,
-              supplierName: compat.internals.supplierName,
-              contractId: compat.internals.contractId,
-              packageCategory: getPackageNameForContract(compat.internals.contractId, null, compat.internals.supplierName, 0),
-            },
-          ]
-        : newRfqInternalsAllocations.length > 0
+      const internalsAllocations: InternalsAllocation[] = isDetailedComponentBreakdown(newRfqInternalsAllocations)
         ? [...newRfqInternalsAllocations]
-        : [];
+        : newRfqModel && Array.isArray(internalsPricelistsDB) && internalsPricelistsDB.length > 0
+          ? (resolveTowerInternalsForRfq({
+              towerModel: newRfqModel,
+              towerQty: newRfqQty || 1,
+              towerManufacturer: tmName,
+              towerManufacturerCountry: tm.country || null,
+              projectCountry: selectedProject?.installationCountry || selectedProject?.country || null,
+              pricelists: internalsPricelistsDB as unknown as CatalogPricelistOption[],
+              logisticsAgreements: (internalsLogisticsDB || []) as unknown as CatalogLogisticsAgreement[],
+            }) as InternalsAllocation[])
+          : compat.internals.contractId
+            ? [
+                {
+                  id: `int-alloc-${tmName}-${Date.now()}`,
+                  supplierName: compat.internals.supplierName,
+                  contractId: compat.internals.contractId,
+                  packageCategory: getPackageNameForContract(
+                    compat.internals.contractId,
+                    null,
+                    compat.internals.supplierName,
+                    0
+                  ),
+                },
+              ]
+            : newRfqInternalsAllocations.length > 0
+              ? [...newRfqInternalsAllocations]
+              : [];
 
       const steelAllocations: CommodityContractAllocation[] = newRfqSteelAllocations.length > 0
         ? [...newRfqSteelAllocations]
@@ -3545,18 +3585,24 @@ function ConversionPage() {
         setIsDoorFramesLocked(true);
         setNewRfqInternalsProvider(proj.internalsProvider || "");
         setNewRfqInternalsContract(proj.internalsContract || "");
-        setNewRfqInternalsAllocations(
-          proj.internalsAllocations && proj.internalsAllocations.length > 0
-            ? [...proj.internalsAllocations]
-            : [
-                {
-                  id: `init-${Date.now()}`,
-                  supplierName: proj.internalsProvider || "Lynxeo",
-                  contractId: proj.internalsContract || "CTR-2027-LYNXEO-01",
-                  packageCategory: getPackageNameForContract(proj.internalsContract, null, proj.internalsProvider, 0),
-                },
-              ],
-        );
+        const resolvedInitialInternals: InternalsAllocation[] = isDetailedComponentBreakdown(
+          proj.internalsAllocations
+        )
+          ? [...(proj.internalsAllocations || [])]
+          : initialModel && Array.isArray(internalsPricelistsDB) && internalsPricelistsDB.length > 0
+            ? (resolveTowerInternalsForRfq({
+                towerModel: initialModel,
+                towerQty: initialQty || 1,
+                towerManufacturer: null,
+                towerManufacturerCountry: null,
+                projectCountry: proj.installationCountry || proj.country || null,
+                pricelists: internalsPricelistsDB as unknown as CatalogPricelistOption[],
+                logisticsAgreements: (internalsLogisticsDB || []) as unknown as CatalogLogisticsAgreement[],
+              }) as InternalsAllocation[])
+            : proj.internalsAllocations && proj.internalsAllocations.length > 0
+              ? [...proj.internalsAllocations]
+              : [];
+        setNewRfqInternalsAllocations(resolvedInitialInternals);
         setIsInternalsLocked(true);
 
         setNewRfqBOM(buildRfqBomItems(proj, initialQty, calculatedSteel, calculatedFlanges, initialModel));
@@ -4407,8 +4453,11 @@ function ConversionPage() {
         doorFramesProvider: newRfqDoorFramesAllocations.map((a) => a.supplierName).filter(Boolean).join(", ") || newRfqDoorFramesProvider,
         doorFramesContract: newRfqDoorFramesAllocations.map((a) => a.contractId).filter(Boolean).join(", ") || newRfqDoorFramesContract,
         doorFramesContracts: [...newRfqDoorFramesAllocations],
-        internalsProvider: newRfqInternalsAllocations.map((a) => a.supplierName).filter(Boolean).join(", ") || newRfqInternalsProvider,
-        internalsContract: newRfqInternalsAllocations.map((a) => a.contractId).filter(Boolean).join(", ") || newRfqInternalsContract,
+        ...buildInternalsSummaryFields(
+          newRfqInternalsAllocations,
+          newRfqInternalsProvider,
+          newRfqInternalsContract
+        ),
         internalsContracts: [...newRfqInternalsAllocations],
         logisticsCostLadder: 0,
         logisticsCostPlatform: 0,
@@ -4475,8 +4524,11 @@ function ConversionPage() {
           doorFramesProvider: newRfqDoorFramesAllocations.map((a) => a.supplierName).filter(Boolean).join(", ") || newRfqDoorFramesProvider,
           doorFramesContract: newRfqDoorFramesAllocations.map((a) => a.contractId).filter(Boolean).join(", ") || newRfqDoorFramesContract,
           doorFramesContracts: newRfqDoorFramesAllocations,
-          internalsProvider: newRfqInternalsAllocations.map((a) => a.supplierName).filter(Boolean).join(", ") || newRfqInternalsProvider,
-          internalsContract: newRfqInternalsAllocations.map((a) => a.contractId).filter(Boolean).join(", ") || newRfqInternalsContract,
+          ...buildInternalsSummaryFields(
+            newRfqInternalsAllocations,
+            newRfqInternalsProvider,
+            newRfqInternalsContract
+          ),
           internalsContracts: newRfqInternalsAllocations,
           conversionContract: newRfqConversionContract || "SPOT",
           handlingFeeRate: newRfqHandlingFeeRate,
@@ -6712,11 +6764,20 @@ function ConversionPage() {
                                   <span>{titleMap[category]}</span>
                                   {category === "internals" && selectedRfq.internalsContracts && selectedRfq.internalsContracts.length > 0 ? (
                                     <div className="flex flex-wrap items-center gap-1.5 font-normal text-[10px] normal-case">
-                                      {selectedRfq.internalsContracts.map((c, i) => (
-                                        <span key={i} className="text-muted-foreground bg-background/60 px-1.5 py-0.5 rounded border border-border/50">
-                                          <span className="text-primary font-semibold mr-1">{c.packageCategory || `Pkg #${i + 1}`}:</span>
-                                          <strong className="text-foreground mr-1">{c.supplierName}</strong>
-                                          <span className="font-mono text-primary font-semibold">({resolveContractDisplayName("internals", c.contractId, "SPOT")})</span>
+                                      {normalizeRfqInternalsList(selectedRfq.internalsContracts, (cid) =>
+                                        resolveContractDisplayName("internals", cid, "SPOT")
+                                      ).map((row) => (
+                                        <span
+                                          key={row.key}
+                                          className="text-muted-foreground bg-background/60 px-1.5 py-0.5 rounded border border-border/50"
+                                        >
+                                          <span className="text-primary font-semibold mr-1">{row.component}:</span>
+                                          <strong className="text-foreground mr-1">{row.supplierOrContract}</strong>
+                                          {row.hasPrice && (
+                                            <span className="font-mono text-primary font-semibold">
+                                              (€{row.unitCostEur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+                                            </span>
+                                          )}
                                         </span>
                                       ))}
                                     </div>
@@ -6925,23 +6986,33 @@ function ConversionPage() {
                       </Badge>
                     </div>
                     {selectedRfq.internalsContracts && selectedRfq.internalsContracts.length > 0 ? (
-                      <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                        {selectedRfq.internalsContracts.map((alloc, idx) => (
+                      <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+                        {normalizeRfqInternalsList(selectedRfq.internalsContracts, (cid) =>
+                          resolveContractDisplayName("internals", cid, "SPOT")
+                        ).map((row) => (
                           <div
-                            key={alloc.id || idx}
+                            key={row.key}
                             className="p-2 rounded bg-background/80 border border-border/60 text-xs space-y-1"
                           >
-                            <div className="flex items-center justify-between">
-                              <span className="text-[10px] font-semibold uppercase text-primary tracking-wide">
-                                {alloc.packageCategory || `Package #${idx + 1}`}
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-semibold text-primary truncate" title={row.component}>
+                                {row.component}
                               </span>
-                              <span className="font-mono text-[11px] text-primary font-semibold">
-                                {resolveContractDisplayName("internals", alloc.contractId, "SPOT")}
+                              <span className="font-mono text-[11px] text-foreground font-semibold shrink-0">
+                                {row.hasPrice
+                                  ? `€${row.unitCostEur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                                  : "—"}
                               </span>
                             </div>
-                            <div className="flex items-center justify-between text-[11px]">
-                              <span className="text-muted-foreground">Supplier:</span>
-                              <span className="font-medium text-foreground">{alloc.supplierName || "—"}</span>
+                            <div className="flex items-center justify-between gap-2 text-[11px]">
+                              <span className="text-muted-foreground truncate" title={row.supplierOrContract}>
+                                {row.supplierOrContract}
+                              </span>
+                              {row.incoterm !== "—" && (
+                                <span className="text-[10px] font-mono uppercase px-1.5 py-0.2 rounded bg-primary/10 text-primary shrink-0">
+                                  {row.incoterm}
+                                </span>
+                              )}
                             </div>
                           </div>
                         ))}
@@ -8812,7 +8883,7 @@ function ConversionPage() {
                     <ClipboardList className="h-3.5 w-3.5 text-blue-400" />
                     <span>3. Direct Buy & Contracts</span>
                     <Badge variant="secondary" className="text-[10px] h-4 px-1.5 bg-background text-foreground font-mono">
-                      €{Math.round(totalBomSum).toLocaleString()}
+                      €{Math.round(internalsBreakdownSummary.grandTotalWithExtra).toLocaleString()}
                     </Badge>
                   </TabsTrigger>
                   <TabsTrigger value="schedule" className="text-xs h-7 px-3.5 flex items-center gap-2">
@@ -11783,8 +11854,13 @@ function ConversionPage() {
                       </Badge>
                     )}
                     <Badge variant="outline" className="text-[10px] font-mono bg-muted/40 text-muted-foreground border-border/60">
-                      {newRfqInternalsAllocations.length} Packages
+                      {internalsBreakdownSummary.componentCount} Components
                     </Badge>
+                    {internalsBreakdownSummary.totalPerTower > 0 && (
+                      <Badge variant="secondary" className="text-[10px] font-mono font-bold bg-primary/10 text-primary border border-primary/25">
+                        €{internalsBreakdownSummary.totalPerTower.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / tower
+                      </Badge>
+                    )}
                   </div>
                   <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                     {newRfqProjectName && (
@@ -11837,37 +11913,184 @@ function ConversionPage() {
 
                   {expandedContracts.internals && (
                     <div className="p-4 pt-3 space-y-4 border-t border-border/40">
-                      {/* Pre-allocated Packages list / grid */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                      {newRfqInternalsAllocations.map((alloc, idx) => (
-                        <div
-                          key={alloc.id || idx}
-                          className="p-2.5 rounded-lg bg-background/80 border border-border/60 text-xs flex items-center justify-between"
-                        >
+                      {/* Tower Internals Component & Supplier Cost Breakdown Table */}
+                      <div className="space-y-2">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                           <div>
-                            <span className="font-semibold text-primary uppercase text-[10px] block">
-                              {alloc.packageCategory || `Package #${idx + 1}`}
-                            </span>
-                            <span className="text-muted-foreground text-[11px]">
-                              Supplier: <strong className="text-foreground">{alloc.supplierName || "—"}</strong>
-                            </span>
+                            <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
+                              Tower Internals Breakdown (By Component &amp; Supplier)
+                            </h4>
+                            <p className="text-[11px] text-muted-foreground">
+                              Direct-buy components assigned to this tower model with supplier/contract, incoterm, and unit cost per tower.
+                            </p>
                           </div>
-                          <span className="font-mono text-primary font-bold text-xs bg-primary/10 px-2 py-0.5 rounded">
-                            {resolveContractDisplayName("internals", alloc.contractId, "SPOT")}
-                          </span>
+                          {(!isInternalsLocked || normalizedNewRfqInternals.length === 0) &&
+                            newRfqModel &&
+                            Array.isArray(internalsPricelistsDB) &&
+                            internalsPricelistsDB.length > 0 && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  const activeTmName = activeContractTm || newRfqManufacturers[0] || null;
+                                  const activeTmObj = activeTmName
+                                    ? manufacturers.find((m) => m.name === activeTmName)
+                                    : null;
+                                  const activeProjObj = projectsDB.find((p) => p.name === newRfqProjectName);
+                                  const refreshed = resolveTowerInternalsForRfq({
+                                    towerModel: newRfqModel,
+                                    towerQty: newRfqQty || 1,
+                                    towerManufacturer: activeTmName,
+                                    towerManufacturerCountry: activeTmObj?.country || null,
+                                    projectCountry:
+                                      activeProjObj?.installationCountry || activeProjObj?.country || null,
+                                    pricelists: internalsPricelistsDB as unknown as CatalogPricelistOption[],
+                                    logisticsAgreements:
+                                      (internalsLogisticsDB || []) as unknown as CatalogLogisticsAgreement[],
+                                  }) as InternalsAllocation[];
+                                  setNewRfqInternalsAllocations(refreshed);
+                                  updateActiveTmContracts({ internalsAllocations: refreshed });
+                                  toast.success("Tower Internals refreshed from active Price Lists & Logistics Agreements.");
+                                }}
+                                className="h-7 text-xs text-primary border-border hover:bg-muted/50 shrink-0"
+                              >
+                                <RefreshCw className="h-3 w-3 mr-1" /> Refresh from Price Lists
+                              </Button>
+                            )}
                         </div>
-                      ))}
-                    </div>
+
+                        {normalizedNewRfqInternals.length > 0 ? (
+                          <div className="border border-border rounded-xl overflow-hidden bg-card/40">
+                            <div className="overflow-x-auto">
+                              <Table>
+                                <TableHeader className="bg-primary/[0.06]">
+                                  <TableRow className="h-8">
+                                    <TableHead className="text-[11px] font-semibold pl-4 text-primary uppercase tracking-wider">
+                                      Component
+                                    </TableHead>
+                                    <TableHead className="text-[11px] font-semibold text-foreground">
+                                      Supplier / Contract
+                                    </TableHead>
+                                    <TableHead className="text-[11px] font-semibold text-center w-20 text-foreground">
+                                      Incoterm
+                                    </TableHead>
+                                    <TableHead className="text-[11px] font-semibold text-right w-32 text-foreground">
+                                      Material (€/tower)
+                                    </TableHead>
+                                    <TableHead className="text-[11px] font-semibold text-right w-32 text-foreground">
+                                      Logistics (€/tower)
+                                    </TableHead>
+                                    <TableHead className="text-[11px] font-semibold text-right w-32 text-foreground">
+                                      Unit Cost (€/tower)
+                                    </TableHead>
+                                    <TableHead className="text-[11px] font-semibold text-right pr-4 w-36 text-foreground">
+                                      Total (×{newRfqQty || 1} WTG)
+                                    </TableHead>
+                                  </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                  {normalizedNewRfqInternals.map((row) => {
+                                    const rowProjectTotal = row.unitCostEur * (newRfqQty || 1);
+                                    return (
+                                      <TableRow
+                                        key={row.key}
+                                        className="h-9 border-b border-border/50 even:bg-muted/20 hover:bg-primary/[0.04]"
+                                      >
+                                        <TableCell className="py-1.5 pl-4 align-middle">
+                                          <div className="font-semibold text-xs text-foreground">
+                                            {row.component}
+                                          </div>
+                                          {row.specsSummary && (
+                                            <div className="text-[10px] text-muted-foreground mt-0.5">
+                                              {row.specsSummary}
+                                            </div>
+                                          )}
+                                        </TableCell>
+                                        <TableCell className="py-1.5 text-xs align-middle">
+                                          {row.supplierOrContract !== "—" ? (
+                                            <span className="font-medium text-foreground">
+                                              {row.supplierOrContract}
+                                            </span>
+                                          ) : (
+                                            <span className="text-muted-foreground/60">—</span>
+                                          )}
+                                        </TableCell>
+                                        <TableCell className="py-1.5 text-center align-middle">
+                                          {row.incoterm !== "—" ? (
+                                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-primary/10 text-primary">
+                                              {row.incoterm}
+                                            </span>
+                                          ) : (
+                                            <span className="text-muted-foreground/50 text-xs">—</span>
+                                          )}
+                                        </TableCell>
+                                        <TableCell className="py-1.5 text-right font-mono text-xs align-middle text-foreground">
+                                          {row.materialUnitCost > 0
+                                            ? `€${row.materialUnitCost.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                                            : "—"}
+                                        </TableCell>
+                                        <TableCell className="py-1.5 text-right font-mono text-xs align-middle text-muted-foreground">
+                                          {row.logisticsUnitCost > 0
+                                            ? `€${row.logisticsUnitCost.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                                            : "—"}
+                                        </TableCell>
+                                        <TableCell className="py-1.5 text-right font-mono text-xs font-semibold align-middle">
+                                          {row.hasPrice ? (
+                                            <span className="text-foreground">
+                                              €{row.unitCostEur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                            </span>
+                                          ) : (
+                                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                                              No quote
+                                            </span>
+                                          )}
+                                        </TableCell>
+                                        <TableCell className="py-1.5 pr-4 text-right font-mono text-xs font-bold align-middle text-foreground">
+                                          {row.hasPrice
+                                            ? `€${rowProjectTotal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                                            : "—"}
+                                        </TableCell>
+                                      </TableRow>
+                                    );
+                                  })}
+                                  <TableRow className="h-9 bg-primary/[0.06] font-bold border-t border-border">
+                                    <TableCell colSpan={3} className="py-2 pl-4 text-xs text-primary">
+                                      Total Tower Internals ({internalsBreakdownSummary.pricedCount}/{internalsBreakdownSummary.componentCount} priced)
+                                    </TableCell>
+                                    <TableCell className="py-2 text-right font-mono text-xs text-foreground">
+                                      €{internalsBreakdownSummary.totalMaterialPerTower.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </TableCell>
+                                    <TableCell className="py-2 text-right font-mono text-xs text-foreground">
+                                      €{internalsBreakdownSummary.totalLogisticsPerTower.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </TableCell>
+                                    <TableCell className="py-2 text-right font-mono text-xs text-primary">
+                                      €{internalsBreakdownSummary.totalPerTower.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </TableCell>
+                                    <TableCell className="py-2 pr-4 text-right font-mono text-xs text-primary">
+                                      €{internalsBreakdownSummary.totalForProject.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </TableCell>
+                                  </TableRow>
+                                </TableBody>
+                              </Table>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="p-4 rounded-xl border border-dashed border-border text-center text-xs text-muted-foreground">
+                            No Tower Internals components loaded for this RFQ yet.
+                          </div>
+                        )}
+                      </div>
 
                     {/* CONSOLIDATED DIRECT BUY BOM TABLE */}
                     <div className="space-y-3 pt-3 border-t border-border/60">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div>
                           <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
-                            Tower Internals Components & Extra BOM Scope
+                            Extra BOM Scope (Manual Additions)
                           </h4>
                           <p className="text-[11px] text-muted-foreground">
-                            Physical internals bill of materials derived from tower model. Steel, Flanges, and Door Frames are governed by master contracts above.
+                            Optional extra items added on top of the standard Tower Internals breakdown above.
                           </p>
                         </div>
                         <div className="flex items-center gap-2">
@@ -11893,8 +12116,8 @@ function ConversionPage() {
                           >
                             <Plus className="h-3 w-3 mr-1" /> Add Component
                           </Button>
-                          <Badge variant="outline" className="text-xs font-mono font-bold bg-muted/30">
-                            Internals Total: €{totalBomSum.toLocaleString()}
+                          <Badge variant="outline" className="text-xs font-mono font-bold bg-primary/10 text-primary border-primary/25">
+                            Internals Total: €{internalsBreakdownSummary.grandTotalWithExtra.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </Badge>
                         </div>
                       </div>
