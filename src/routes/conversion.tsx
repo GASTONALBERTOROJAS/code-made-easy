@@ -6771,8 +6771,8 @@ function ConversionPage() {
                                           key={row.key}
                                           className="text-muted-foreground bg-background/60 px-1.5 py-0.5 rounded border border-border/50"
                                         >
-                                          <span className="text-primary font-semibold mr-1">{row.component}:</span>
-                                          <strong className="text-foreground mr-1">{row.supplierOrContract}</strong>
+                                          <span className="text-primary font-semibold mr-1">{row.supplierName}:</span>
+                                          <strong className="text-foreground mr-1">{row.component}</strong>
                                           {row.hasPrice && (
                                             <span className="font-mono text-primary font-semibold">
                                               (€{row.unitCostEur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
@@ -7005,8 +7005,8 @@ function ConversionPage() {
                               </span>
                             </div>
                             <div className="flex items-center justify-between gap-2 text-[11px]">
-                              <span className="text-muted-foreground truncate" title={row.supplierOrContract}>
-                                {row.supplierOrContract}
+                              <span className="text-muted-foreground truncate" title={row.supplierName}>
+                                {row.supplierName}
                               </span>
                               {row.incoterm !== "—" && (
                                 <span className="text-[10px] font-mono uppercase px-1.5 py-0.2 rounded bg-primary/10 text-primary shrink-0">
@@ -11918,10 +11918,10 @@ function ConversionPage() {
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                           <div>
                             <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
-                              Tower Internals Breakdown (By Component &amp; Supplier)
+                              Tower Internals Breakdown (By Supplier &amp; Component)
                             </h4>
                             <p className="text-[11px] text-muted-foreground">
-                              Direct-buy components assigned to this tower model with supplier/contract, incoterm, and unit cost per tower.
+                              Direct-buy components assigned to this tower model from Internals Price Lists, with supplier, incoterm, and unit cost per tower.
                             </p>
                           </div>
                           {(!isInternalsLocked || normalizedNewRfqInternals.length === 0) &&
@@ -11967,10 +11967,10 @@ function ConversionPage() {
                                 <TableHeader className="bg-primary/[0.06]">
                                   <TableRow className="h-8">
                                     <TableHead className="text-[11px] font-semibold pl-4 text-primary uppercase tracking-wider">
-                                      Component
+                                      Supplier
                                     </TableHead>
-                                    <TableHead className="text-[11px] font-semibold text-foreground">
-                                      Supplier / Contract
+                                    <TableHead className="text-[11px] font-semibold text-foreground uppercase tracking-wider">
+                                      Component
                                     </TableHead>
                                     <TableHead className="text-[11px] font-semibold text-center w-20 text-foreground">
                                       Incoterm
@@ -11997,7 +11997,16 @@ function ConversionPage() {
                                         key={row.key}
                                         className="h-9 border-b border-border/50 even:bg-muted/20 hover:bg-primary/[0.04]"
                                       >
-                                        <TableCell className="py-1.5 pl-4 align-middle">
+                                        <TableCell className="py-1.5 pl-4 text-xs align-middle">
+                                          {row.supplierName !== "—" ? (
+                                            <span className="font-semibold text-primary">
+                                              {row.supplierName}
+                                            </span>
+                                          ) : (
+                                            <span className="text-muted-foreground/60">—</span>
+                                          )}
+                                        </TableCell>
+                                        <TableCell className="py-1.5 align-middle">
                                           <div className="font-semibold text-xs text-foreground">
                                             {row.component}
                                           </div>
@@ -12005,15 +12014,6 @@ function ConversionPage() {
                                             <div className="text-[10px] text-muted-foreground mt-0.5">
                                               {row.specsSummary}
                                             </div>
-                                          )}
-                                        </TableCell>
-                                        <TableCell className="py-1.5 text-xs align-middle">
-                                          {row.supplierOrContract !== "—" ? (
-                                            <span className="font-medium text-foreground">
-                                              {row.supplierOrContract}
-                                            </span>
-                                          ) : (
-                                            <span className="text-muted-foreground/60">—</span>
                                           )}
                                         </TableCell>
                                         <TableCell className="py-1.5 text-center align-middle">

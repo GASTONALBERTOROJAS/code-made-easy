@@ -11,6 +11,7 @@ import {
   type PortalTowerModelSpec,
   type SubmitQuoteReceiptResult,
 } from "@/functions/conversion-rfqs";
+import { formatCleanInternalsSupplierName } from "@/lib/conversion-internals-view";
 import { useState, useEffect, useMemo, Fragment } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { PlanningTimelineChart } from "@/components/portal/planning-timeline-chart";
+import {
+  validateScheduleProposal,
+  type SupplierScheduleProposal,
+} from "@/lib/schedule-proposal";
 import { toast } from "sonner";
 import { useI18n } from "@/lib/i18n";
 import { BASE_CONVERSION_ITEMS, CONVERSION_CATEGORIES } from "@/lib/constants";
@@ -535,403 +540,395 @@ function CommodityProcurementMatrix({
                   : surchargesNum;
               const curSym = row.currency === "USD" ? "$" : "€";
               return (
-              <Fragment key={row.id}>
-              <tr className="hover:bg-blue-50/20 dark:hover:bg-slate-900/60 transition-colors">
-                {/* 1. Component */}
-                <td
-                  className={`py-2 px-2.5 text-center font-semibold text-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 ${
-                    isSpotRow ? "bg-white dark:bg-slate-950" : "bg-slate-50/70 dark:bg-slate-900/50"
-                  }`}
-                  title={row.component || undefined}
-                >
-                  {isSpotRow ? (
-                    <Input
-                      type="text"
-                      placeholder=""
-                      value={row.component}
-                      onChange={(e) => onUpdateRow(row.id, "component", e.target.value)}
-                      className="h-8 px-2 text-xs font-medium bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] w-32 rounded shadow-2xs"
-                    />
-                  ) : (
-                    row.component
-                  )}
-                </td>
-
-                {/* 2. Contract */}
-                <td className="py-2.5 px-2.5 font-mono text-[11px] font-semibold text-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 text-center">
-                  {isSpotRow ? (
-                    <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase tracking-wider bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
-                      SPOT
-                    </span>
-                  ) : (
-                    row.contract
-                  )}
-                </td>
-
-                {/* 3. Baseline Price */}
-                <td
-                  className={`py-2 px-2 text-right font-mono font-medium tabular-nums text-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 ${
-                    isSpotRow ? "bg-white dark:bg-slate-950" : "bg-slate-50/70 dark:bg-slate-900/50"
-                  }`}
-                >
-                  {isSpotRow ? (
-                    <div className="flex items-center justify-end gap-1">
-                      <select
-                        value={row.currency}
-                        onChange={(e) => onUpdateRow(row.id, "currency", e.target.value)}
-                        className="h-8 text-[11px] font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border border-slate-300 dark:border-slate-700 rounded px-1 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] cursor-pointer"
-                        title="Currency"
-                      >
-                        <option value="EUR">€</option>
-                        <option value="USD">$</option>
-                      </select>
-                      <Input
-                        type="number"
-                        step="0.01"
-                        min={0}
-                        value={row.baselinePrice}
-                        onKeyDown={(e) => {
-                          if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
-                        }}
-                        onChange={(e) => handleNumericChange("baselinePrice", e.target.value)}
-                        className="h-8 px-2 text-xs font-mono font-semibold text-right w-24 bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] rounded shadow-2xs"
-                      />
-                    </div>
-                  ) : row.currency === "USD" ? (
-                    `$ ${basePriceNum.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                  ) : (
-                    `${basePriceNum.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
-                  )}
-                </td>
-
-                {/* 4. Surcharges (Expandable breakdown on click) */}
-                <td
-                  className={`py-2 px-2 text-right font-mono text-muted-foreground tabular-nums whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 ${
-                    isSpotRow ? "bg-white dark:bg-slate-950" : "bg-slate-50/70 dark:bg-slate-900/50"
-                  }`}
-                >
-                  {isSpotRow ? (
-                    <Input
-                      type="number"
-                      step="0.01"
-                      min={0}
-                      value={row.surcharges}
-                      onKeyDown={(e) => {
-                        if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
-                      }}
-                      onChange={(e) => handleNumericChange("surcharges", e.target.value)}
-                      className="h-8 px-2 text-xs font-mono font-semibold text-right w-20 bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] rounded shadow-2xs"
-                    />
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => toggleSurchargeRow(row.id)}
-                      className="inline-flex items-center justify-end gap-1 w-full text-right text-xs font-mono font-semibold text-[#0D3A6B] dark:text-blue-400 hover:underline cursor-pointer"
-                      title="Click to expand surcharge breakdown"
-                    >
-                      {isSurchargeExpanded ? (
-                        <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-                      ) : (
-                        <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-                      )}
-                      <span>
-                        {row.currency === "USD"
-                          ? `$ ${surchargesNum.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                          : `${surchargesNum.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`}
-                      </span>
-                    </button>
-                  )}
-                </td>
-
-                {/* 5. Incoterms (Contract Details — CPT enabled exclusively for Steel Mills) */}
-                <td
-                  className={`py-2 px-2 text-center font-mono font-semibold text-muted-foreground text-[11px] whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 ${
-                    isSpotRow || allowCpt ? "bg-white dark:bg-slate-950" : "bg-slate-50/70 dark:bg-slate-900/50"
-                  }`}
-                >
-                  {isSpotRow || allowCpt ? (
-                    <select
-                      value={row.contractIncoterm}
-                      onChange={(e) => onUpdateRow(row.id, "contractIncoterm", e.target.value)}
-                      className="h-8 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border border-slate-300 dark:border-slate-700 rounded px-2 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] shadow-2xs cursor-pointer"
-                    >
-                      <option value=""></option>
-                      <option value="CIF">CIF</option>
-                      {allowCpt && <option value="CPT">CPT</option>}
-                      <option value="FOB">FOB</option>
-                      <option value="CFR">CFR</option>
-                      <option value="FCA">FCA</option>
-                      <option value="CIP">CIP</option>
-                      <option value="DAP">DAP</option>
-                      <option value="DDP">DDP</option>
-                      <option value="EXW">EXW</option>
-                    </select>
-                  ) : (
-                    row.contractIncoterm
-                  )}
-                </td>
-
-                {/* 6. Port of Entry */}
-                <td
-                  className={`py-2 px-2 text-foreground text-xs whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 ${
-                    isSpotRow ? "bg-white dark:bg-slate-950" : "bg-slate-50/70 dark:bg-slate-900/50"
-                  }`}
-                  title={row.portOfEntry || undefined}
-                >
-                  {isSpotRow ? (
-                    <Input
-                      type="text"
-                      placeholder=""
-                      value={row.portOfEntry}
-                      onChange={(e) => onUpdateRow(row.id, "portOfEntry", e.target.value)}
-                      className="h-8 px-2 text-xs bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] w-28 rounded shadow-2xs"
-                    />
-                  ) : (
-                    row.portOfEntry
-                  )}
-                </td>
-
-                {/* 7. Exchange Rate (Editable for SPOT and Steel Plates) */}
-                <td
-                  className={`py-2 px-2 text-right font-mono text-muted-foreground tabular-nums whitespace-nowrap border-r-2 border-b border-slate-400 dark:border-slate-600 ${
-                    isSpotRow || editableExchangeRate ? "bg-white dark:bg-slate-950" : "bg-slate-50/70 dark:bg-slate-900/50"
-                  }`}
-                >
-                  {isSpotRow || editableExchangeRate ? (
-                    <Input
-                      type="number"
-                      step="0.001"
-                      min={0}
-                      value={row.exchangeRate}
-                      onKeyDown={(e) => {
-                        if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
-                      }}
-                      onChange={(e) => handleNumericChange("exchangeRate", e.target.value)}
-                      className="h-8 px-2 text-xs font-mono font-semibold text-right w-20 bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] rounded shadow-2xs"
-                    />
-                  ) : (
-                    fxNum.toFixed(3)
-                  )}
-                </td>
-
-                {/* 8. Logistic €/TN or €/Set (Editable unless DAP on Flanges) */}
-                {(() => {
-                  const isDapLocked =
-                    zeroLogisticOnDap &&
-                    ((row.contractIncoterm || "").toUpperCase() === "DAP" ||
-                      (row.deliveryIncoterm || "").toUpperCase() === "DAP");
-                  return (
+                <Fragment key={row.id}>
+                  <tr className="hover:bg-blue-50/20 dark:hover:bg-slate-900/60 transition-colors">
+                    {/* 1. Component */}
                     <td
-                      className={`py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 ${
-                        isDapLocked ? "bg-slate-50/70 dark:bg-slate-900/50" : "bg-white dark:bg-slate-950"
-                      }`}
-                      title={isDapLocked ? "Incoterm DAP: Logistic cost is 0 €/Set" : undefined}
+                      className={`py-2 px-2.5 text-center font-semibold text-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 ${isSpotRow ? "bg-white dark:bg-slate-950" : "bg-slate-50/70 dark:bg-slate-900/50"
+                        }`}
+                      title={row.component || undefined}
                     >
-                      <div className="relative flex items-center justify-end">
-                        <span className="absolute left-2 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">€</span>
+                      {isSpotRow ? (
+                        <Input
+                          type="text"
+                          placeholder=""
+                          value={row.component}
+                          onChange={(e) => onUpdateRow(row.id, "component", e.target.value)}
+                          className="h-8 px-2 text-xs font-medium bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] w-32 rounded shadow-2xs"
+                        />
+                      ) : (
+                        row.component
+                      )}
+                    </td>
+
+                    {/* 2. Contract */}
+                    <td className="py-2.5 px-2.5 font-mono text-[11px] font-semibold text-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 text-center">
+                      {isSpotRow ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase tracking-wider bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                          SPOT
+                        </span>
+                      ) : (
+                        row.contract
+                      )}
+                    </td>
+
+                    {/* 3. Baseline Price */}
+                    <td
+                      className={`py-2 px-2 text-right font-mono font-medium tabular-nums text-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 ${isSpotRow ? "bg-white dark:bg-slate-950" : "bg-slate-50/70 dark:bg-slate-900/50"
+                        }`}
+                    >
+                      {isSpotRow ? (
+                        <div className="flex items-center justify-end gap-1">
+                          <select
+                            value={row.currency}
+                            onChange={(e) => onUpdateRow(row.id, "currency", e.target.value)}
+                            className="h-8 text-[11px] font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border border-slate-300 dark:border-slate-700 rounded px-1 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] cursor-pointer"
+                            title="Currency"
+                          >
+                            <option value="EUR">€</option>
+                            <option value="USD">$</option>
+                          </select>
+                          <Input
+                            type="number"
+                            step="0.01"
+                            min={0}
+                            value={row.baselinePrice}
+                            onKeyDown={(e) => {
+                              if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
+                            }}
+                            onChange={(e) => handleNumericChange("baselinePrice", e.target.value)}
+                            className="h-8 px-2 text-xs font-mono font-semibold text-right w-24 bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] rounded shadow-2xs"
+                          />
+                        </div>
+                      ) : row.currency === "USD" ? (
+                        `$ ${basePriceNum.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                      ) : (
+                        `${basePriceNum.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
+                      )}
+                    </td>
+
+                    {/* 4. Surcharges (Expandable breakdown on click) */}
+                    <td
+                      className={`py-2 px-2 text-right font-mono text-muted-foreground tabular-nums whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 ${isSpotRow ? "bg-white dark:bg-slate-950" : "bg-slate-50/70 dark:bg-slate-900/50"
+                        }`}
+                    >
+                      {isSpotRow ? (
                         <Input
                           type="number"
                           step="0.01"
                           min={0}
-                          disabled={isDapLocked}
-                          readOnly={isDapLocked}
-                          value={isDapLocked ? 0 : (row.logisticCost !== undefined && row.logisticCost !== null ? row.logisticCost : "")}
+                          value={row.surcharges}
                           onKeyDown={(e) => {
                             if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
                           }}
-                          onChange={(e) => {
-                            if (isDapLocked) return;
-                            handleNumericChange("logisticCost", e.target.value);
-                          }}
-                          className={`h-8 pl-5 pr-2 text-xs font-mono font-semibold text-right w-24 rounded shadow-2xs ${
-                            isDapLocked
-                              ? "bg-slate-100 dark:bg-slate-800/70 text-muted-foreground border-slate-300 dark:border-slate-700 cursor-not-allowed opacity-80"
-                              : "bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B]"
-                          }`}
+                          onChange={(e) => handleNumericChange("surcharges", e.target.value)}
+                          className="h-8 px-2 text-xs font-mono font-semibold text-right w-20 bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] rounded shadow-2xs"
                         />
-                      </div>
-                    </td>
-                  );
-                })()}
-
-                {/* 9. Incoterms (Editable Select — CPT strictly for Steel Mills) */}
-                <td className="py-2 px-2 text-center border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
-                  <select
-                    value={row.deliveryIncoterm}
-                    onChange={(e) => onUpdateRow(row.id, "deliveryIncoterm", e.target.value)}
-                    className="h-8 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border border-slate-300 dark:border-slate-700 rounded px-2 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] shadow-2xs cursor-pointer"
-                  >
-                    {(isSpotRow || row.deliveryIncoterm === "") && <option value=""></option>}
-                    <option value="DAP">DAP</option>
-                    {allowCpt && <option value="CPT">CPT</option>}
-                    <option value="CIP">CIP</option>
-                    <option value="FCA">FCA</option>
-                    <option value="CIF">CIF</option>
-                    <option value="DDP">DDP</option>
-                    <option value="EXW">EXW</option>
-                  </select>
-                </td>
-
-                {/* 10. Handling Fee % (Editable) */}
-                <td className="py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
-                  <div className="relative flex items-center justify-end">
-                    <Input
-                      type="number"
-                      step="0.1"
-                      min={0}
-                      max={100}
-                      value={row.handlingFeePct !== undefined && row.handlingFeePct !== null ? row.handlingFeePct : ""}
-                      onKeyDown={(e) => {
-                        if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
-                      }}
-                      onChange={(e) => handleNumericChange("handlingFeePct", e.target.value)}
-                      className="h-8 pr-5 pl-1.5 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-right w-16 rounded shadow-2xs"
-                    />
-                    <span className="absolute right-1.5 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">%</span>
-                  </div>
-                </td>
-
-                {/* 11. Anti Dumping % (Editable) */}
-                <td className="py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
-                  <div className="relative flex items-center justify-end">
-                    <Input
-                      type="number"
-                      step="0.1"
-                      min={0}
-                      max={100}
-                      value={row.antiDumpingPct !== undefined && row.antiDumpingPct !== null ? row.antiDumpingPct : ""}
-                      onKeyDown={(e) => {
-                        if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
-                      }}
-                      onChange={(e) => handleNumericChange("antiDumpingPct", e.target.value)}
-                      className="h-8 pr-5 pl-1.5 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-right w-16 rounded shadow-2xs"
-                    />
-                    <span className="absolute right-1.5 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">%</span>
-                  </div>
-                </td>
-
-                {/* 12. Tariff % (Editable) */}
-                <td className="py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
-                  <div className="relative flex items-center justify-end">
-                    <Input
-                      type="number"
-                      step="0.1"
-                      min={0}
-                      max={100}
-                      value={row.tariffPct !== undefined && row.tariffPct !== null ? row.tariffPct : ""}
-                      onKeyDown={(e) => {
-                        if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
-                      }}
-                      onChange={(e) => handleNumericChange("tariffPct", e.target.value)}
-                      className="h-8 pr-5 pl-1.5 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-right w-16 rounded shadow-2xs"
-                    />
-                    <span className="absolute right-1.5 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">%</span>
-                  </div>
-                </td>
-
-                {/* 13. Quantity (Editable) */}
-                <td className="py-2 px-2 text-center border-r-2 border-b border-slate-400 dark:border-slate-600 bg-white dark:bg-slate-950">
-                  <Input
-                    type="number"
-                    step={unitLabel === "Tn" ? "1" : "0.1"}
-                    min={0}
-                    value={row.quantity !== undefined && row.quantity !== null ? row.quantity : ""}
-                    onKeyDown={(e) => {
-                      if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
-                    }}
-                    onChange={(e) => handleNumericChange("quantity", e.target.value)}
-                    className="h-8 px-2 text-xs font-mono font-bold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-center w-20 mx-auto rounded shadow-2xs"
-                  />
-                </td>
-
-                {/* 14. Total Each */}
-                <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums text-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/40 dark:bg-slate-900/40">
-                  € {row.calc.totalEachEur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </td>
-
-                {/* 15. Total DAP */}
-                <td className="py-2.5 px-3 pr-4 text-right font-mono font-bold tabular-nums text-primary whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-blue-50/20 dark:bg-blue-950/20">
-                  {idx === 0 ? (
-                    <span className="bg-[#0D3A6B] text-white px-2.5 py-1 rounded text-xs font-bold inline-block shadow-2xs tracking-tight">
-                      € {totals.weightedDap.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                  ) : (
-                    <span className="text-[11px] text-muted-foreground font-normal">—</span>
-                  )}
-                </td>
-
-                {/* Delete row action */}
-                {onDeleteRow && (
-                  <td className="py-2.5 px-1 text-center border-b border-slate-300 dark:border-slate-700 bg-slate-50/40 dark:bg-slate-900/40">
-                    {(isSpotRow || rows.length > 1) && (
-                      <button
-                        type="button"
-                        onClick={() => onDeleteRow(row.id)}
-                        className="text-muted-foreground hover:text-destructive p-1 rounded transition-colors"
-                        title={isSpotRow ? "Remove SPOT contract" : "Remove contract split"}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </td>
-                )}
-              </tr>
-              {isSurchargeExpanded && !isSpotRow && (
-                <tr className="bg-blue-50/35 dark:bg-slate-900/70">
-                  <td
-                    colSpan={onDeleteRow ? 16 : 15}
-                    className="py-3 px-4 border-b border-slate-300 dark:border-slate-700"
-                  >
-                    <div className="max-w-xl rounded-lg border border-[#0D3A6B]/20 bg-card p-3 shadow-2xs space-y-2">
-                      <div className="flex items-center justify-between border-b border-border/60 pb-1.5">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#0D3A6B] dark:text-blue-400">
-                          Surcharges Breakdown — {row.contract || row.component}
-                        </span>
+                      ) : (
                         <button
                           type="button"
                           onClick={() => toggleSurchargeRow(row.id)}
-                          className="text-[10.5px] text-muted-foreground hover:text-foreground cursor-pointer"
+                          className="inline-flex items-center justify-end gap-1 w-full text-right text-xs font-mono font-semibold text-[#0D3A6B] dark:text-blue-400 hover:underline cursor-pointer"
+                          title="Click to expand surcharge breakdown"
                         >
-                          Collapse
+                          {isSurchargeExpanded ? (
+                            <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                          ) : (
+                            <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                          )}
+                          <span>
+                            {row.currency === "USD"
+                              ? `$ ${surchargesNum.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                              : `${surchargesNum.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`}
+                          </span>
                         </button>
-                      </div>
-                      {breakdownItems.length === 0 ? (
-                        <div className="text-xs text-muted-foreground py-1">
-                          No individual surcharges applied to this contract (0.00 {curSym}).
-                        </div>
+                      )}
+                    </td>
+
+                    {/* 5. Incoterms (Contract Details — CPT enabled exclusively for Steel Mills) */}
+                    <td
+                      className={`py-2 px-2 text-center font-mono font-semibold text-muted-foreground text-[11px] whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 ${isSpotRow || allowCpt ? "bg-white dark:bg-slate-950" : "bg-slate-50/70 dark:bg-slate-900/50"
+                        }`}
+                    >
+                      {isSpotRow || allowCpt ? (
+                        <select
+                          value={row.contractIncoterm}
+                          onChange={(e) => onUpdateRow(row.id, "contractIncoterm", e.target.value)}
+                          className="h-8 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border border-slate-300 dark:border-slate-700 rounded px-2 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] shadow-2xs cursor-pointer"
+                        >
+                          <option value=""></option>
+                          <option value="CIF">CIF</option>
+                          {allowCpt && <option value="CPT">CPT</option>}
+                          <option value="FOB">FOB</option>
+                          <option value="CFR">CFR</option>
+                          <option value="FCA">FCA</option>
+                          <option value="CIP">CIP</option>
+                          <option value="DAP">DAP</option>
+                          <option value="DDP">DDP</option>
+                          <option value="EXW">EXW</option>
+                        </select>
                       ) : (
-                        <div className="space-y-1">
-                          {breakdownItems.map((item, sIdx) => {
-                            const sym = item.currency === "USD" ? "$" : "€";
-                            return (
-                              <div
-                                key={sIdx}
-                                className="flex items-center justify-between text-xs py-1 border-b border-border/40 last:border-b-0"
-                              >
-                                <span className="text-foreground/90 font-medium">{item.label}</span>
-                                <span className="font-mono font-semibold tabular-nums text-foreground">
-                                  {sym === "$"
-                                    ? `$ ${item.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                                    : `${item.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`}
+                        row.contractIncoterm
+                      )}
+                    </td>
+
+                    {/* 6. Port of Entry */}
+                    <td
+                      className={`py-2 px-2 text-foreground text-xs whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 ${isSpotRow ? "bg-white dark:bg-slate-950" : "bg-slate-50/70 dark:bg-slate-900/50"
+                        }`}
+                      title={row.portOfEntry || undefined}
+                    >
+                      {isSpotRow ? (
+                        <Input
+                          type="text"
+                          placeholder=""
+                          value={row.portOfEntry}
+                          onChange={(e) => onUpdateRow(row.id, "portOfEntry", e.target.value)}
+                          className="h-8 px-2 text-xs bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] w-28 rounded shadow-2xs"
+                        />
+                      ) : (
+                        row.portOfEntry
+                      )}
+                    </td>
+
+                    {/* 7. Exchange Rate (Editable for SPOT and Steel Plates) */}
+                    <td
+                      className={`py-2 px-2 text-right font-mono text-muted-foreground tabular-nums whitespace-nowrap border-r-2 border-b border-slate-400 dark:border-slate-600 ${isSpotRow || editableExchangeRate ? "bg-white dark:bg-slate-950" : "bg-slate-50/70 dark:bg-slate-900/50"
+                        }`}
+                    >
+                      {isSpotRow || editableExchangeRate ? (
+                        <Input
+                          type="number"
+                          step="0.001"
+                          min={0}
+                          value={row.exchangeRate}
+                          onKeyDown={(e) => {
+                            if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
+                          }}
+                          onChange={(e) => handleNumericChange("exchangeRate", e.target.value)}
+                          className="h-8 px-2 text-xs font-mono font-semibold text-right w-20 bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] rounded shadow-2xs"
+                        />
+                      ) : (
+                        fxNum.toFixed(3)
+                      )}
+                    </td>
+
+                    {/* 8. Logistic €/TN or €/Set (Editable unless DAP on Flanges) */}
+                    {(() => {
+                      const isDapLocked =
+                        zeroLogisticOnDap &&
+                        ((row.contractIncoterm || "").toUpperCase() === "DAP" ||
+                          (row.deliveryIncoterm || "").toUpperCase() === "DAP");
+                      return (
+                        <td
+                          className={`py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 ${isDapLocked ? "bg-slate-50/70 dark:bg-slate-900/50" : "bg-white dark:bg-slate-950"
+                            }`}
+                          title={isDapLocked ? "Incoterm DAP: Logistic cost is 0 €/Set" : undefined}
+                        >
+                          <div className="relative flex items-center justify-end">
+                            <span className="absolute left-2 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">€</span>
+                            <Input
+                              type="number"
+                              step="0.01"
+                              min={0}
+                              disabled={isDapLocked}
+                              readOnly={isDapLocked}
+                              value={isDapLocked ? 0 : (row.logisticCost !== undefined && row.logisticCost !== null ? row.logisticCost : "")}
+                              onKeyDown={(e) => {
+                                if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
+                              }}
+                              onChange={(e) => {
+                                if (isDapLocked) return;
+                                handleNumericChange("logisticCost", e.target.value);
+                              }}
+                              className={`h-8 pl-5 pr-2 text-xs font-mono font-semibold text-right w-24 rounded shadow-2xs ${isDapLocked
+                                  ? "bg-slate-100 dark:bg-slate-800/70 text-muted-foreground border-slate-300 dark:border-slate-700 cursor-not-allowed opacity-80"
+                                  : "bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B]"
+                                }`}
+                            />
+                          </div>
+                        </td>
+                      );
+                    })()}
+
+                    {/* 9. Incoterms (Editable Select — CPT strictly for Steel Mills) */}
+                    <td className="py-2 px-2 text-center border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
+                      <select
+                        value={row.deliveryIncoterm}
+                        onChange={(e) => onUpdateRow(row.id, "deliveryIncoterm", e.target.value)}
+                        className="h-8 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border border-slate-300 dark:border-slate-700 rounded px-2 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] shadow-2xs cursor-pointer"
+                      >
+                        {(isSpotRow || row.deliveryIncoterm === "") && <option value=""></option>}
+                        <option value="DAP">DAP</option>
+                        {allowCpt && <option value="CPT">CPT</option>}
+                        <option value="CIP">CIP</option>
+                        <option value="FCA">FCA</option>
+                        <option value="CIF">CIF</option>
+                        <option value="DDP">DDP</option>
+                        <option value="EXW">EXW</option>
+                      </select>
+                    </td>
+
+                    {/* 10. Handling Fee % (Editable) */}
+                    <td className="py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
+                      <div className="relative flex items-center justify-end">
+                        <Input
+                          type="number"
+                          step="0.1"
+                          min={0}
+                          max={100}
+                          value={row.handlingFeePct !== undefined && row.handlingFeePct !== null ? row.handlingFeePct : ""}
+                          onKeyDown={(e) => {
+                            if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
+                          }}
+                          onChange={(e) => handleNumericChange("handlingFeePct", e.target.value)}
+                          className="h-8 pr-5 pl-1.5 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-right w-16 rounded shadow-2xs"
+                        />
+                        <span className="absolute right-1.5 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">%</span>
+                      </div>
+                    </td>
+
+                    {/* 11. Anti Dumping % (Editable) */}
+                    <td className="py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
+                      <div className="relative flex items-center justify-end">
+                        <Input
+                          type="number"
+                          step="0.1"
+                          min={0}
+                          max={100}
+                          value={row.antiDumpingPct !== undefined && row.antiDumpingPct !== null ? row.antiDumpingPct : ""}
+                          onKeyDown={(e) => {
+                            if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
+                          }}
+                          onChange={(e) => handleNumericChange("antiDumpingPct", e.target.value)}
+                          className="h-8 pr-5 pl-1.5 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-right w-16 rounded shadow-2xs"
+                        />
+                        <span className="absolute right-1.5 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">%</span>
+                      </div>
+                    </td>
+
+                    {/* 12. Tariff % (Editable) */}
+                    <td className="py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
+                      <div className="relative flex items-center justify-end">
+                        <Input
+                          type="number"
+                          step="0.1"
+                          min={0}
+                          max={100}
+                          value={row.tariffPct !== undefined && row.tariffPct !== null ? row.tariffPct : ""}
+                          onKeyDown={(e) => {
+                            if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
+                          }}
+                          onChange={(e) => handleNumericChange("tariffPct", e.target.value)}
+                          className="h-8 pr-5 pl-1.5 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-right w-16 rounded shadow-2xs"
+                        />
+                        <span className="absolute right-1.5 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">%</span>
+                      </div>
+                    </td>
+
+                    {/* 13. Quantity (Editable) */}
+                    <td className="py-2 px-2 text-center border-r-2 border-b border-slate-400 dark:border-slate-600 bg-white dark:bg-slate-950">
+                      <Input
+                        type="number"
+                        step={unitLabel === "Tn" ? "1" : "0.1"}
+                        min={0}
+                        value={row.quantity !== undefined && row.quantity !== null ? row.quantity : ""}
+                        onKeyDown={(e) => {
+                          if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
+                        }}
+                        onChange={(e) => handleNumericChange("quantity", e.target.value)}
+                        className="h-8 px-2 text-xs font-mono font-bold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-center w-20 mx-auto rounded shadow-2xs"
+                      />
+                    </td>
+
+                    {/* 14. Total Each */}
+                    <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums text-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/40 dark:bg-slate-900/40">
+                      € {row.calc.totalEachEur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </td>
+
+                    {/* 15. Total DAP */}
+                    <td className="py-2.5 px-3 pr-4 text-right font-mono font-bold tabular-nums text-primary whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-blue-50/20 dark:bg-blue-950/20">
+                      {idx === 0 ? (
+                        <span className="bg-[#0D3A6B] text-white px-2.5 py-1 rounded text-xs font-bold inline-block shadow-2xs tracking-tight">
+                          € {totals.weightedDap.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-muted-foreground font-normal">—</span>
+                      )}
+                    </td>
+
+                    {/* Delete row action */}
+                    {onDeleteRow && (
+                      <td className="py-2.5 px-1 text-center border-b border-slate-300 dark:border-slate-700 bg-slate-50/40 dark:bg-slate-900/40">
+                        {(isSpotRow || rows.length > 1) && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteRow(row.id)}
+                            className="text-muted-foreground hover:text-destructive p-1 rounded transition-colors"
+                            title={isSpotRow ? "Remove SPOT contract" : "Remove contract split"}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                  {isSurchargeExpanded && !isSpotRow && (
+                    <tr className="bg-blue-50/35 dark:bg-slate-900/70">
+                      <td
+                        colSpan={onDeleteRow ? 16 : 15}
+                        className="py-3 px-4 border-b border-slate-300 dark:border-slate-700"
+                      >
+                        <div className="max-w-xl rounded-lg border border-[#0D3A6B]/20 bg-card p-3 shadow-2xs space-y-2">
+                          <div className="flex items-center justify-between border-b border-border/60 pb-1.5">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-[#0D3A6B] dark:text-blue-400">
+                              Surcharges Breakdown — {row.contract || row.component}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => toggleSurchargeRow(row.id)}
+                              className="text-[10.5px] text-muted-foreground hover:text-foreground cursor-pointer"
+                            >
+                              Collapse
+                            </button>
+                          </div>
+                          {breakdownItems.length === 0 ? (
+                            <div className="text-xs text-muted-foreground py-1">
+                              No individual surcharges applied to this contract (0.00 {curSym}).
+                            </div>
+                          ) : (
+                            <div className="space-y-1">
+                              {breakdownItems.map((item, sIdx) => {
+                                const sym = item.currency === "USD" ? "$" : "€";
+                                return (
+                                  <div
+                                    key={sIdx}
+                                    className="flex items-center justify-between text-xs py-1 border-b border-border/40 last:border-b-0"
+                                  >
+                                    <span className="text-foreground/90 font-medium">{item.label}</span>
+                                    <span className="font-mono font-semibold tabular-nums text-foreground">
+                                      {sym === "$"
+                                        ? `$ ${item.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                                        : `${item.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                              <div className="flex items-center justify-between text-xs font-bold pt-1.5 mt-1 border-t border-border text-[#0D3A6B] dark:text-blue-400">
+                                <span>Total Surcharges</span>
+                                <span className="font-mono tabular-nums">
+                                  {curSym === "$"
+                                    ? `$ ${breakdownSum.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                                    : `${breakdownSum.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`}
                                 </span>
                               </div>
-                            );
-                          })}
-                          <div className="flex items-center justify-between text-xs font-bold pt-1.5 mt-1 border-t border-border text-[#0D3A6B] dark:text-blue-400">
-                            <span>Total Surcharges</span>
-                            <span className="font-mono tabular-nums">
-                              {curSym === "$"
-                                ? `$ ${breakdownSum.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                                : `${breakdownSum.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`}
-                            </span>
-                          </div>
+                            </div>
+                          )}
                         </div>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              )}
-              </Fragment>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
               );
             })}
           </tbody>
@@ -1195,6 +1192,9 @@ function PortalQuotePage() {
   const [extensionDays, setExtensionDays] = useState<string>("7");
   const [extensionReason, setExtensionReason] = useState<string>("");
   const [isRequestingExtension, setIsRequestingExtension] = useState<boolean>(false);
+  const [proposedSchedule, setProposedSchedule] = useState<SupplierScheduleProposal | null>(
+    () => (data?.rfq?.proposedSchedule as SupplierScheduleProposal | null) ?? null,
+  );
   const [extensionRequestedLocal, setExtensionRequestedLocal] = useState<boolean>(
     () => data?.rfq?.extensionRequestStatus === "pending"
   );
@@ -1209,7 +1209,7 @@ function PortalQuotePage() {
     1,
     Math.round(
       (Number(data?.rfq?.grossSteelTonnage || data?.rfq?.steelTonnage) || initialTotalWtg * 250) /
-        initialTotalWtg
+      initialTotalWtg
     )
   );
 
@@ -1280,24 +1280,24 @@ function PortalQuotePage() {
       data?.rfq?.doorFramesContracts,
       data?.rfq?.doorFramesContract
         ? [
-            {
-              id: "door-1",
-              component: "Door Frame",
-              contract: data.rfq.doorFramesContract,
-              baselinePrice: 3000,
-              currency: "EUR",
-              surcharges: 0,
-              contractIncoterm: "DAP",
-              portOfEntry: "Workshop",
-              exchangeRate: 1,
-              logisticCost: 0,
-              deliveryIncoterm: "DAP",
-              handlingFeePct: 3,
-              antiDumpingPct: 0,
-              tariffPct: 0,
-              quantity: 1,
-            },
-          ]
+          {
+            id: "door-1",
+            component: "Door Frame",
+            contract: data.rfq.doorFramesContract,
+            baselinePrice: 3000,
+            currency: "EUR",
+            surcharges: 0,
+            contractIncoterm: "DAP",
+            portOfEntry: "Workshop",
+            exchangeRate: 1,
+            logisticCost: 0,
+            deliveryIncoterm: "DAP",
+            handlingFeePct: 3,
+            antiDumpingPct: 0,
+            tariffPct: 0,
+            quantity: 1,
+          },
+        ]
         : []
     )
   );
@@ -1736,24 +1736,24 @@ function PortalQuotePage() {
   const buildDefaultDoorFramesForModel = (): MatrixRowData[] =>
     data?.rfq?.doorFramesContract
       ? [
-          {
-            id: "door-1",
-            component: "Door Frame",
-            contract: data.rfq.doorFramesContract,
-            baselinePrice: 3000,
-            currency: "EUR",
-            surcharges: 0,
-            contractIncoterm: "DAP",
-            portOfEntry: "Workshop",
-            exchangeRate: 1,
-            logisticCost: 0,
-            deliveryIncoterm: "DAP",
-            handlingFeePct: 3,
-            antiDumpingPct: 0,
-            tariffPct: 0,
-            quantity: 1,
-          },
-        ]
+        {
+          id: "door-1",
+          component: "Door Frame",
+          contract: data.rfq.doorFramesContract,
+          baselinePrice: 3000,
+          currency: "EUR",
+          surcharges: 0,
+          contractIncoterm: "DAP",
+          portOfEntry: "Workshop",
+          exchangeRate: 1,
+          logisticCost: 0,
+          deliveryIncoterm: "DAP",
+          handlingFeePct: 3,
+          antiDumpingPct: 0,
+          tariffPct: 0,
+          quantity: 1,
+        },
+      ]
       : [];
 
   const buildDefaultFormStateForModel = (
@@ -1788,11 +1788,11 @@ function PortalQuotePage() {
       otherConversionLines:
         Array.isArray(saved?.otherConversionLines) && saved.otherConversionLines.length > 0
           ? saved.otherConversionLines.map((ol, idx) => ({
-              id: ol.id || `other-${modelSpec.key}-${idx}`,
-              description: ol.description || "",
-              cost: Number(ol.cost) || 0,
-              comments: ol.comments || "",
-            }))
+            id: ol.id || `other-${modelSpec.key}-${idx}`,
+            description: ol.description || "",
+            cost: Number(ol.cost) || 0,
+            comments: ol.comments || "",
+          }))
           : [{ id: `other-${modelSpec.key}-1`, description: "", cost: 0, comments: "" }],
       grossSteel: defaultGrossTotal,
       grossInput: String(defaultGrossTotal),
@@ -1977,7 +1977,7 @@ function PortalQuotePage() {
   const collapseAllConversionCategories = () => {
     setExpandedConversionCategories({});
   };
-  
+
   const draftStorageKey = search.token ? `vega_rfq_draft_${search.token}` : null;
 
   useEffect(() => {
@@ -2113,10 +2113,10 @@ function PortalQuotePage() {
                     doorFramesMatrix: normalizeLocalMatrix(ms.doorFramesMatrix) || ms.doorFramesMatrix,
                     internalsMatrix: Array.isArray(ms.internalsMatrix)
                       ? ms.internalsMatrix
-                          .filter(
-                            (r) => !/anchor\s*cage/i.test(String(r?.component || "")) && r?.id !== "int-anchor-cage"
-                          )
-                          .map((r) => ({ ...r, subComponents: [] }))
+                        .filter(
+                          (r) => !/anchor\s*cage/i.test(String(r?.component || "")) && r?.id !== "int-anchor-cage"
+                        )
+                        .map((r) => ({ ...r, subComponents: [] }))
                       : ms.internalsMatrix,
                   };
                 }
@@ -2254,7 +2254,7 @@ function PortalQuotePage() {
       </div>
     );
   }
-  
+
   if (success) {
     const handleDownloadReceiptPdf = () => {
       if (!submitReceipt?.pdfBase64) return;
@@ -2720,6 +2720,7 @@ function PortalQuotePage() {
           conversionTargetCurrency,
           conversionExchangeRate: effectiveConversionFx,
           submittedCopyEmail: submittedCopyEmail.trim() || undefined,
+          proposedSchedule,
           steelContracts: serializeMatrixForDb(steelMatrix),
           flangesContracts: serializeMatrixForDb(flangesMatrix),
           doorFramesContracts: serializeMatrixForDb(doorFramesMatrix),
@@ -2871,16 +2872,16 @@ function PortalQuotePage() {
         ...standardUpdates,
         ...(baseOtherItem && dynamicOtherUpdates.length === 0
           ? [
-              {
-                id: baseOtherItem.id,
-                name: baseOtherItem.name,
-                category: "Others",
-                localCost: 0,
-                cost: 0,
-                comments: "",
-                isDynamicOther: false,
-              },
-            ]
+            {
+              id: baseOtherItem.id,
+              name: baseOtherItem.name,
+              category: "Others",
+              localCost: 0,
+              cost: 0,
+              comments: "",
+              isDynamicOther: false,
+            },
+          ]
           : []),
         ...dynamicOtherUpdates,
       ];
@@ -2896,6 +2897,17 @@ function PortalQuotePage() {
         ? Object.values(serializedModelQuotes).reduce((sum, mq) => sum + (Number(mq.totalModelEur) || 0), 0)
         : (directProcurementPerTowerEur + costPerTower) * totalWTG;
       const grandPerTowerEur = totalWTG > 0 ? grandProjectEur / totalWTG : directProcurementPerTowerEur + costPerTower;
+
+      if (proposedSchedule?.status === "proposed") {
+        const schedCheck = validateScheduleProposal(proposedSchedule);
+        if (!schedCheck.valid) {
+          toast.error("Please fix your proposed production schedule", {
+            description: schedCheck.error,
+          });
+          setIsSubmitting(false);
+          return;
+        }
+      }
 
       const receipt = await submitQuoteByToken({
         data: {
@@ -2923,6 +2935,7 @@ function PortalQuotePage() {
           conversionTargetCurrency,
           conversionExchangeRate: effectiveConversionFx,
           submittedCopyEmail: submittedCopyEmail.trim() || undefined,
+          proposedSchedule,
           steelContracts: serializeMatrixForDb(steelMatrix),
           flangesContracts: serializeMatrixForDb(flangesMatrix),
           doorFramesContracts: serializeMatrixForDb(doorFramesMatrix),
@@ -2998,23 +3011,23 @@ function PortalQuotePage() {
   const steelAllocations: Array<any> = Array.isArray(rfq?.steelContracts) && rfq.steelContracts.length > 0
     ? rfq.steelContracts
     : [
-        {
-          id: "primary-steel",
-          supplierName: rfq?.steelProvider || "Ilsenburger",
-          contractId: rfq?.steelContract || "65568ed5-c758-47a1-bd1a-e513e638aba7",
-          allocatedQty: netSteel,
-          portOfEntry: rfq?.steelPortOfEntry || "Rotterdam / Bilbao Port",
-          logisticCost: Number(rfq?.steelLogisticCost ?? 200),
-          incoterm: rfq?.steelIncoterm || "CIP",
-          handlingFeeRate: Number(rfq?.steelHandlingFeeRate ?? 0.02),
-          antiDumping: Number(rfq?.steelAntiDumping ?? 0),
-        },
-      ];
+      {
+        id: "primary-steel",
+        supplierName: rfq?.steelProvider || "Ilsenburger",
+        contractId: rfq?.steelContract || "65568ed5-c758-47a1-bd1a-e513e638aba7",
+        allocatedQty: netSteel,
+        portOfEntry: rfq?.steelPortOfEntry || "Rotterdam / Bilbao Port",
+        logisticCost: Number(rfq?.steelLogisticCost ?? 200),
+        incoterm: rfq?.steelIncoterm || "CIP",
+        handlingFeeRate: Number(rfq?.steelHandlingFeeRate ?? 0.02),
+        antiDumping: Number(rfq?.steelAntiDumping ?? 0),
+      },
+    ];
   const primarySteelContractDetails = (steelContractsDB || []).find(
     (c: any) => c.id === steelAllocations[0]?.contractId || c.contractName === steelAllocations[0]?.contractId || (steelAllocations[0]?.supplierName && c.supplierName === steelAllocations[0]?.supplierName)
   ) || (steelContractsDB?.[0]);
   const primaryBaseRate = Number(primarySteelContractDetails?.currencies?.find((p: any) => !p.type || p.type === "Base Price")?.basePrice ?? primarySteelContractDetails?.currencies?.[0]?.basePrice ?? 900);
-  
+
   const steelSurchargeBreakdownMap = useMemo<Record<string, SurchargeBreakdownItem[]>>(() => {
     const map: Record<string, SurchargeBreakdownItem[]> = {};
     for (const sc of steelContractsDB || []) {
@@ -3060,14 +3073,14 @@ function PortalQuotePage() {
   const flangesAllocations: Array<any> = Array.isArray(rfq?.flangesContracts) && rfq.flangesContracts.length > 0
     ? rfq.flangesContracts
     : [
-        {
-          id: "primary-flanges",
-          supplierName: rfq?.flangesProvider || "Wuxi Paike New Materials Technology Co., Ltd",
-          contractId: rfq?.flangesContract || "dcea65a7-f702-4c66-a16d-5b2c10c641bc",
-          allocatedQty: totalWTG,
-        },
-      ];
-  
+      {
+        id: "primary-flanges",
+        supplierName: rfq?.flangesProvider || "Wuxi Paike New Materials Technology Co., Ltd",
+        contractId: rfq?.flangesContract || "dcea65a7-f702-4c66-a16d-5b2c10c641bc",
+        allocatedQty: totalWTG,
+      },
+    ];
+
   const flangesMatrixSummary = useMemo(() => {
     let totalQty = 0;
     let totalLanded = 0;
@@ -3087,13 +3100,13 @@ function PortalQuotePage() {
   const doorFramesAllocations: Array<any> = Array.isArray(rfq?.doorFramesContracts) && rfq.doorFramesContracts.length > 0
     ? rfq.doorFramesContracts
     : [
-        {
-          id: "primary-doorframes",
-          supplierName: rfq?.doorFramesProvider || "Mock Door Frames Supplier",
-          contractId: rfq?.doorFramesContract || "8cc7d608-c067-4915-92a9-be4b01b90125",
-          allocatedQty: totalWTG,
-        },
-      ];
+      {
+        id: "primary-doorframes",
+        supplierName: rfq?.doorFramesProvider || "Mock Door Frames Supplier",
+        contractId: rfq?.doorFramesContract || "8cc7d608-c067-4915-92a9-be4b01b90125",
+        allocatedQty: totalWTG,
+      },
+    ];
 
   const doorFramesMatrixSummary = useMemo(() => {
     let totalQty = 0;
@@ -3249,13 +3262,13 @@ function PortalQuotePage() {
   const internalsAllocations: Array<any> = Array.isArray(rfq?.internalsContracts) && rfq.internalsContracts.length > 0
     ? rfq.internalsContracts
     : [
-        {
-          id: "primary-internals",
-          supplierName: rfq?.internalsProvider || "Lynxeo",
-          contractId: rfq?.internalsContract || "CTR-2027-LYNXEO-01",
-          allocatedQty: totalWTG,
-        },
-      ];
+      {
+        id: "primary-internals",
+        supplierName: rfq?.internalsProvider || "Lynxeo",
+        contractId: rfq?.internalsContract || "CTR-2027-LYNXEO-01",
+        allocatedQty: totalWTG,
+      },
+    ];
 
   const internalsMfrComponents = useMemo(() => {
     const fromBom = (bomItems || []).filter(
@@ -3376,8 +3389,8 @@ function PortalQuotePage() {
             </div>
           </div>
         )}
-        {/* Project Information - 6 Executive KPI Blocks (including Supplier ERP Reference next to Offer ID) */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        {/* Project Information - 5 Executive KPI Blocks (including Supplier ERP Reference next to Offer ID) */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           {/* 1. Offer ID */}
           <div className="bg-card rounded-xl border border-border/70 p-3.5 shadow-xs flex flex-col justify-between">
             <span className="text-[10.5px] uppercase font-semibold text-muted-foreground tracking-wider block">
@@ -3434,22 +3447,7 @@ function PortalQuotePage() {
             </div>
           </div>
 
-          {/* 4. Milestone */}
-          <div className="bg-card rounded-xl border border-border/70 p-3.5 shadow-xs flex flex-col justify-between">
-            <span className="text-[10.5px] uppercase font-semibold text-muted-foreground tracking-wider block">
-              Milestone
-            </span>
-            <div className="mt-1.5">
-              <span className="font-semibold text-sm text-foreground block truncate">
-                {data.planningSchedule?.milestone || "M1 - Quotation"}
-              </span>
-              <span className="text-[10px] text-primary font-medium block mt-0.5">
-                Single-Tower Entry
-              </span>
-            </div>
-          </div>
-
-          {/* 5. Tower Type */}
+          {/* 4. Tower Type */}
           <div className="bg-card rounded-xl border border-border/70 p-3.5 shadow-xs flex flex-col justify-between">
             <span className="text-[10.5px] uppercase font-semibold text-muted-foreground tracking-wider block">
               Tower Type
@@ -3498,11 +3496,10 @@ function PortalQuotePage() {
           const hasAnyDrawing = hasIec || hasDibt;
           return (
             <div
-              className={`rounded-xl border px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs ${
-                hasAnyDrawing
+              className={`rounded-xl border px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs ${hasAnyDrawing
                   ? "bg-card border-border/80"
                   : "bg-amber-50/70 dark:bg-amber-950/20 border-amber-500/35"
-              }`}
+                }`}
             >
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
                 <div className="flex items-center gap-1.5 font-semibold text-foreground">
@@ -3559,6 +3556,12 @@ function PortalQuotePage() {
           towerModel={rfq.model}
           activeTowerModel={isMultiModel ? activeModelSpec.modelName : null}
           onSelectTowerModel={isMultiModel ? handleSwitchModel : undefined}
+          editable={rfq.status !== "Cotizado" && rfq.status !== "Adjudicado"}
+          proposal={proposedSchedule}
+          onProposalChange={(next) => {
+            setIsDirty(true);
+            setProposedSchedule(next);
+          }}
         />
 
         {/* General Single-Tower Quotation Notice */}
@@ -3585,22 +3588,20 @@ function PortalQuotePage() {
                   key={m.key}
                   type="button"
                   onClick={() => handleSwitchModel(m.key)}
-                  className={`px-3.5 py-1.5 rounded-lg border text-xs font-bold whitespace-nowrap transition-all cursor-pointer flex items-center gap-2 ${
-                    isActive
+                  className={`px-3.5 py-1.5 rounded-lg border text-xs font-bold whitespace-nowrap transition-all cursor-pointer flex items-center gap-2 ${isActive
                       ? "bg-[#0D3A6B] text-white border-[#0D3A6B] shadow-xs"
                       : "bg-card hover:bg-muted/50 text-foreground border-border/80"
-                  }`}
+                    }`}
                   title={m.modelName}
                 >
                   <span>{m.shortLabel}</span>
                   <span
-                    className={`font-mono text-[10px] font-medium px-1.5 py-0.5 rounded ${
-                      isActive
+                    className={`font-mono text-[10px] font-medium px-1.5 py-0.5 rounded ${isActive
                         ? "bg-white/15 text-blue-100"
                         : tabDrw
                           ? "bg-muted text-muted-foreground"
                           : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                    }`}
+                      }`}
                   >
                     {tabDrw || "TBD"}
                   </span>
@@ -3662,16 +3663,22 @@ function PortalQuotePage() {
                 <div className="bg-card rounded-xl border border-border/70 p-3 shadow-xs">
                   <div className="flex flex-col sm:flex-row items-center justify-start gap-3 sm:gap-4 flex-wrap">
                     {/* Left: Net Weight */}
-                    <div className="bg-muted/30 rounded-lg py-2 px-3.5 border border-border/50 min-w-[190px]">
+                    <div className="bg-muted/30 rounded-lg py-2 px-3.5 border border-border/50 min-w-[210px]">
                       <div className="flex items-center justify-between gap-3">
                         <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                          Net Steel Weight
+                          Net Steel Weight ({activeModelQty > 1 ? `${activeModelQty} WTG Total` : "1 Tower"})
                         </span>
-                        <span className="text-[9.5px] text-muted-foreground/80">Nordex</span>
+                        <span className="text-[9.5px] text-muted-foreground/80">Nordex MTF</span>
                       </div>
                       <div className="font-mono font-bold text-base text-foreground mt-0.5">
-                        {netSteel.toLocaleString()} <span className="text-xs font-sans font-normal text-muted-foreground">t Net</span>
+                        {netSteel.toLocaleString(undefined, { maximumFractionDigits: 1 })}{" "}
+                        <span className="text-xs font-sans font-normal text-muted-foreground">t Net</span>
                       </div>
+                      {activeModelQty > 1 && netSteel > 0 && (
+                        <div className="text-[10.5px] text-muted-foreground font-mono mt-0.5">
+                          Per tower: {(netSteel / activeModelQty).toLocaleString(undefined, { maximumFractionDigits: 1 })} t Net
+                        </div>
+                      )}
                     </div>
 
                     {/* Middle: Scrap Flow Connector */}
@@ -3695,7 +3702,7 @@ function PortalQuotePage() {
                     <div className="bg-primary/5 rounded-lg py-2 px-3.5 border border-primary/25 min-w-[260px]">
                       <div className="flex items-center justify-between gap-3">
                         <span className="text-[10px] font-semibold uppercase tracking-wider text-primary">
-                          Gross Steel Required
+                          Gross Steel Required ({activeModelQty > 1 ? `${activeModelQty} WTG Total` : "1 Tower"})
                         </span>
                         <span className="text-[9.5px] text-primary/80">Tower manufacturer</span>
                       </div>
@@ -3711,11 +3718,10 @@ function PortalQuotePage() {
                             onKeyDown={(e) => {
                               if (e.key === "-" || e.key === "e") e.preventDefault();
                             }}
-                            className={`h-7.5 w-24 font-mono font-bold text-sm bg-background px-2 transition-colors ${
-                              isGrossBelowMin
+                            className={`h-7.5 w-24 font-mono font-bold text-sm bg-background px-2 transition-colors ${isGrossBelowMin
                                 ? "text-amber-600 border-amber-500 focus:border-amber-600 focus:ring-1 focus:ring-amber-500"
                                 : "text-primary border-primary/40 focus:border-primary"
-                            }`}
+                              }`}
                           />
                           <span className="font-mono font-bold text-xs text-primary">t Gross</span>
                         </div>
@@ -3730,6 +3736,11 @@ function PortalQuotePage() {
                           </button>
                         )}
                       </div>
+                      {activeModelQty > 1 && effectiveGross > 0 && (
+                        <div className="text-[10.5px] text-primary/80 font-mono mt-1">
+                          Per tower: {(effectiveGross / activeModelQty).toLocaleString(undefined, { maximumFractionDigits: 1 })} t Gross
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -3873,9 +3884,9 @@ function PortalQuotePage() {
                       <thead className="bg-[#0D3A6B] text-white">
                         {/* Column Headers */}
                         <tr className="border-b border-[#0A2E55] text-[10.5px] font-bold uppercase tracking-wider text-white">
-                          {/* Nordex 4 columns (Fix Nordex) */}
+                          {/* Nordex 4 columns (Fix Nordex — Price List driven, no Contract column) */}
+                          <th className="py-3 px-3 text-left whitespace-nowrap !text-white border-r border-white/20">Supplier</th>
                           <th className="py-3 px-3 text-left whitespace-nowrap !text-white border-r border-white/20">Component</th>
-                          <th className="py-3 px-2.5 whitespace-nowrap !text-white border-r border-white/20">Contract</th>
                           <th className="py-3 px-2.5 text-right whitespace-nowrap !text-white border-r border-white/20">Price</th>
                           <th className="py-3 px-2 text-center whitespace-nowrap !text-white border-r-2 border-white/40">Incoterms</th>
 
@@ -3918,9 +3929,13 @@ function PortalQuotePage() {
                       </thead>
                       <tbody>
                         {internalsMatrixSummary.calculatedRows.map((row) => {
+                          const cleanSupplier = formatCleanInternalsSupplierName(row.contract);
                           if (row.notRequired) {
                             return (
                               <tr key={row.id} className="bg-slate-100/80 dark:bg-slate-900/70 opacity-85">
+                                <td className="py-2.5 px-3 text-xs text-muted-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700">
+                                  —
+                                </td>
                                 <td className="py-2.5 px-3 font-semibold text-muted-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700">
                                   <div className="flex items-center gap-2">
                                     <span>{row.component}</span>
@@ -3945,195 +3960,194 @@ function PortalQuotePage() {
                             );
                           }
                           return (
-                          <Fragment key={row.id}>
-                          <tr className="hover:bg-blue-50/20 dark:hover:bg-slate-900/60 transition-colors">
-                            {/* 1. Component with subSpecs */}
-                            <td className="py-2.5 px-3 font-semibold text-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 align-top">
-                              <div className="font-semibold text-foreground flex items-center justify-between gap-2">
-                                <span>{row.component}</span>
-                              </div>
-                              {row.subSpecs && row.subSpecs.length > 0 && (
-                                <div className="mt-1 space-y-0.5 pl-2 border-l-2 border-[#0D3A6B]/30">
-                                  {row.subSpecs.map((spec, sIdx) => (
-                                    <div key={sIdx} className="text-[10px] text-muted-foreground flex items-center gap-1.5 font-normal">
-                                      <span className="text-slate-500 font-mono">• {spec.label}:</span>
-                                      <span className="font-semibold text-foreground/80">{spec.value}</span>
+                            <Fragment key={row.id}>
+                              <tr className="hover:bg-blue-50/20 dark:hover:bg-slate-900/60 transition-colors">
+                                {/* 1. Supplier (Clean name from Internals Price List) */}
+                                <td className="py-2.5 px-3 font-semibold text-[11.5px] text-[#0D3A6B] dark:text-blue-400 whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 align-top">
+                                  {cleanSupplier}
+                                </td>
+
+                                {/* 2. Component with subSpecs */}
+                                <td className="py-2.5 px-3 font-semibold text-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 align-top">
+                                  <div className="font-semibold text-foreground flex items-center justify-between gap-2">
+                                    <span>{row.component}</span>
+                                  </div>
+                                  {row.subSpecs && row.subSpecs.length > 0 && (
+                                    <div className="mt-1 space-y-0.5 pl-2 border-l-2 border-[#0D3A6B]/30">
+                                      {row.subSpecs.map((spec, sIdx) => (
+                                        <div key={sIdx} className="text-[10px] text-muted-foreground flex items-center gap-1.5 font-normal">
+                                          <span className="text-slate-500 font-mono">• {spec.label}:</span>
+                                          <span className="font-semibold text-foreground/80">{spec.value}</span>
+                                        </div>
+                                      ))}
                                     </div>
-                                  ))}
-                                </div>
-                              )}
-                            </td>
+                                  )}
+                                </td>
 
-                            {/* 2. Contract */}
-                            <td className="py-2.5 px-2.5 font-mono text-[11px] font-semibold text-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 align-top">
-                              {row.contract}
-                            </td>
+                                {/* 3. Baseline Price */}
+                                <td className="py-2.5 px-2.5 text-right font-mono font-medium tabular-nums text-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 align-top">
+                                  {row.baselinePrice > 0 ? `€ ${row.baselinePrice.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "—"}
+                                </td>
 
-                            {/* 3. Baseline Price */}
-                            <td className="py-2.5 px-2.5 text-right font-mono font-medium tabular-nums text-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 align-top">
-                              {row.baselinePrice > 0 ? `€ ${row.baselinePrice.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "—"}
-                            </td>
+                                {/* 4. Incoterms */}
+                                <td className="py-2.5 px-2 text-center font-mono font-semibold text-muted-foreground text-[11px] whitespace-nowrap border-r-2 border-b border-slate-400 dark:border-slate-600 bg-slate-50/70 dark:bg-slate-900/50 align-top">
+                                  {row.contractIncoterm}
+                                </td>
 
-                            {/* 4. Incoterms */}
-                            <td className="py-2.5 px-2 text-center font-mono font-semibold text-muted-foreground text-[11px] whitespace-nowrap border-r-2 border-b border-slate-400 dark:border-slate-600 bg-slate-50/70 dark:bg-slate-900/50 align-top">
-                              {row.contractIncoterm}
-                            </td>
+                                {/* 5. Exchange Rate (Editable) */}
+                                <td className="py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 align-top">
+                                  <Input
+                                    type="number"
+                                    step="0.001"
+                                    min={0}
+                                    value={row.exchangeRate}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
+                                    }}
+                                    onChange={(e) => updateInternalsRow(row.id, "exchangeRate", Math.max(0, parseFloat(e.target.value) || 0))}
+                                    className="h-8 px-2 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-right w-20 rounded shadow-2xs"
+                                  />
+                                </td>
 
-                            {/* 5. Exchange Rate (Editable) */}
-                            <td className="py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 align-top">
-                              <Input
-                                type="number"
-                                step="0.001"
-                                min={0}
-                                value={row.exchangeRate}
-                                onKeyDown={(e) => {
-                                  if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
-                                }}
-                                onChange={(e) => updateInternalsRow(row.id, "exchangeRate", Math.max(0, parseFloat(e.target.value) || 0))}
-                                className="h-8 px-2 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-right w-20 rounded shadow-2xs"
-                              />
-                            </td>
+                                {/* 6. Logistic Cost (Locked for Tower Manufacturer) */}
+                                <td
+                                  className="py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 align-top"
+                                  title="Logistic cost defined by Nordex Internals Logistics Agreements (read-only)"
+                                >
+                                  <div className="relative flex items-center justify-end">
+                                    <span className="absolute left-2 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">€</span>
+                                    <Input
+                                      type="number"
+                                      step="0.01"
+                                      min={0}
+                                      disabled
+                                      readOnly
+                                      value={row.logisticCost !== undefined && row.logisticCost !== null ? row.logisticCost : 0}
+                                      className="h-8 pl-5 pr-2 text-xs font-mono font-semibold bg-slate-100 dark:bg-slate-800/70 text-muted-foreground border-slate-300 dark:border-slate-700 text-right w-24 rounded shadow-2xs cursor-not-allowed opacity-80"
+                                    />
+                                  </div>
+                                </td>
 
-                            {/* 6. Logistic Cost (Locked for Tower Manufacturer) */}
-                            <td
-                              className="py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 align-top"
-                              title="Logistic cost defined by Nordex Internals contracts (read-only)"
-                            >
-                              <div className="relative flex items-center justify-end">
-                                <span className="absolute left-2 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">€</span>
-                                <Input
-                                  type="number"
-                                  step="0.01"
-                                  min={0}
-                                  disabled
-                                  readOnly
-                                  value={row.logisticCost !== undefined && row.logisticCost !== null ? row.logisticCost : 0}
-                                  className="h-8 pl-5 pr-2 text-xs font-mono font-semibold bg-slate-100 dark:bg-slate-800/70 text-muted-foreground border-slate-300 dark:border-slate-700 text-right w-24 rounded shadow-2xs cursor-not-allowed opacity-80"
-                                />
-                              </div>
-                            </td>
+                                {/* 7. Delivery Incoterms (Editable Select) */}
+                                <td className="py-2 px-2 text-center border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 align-top">
+                                  <select
+                                    value={row.deliveryIncoterm}
+                                    onChange={(e) => updateInternalsRow(row.id, "deliveryIncoterm", e.target.value)}
+                                    className="h-8 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border border-slate-300 dark:border-slate-700 rounded px-2 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] shadow-2xs cursor-pointer"
+                                  >
+                                    <option value="DAP">DAP</option>
+                                    <option value="CIP">CIP</option>
+                                    <option value="FCA">FCA</option>
+                                    <option value="CIF">CIF</option>
+                                    <option value="DDP">DDP</option>
+                                    <option value="EXW">EXW</option>
+                                  </select>
+                                </td>
 
-                            {/* 7. Delivery Incoterms (Editable Select) */}
-                            <td className="py-2 px-2 text-center border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 align-top">
-                              <select
-                                value={row.deliveryIncoterm}
-                                onChange={(e) => updateInternalsRow(row.id, "deliveryIncoterm", e.target.value)}
-                                className="h-8 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border border-slate-300 dark:border-slate-700 rounded px-2 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] shadow-2xs cursor-pointer"
-                              >
-                                <option value="DAP">DAP</option>
-                                <option value="CIP">CIP</option>
-                                <option value="FCA">FCA</option>
-                                <option value="CIF">CIF</option>
-                                <option value="DDP">DDP</option>
-                                <option value="EXW">EXW</option>
-                              </select>
-                            </td>
+                                {/* 8. Handling Fee % (Editable) */}
+                                <td className="py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 align-top">
+                                  <div className="relative flex items-center justify-end">
+                                    <Input
+                                      type="number"
+                                      step="0.1"
+                                      min={0}
+                                      max={100}
+                                      value={row.handlingFeePct !== undefined && row.handlingFeePct !== null ? row.handlingFeePct : ""}
+                                      onKeyDown={(e) => {
+                                        if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
+                                      }}
+                                      onChange={(e) => updateInternalsRow(row.id, "handlingFeePct", Math.max(0, parseFloat(e.target.value) || 0))}
+                                      className="h-8 pr-5 pl-1.5 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-right w-16 rounded shadow-2xs"
+                                    />
+                                    <span className="absolute right-1.5 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">%</span>
+                                  </div>
+                                </td>
 
-                            {/* 8. Handling Fee % (Editable) */}
-                            <td className="py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 align-top">
-                              <div className="relative flex items-center justify-end">
-                                <Input
-                                  type="number"
-                                  step="0.1"
-                                  min={0}
-                                  max={100}
-                                  value={row.handlingFeePct !== undefined && row.handlingFeePct !== null ? row.handlingFeePct : ""}
-                                  onKeyDown={(e) => {
-                                    if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
-                                  }}
-                                  onChange={(e) => updateInternalsRow(row.id, "handlingFeePct", Math.max(0, parseFloat(e.target.value) || 0))}
-                                  className="h-8 pr-5 pl-1.5 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-right w-16 rounded shadow-2xs"
-                                />
-                                <span className="absolute right-1.5 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">%</span>
-                              </div>
-                            </td>
+                                {/* 9. Anti Dumping % (Editable) */}
+                                <td className="py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 align-top">
+                                  <div className="relative flex items-center justify-end">
+                                    <Input
+                                      type="number"
+                                      step="0.1"
+                                      min={0}
+                                      max={100}
+                                      value={row.antiDumpingPct !== undefined && row.antiDumpingPct !== null ? row.antiDumpingPct : ""}
+                                      onKeyDown={(e) => {
+                                        if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
+                                      }}
+                                      onChange={(e) => updateInternalsRow(row.id, "antiDumpingPct", Math.max(0, parseFloat(e.target.value) || 0))}
+                                      className="h-8 pr-5 pl-1.5 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-right w-16 rounded shadow-2xs"
+                                    />
+                                    <span className="absolute right-1.5 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">%</span>
+                                  </div>
+                                </td>
 
-                            {/* 9. Anti Dumping % (Editable) */}
-                            <td className="py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 align-top">
-                              <div className="relative flex items-center justify-end">
-                                <Input
-                                  type="number"
-                                  step="0.1"
-                                  min={0}
-                                  max={100}
-                                  value={row.antiDumpingPct !== undefined && row.antiDumpingPct !== null ? row.antiDumpingPct : ""}
-                                  onKeyDown={(e) => {
-                                    if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
-                                  }}
-                                  onChange={(e) => updateInternalsRow(row.id, "antiDumpingPct", Math.max(0, parseFloat(e.target.value) || 0))}
-                                  className="h-8 pr-5 pl-1.5 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-right w-16 rounded shadow-2xs"
-                                />
-                                <span className="absolute right-1.5 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">%</span>
-                              </div>
-                            </td>
+                                {/* 10. Tariff % (Editable) */}
+                                <td className="py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 align-top">
+                                  <div className="relative flex items-center justify-end">
+                                    <Input
+                                      type="number"
+                                      step="0.1"
+                                      min={0}
+                                      max={100}
+                                      value={row.tariffPct !== undefined && row.tariffPct !== null ? row.tariffPct : ""}
+                                      onKeyDown={(e) => {
+                                        if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
+                                      }}
+                                      onChange={(e) => updateInternalsRow(row.id, "tariffPct", Math.max(0, parseFloat(e.target.value) || 0))}
+                                      className="h-8 pr-5 pl-1.5 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-right w-16 rounded shadow-2xs"
+                                    />
+                                    <span className="absolute right-1.5 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">%</span>
+                                  </div>
+                                </td>
 
-                            {/* 10. Tariff % (Editable) */}
-                            <td className="py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 align-top">
-                              <div className="relative flex items-center justify-end">
-                                <Input
-                                  type="number"
-                                  step="0.1"
-                                  min={0}
-                                  max={100}
-                                  value={row.tariffPct !== undefined && row.tariffPct !== null ? row.tariffPct : ""}
-                                  onKeyDown={(e) => {
-                                    if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
-                                  }}
-                                  onChange={(e) => updateInternalsRow(row.id, "tariffPct", Math.max(0, parseFloat(e.target.value) || 0))}
-                                  className="h-8 pr-5 pl-1.5 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-right w-16 rounded shadow-2xs"
-                                />
-                                <span className="absolute right-1.5 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">%</span>
-                              </div>
-                            </td>
+                                {/* 11. Quantity per Tower (Locked at 1 WTG) */}
+                                <td
+                                  className="py-2 px-2 text-center border-r-2 border-b border-slate-400 dark:border-slate-600 bg-slate-50/70 dark:bg-slate-900/50 align-top"
+                                  title="Single-tower scope (1 set per WTG — automatically multiplied by project tower quantity)"
+                                >
+                                  <Input
+                                    type="number"
+                                    step="1"
+                                    min={0}
+                                    disabled
+                                    readOnly
+                                    value={row.quantity !== undefined && row.quantity !== null ? row.quantity : 1}
+                                    className="h-8 px-2 text-xs font-mono font-bold bg-slate-100 dark:bg-slate-800/70 text-muted-foreground border-slate-300 dark:border-slate-700 text-center w-16 mx-auto rounded shadow-2xs cursor-not-allowed opacity-80"
+                                  />
+                                </td>
 
-                            {/* 11. Quantity per Tower (Locked at 1 WTG) */}
-                            <td
-                              className="py-2 px-2 text-center border-r-2 border-b border-slate-400 dark:border-slate-600 bg-slate-50/70 dark:bg-slate-900/50 align-top"
-                              title="Single-tower scope (1 set per WTG — automatically multiplied by project tower quantity)"
-                            >
-                              <Input
-                                type="number"
-                                step="1"
-                                min={0}
-                                disabled
-                                readOnly
-                                value={row.quantity !== undefined && row.quantity !== null ? row.quantity : 1}
-                                className="h-8 px-2 text-xs font-mono font-bold bg-slate-100 dark:bg-slate-800/70 text-muted-foreground border-slate-300 dark:border-slate-700 text-center w-16 mx-auto rounded shadow-2xs cursor-not-allowed opacity-80"
-                              />
-                            </td>
+                                {/* 12. Total Each */}
+                                <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums text-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/40 dark:bg-slate-900/40 align-top">
+                                  € {row.calc.totalEachEur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </td>
 
-                            {/* 12. Total Each */}
-                            <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums text-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/40 dark:bg-slate-900/40 align-top">
-                              € {row.calc.totalEachEur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                            </td>
+                                {/* 13. Total Landed (per Tower) */}
+                                <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums text-primary whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-blue-50/20 dark:bg-blue-950/20 align-top">
+                                  € {row.calc.totalRowLandedEur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </td>
 
-                            {/* 13. Total Landed (per Tower) */}
-                            <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums text-primary whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-blue-50/20 dark:bg-blue-950/20 align-top">
-                              € {row.calc.totalRowLandedEur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                            </td>
-
-                            {/* 14. Comments (Editable by Supplier) */}
-                            <td className="py-2 px-2.5 pr-3 border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 align-top">
-                              <Input
-                                type="text"
-                                value={row.comments || ""}
-                                onChange={(e) => updateInternalsRow(row.id, "comments", e.target.value)}
-                                placeholder="Notes / clarifications..."
-                                className="h-8 px-2 text-xs bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] min-w-[180px] rounded shadow-2xs"
-                              />
-                            </td>
-                          </tr>
-                          </Fragment>
+                                {/* 14. Comments (Editable by Supplier) */}
+                                <td className="py-2 px-2.5 pr-3 border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 align-top">
+                                  <Input
+                                    type="text"
+                                    value={row.comments || ""}
+                                    onChange={(e) => updateInternalsRow(row.id, "comments", e.target.value)}
+                                    placeholder="Notes / clarifications..."
+                                    className="h-8 px-2 text-xs bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] min-w-[180px] rounded shadow-2xs"
+                                  />
+                                </td>
+                              </tr>
+                            </Fragment>
                           );
                         })}
                       </tbody>
                       <tfoot className="border-t-2 border-slate-400 dark:border-slate-600 font-bold">
                         {/* Row 1: Per Tower Total */}
                         <tr className="hover:bg-blue-50/10 dark:hover:bg-slate-900/40 transition-colors">
-                          <td className="py-2.5 px-3 text-center font-bold text-foreground uppercase tracking-wider text-xs whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-900/60">
+                          <td colSpan={2} className="py-2.5 px-3 text-center font-bold text-foreground uppercase tracking-wider text-xs whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-900/60">
                             TOTAL / 1 TOWER
                           </td>
-                          <td className="py-2.5 px-2.5 border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/40" />
                           <td className="py-2.5 px-2.5 border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/40" />
                           <td className="py-2.5 px-2 border-r-2 border-b border-slate-400 dark:border-slate-600 bg-slate-50/60 dark:bg-slate-900/40" />
                           <td className="py-2.5 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
@@ -4207,19 +4221,17 @@ function PortalQuotePage() {
               <div className="p-4 pt-3 space-y-6 border-t border-border/40 bg-muted/5">
                 {/* Pre-fill CRA or SPOT Match Banner */}
                 {rfq.prefillMatchTier && (
-                  <Card className={`shadow-xs overflow-hidden ${
-                    rfq.prefillMatchTier === "cra"
+                  <Card className={`shadow-xs overflow-hidden ${rfq.prefillMatchTier === "cra"
                       ? "border-purple-500/40 bg-purple-500/5 dark:bg-purple-950/20"
                       : "border-blue-500/30 bg-blue-50/40 dark:bg-blue-950/20"
-                  }`}>
+                    }`}>
                     <CardContent className="p-4">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div className="flex items-start gap-3">
-                          <div className={`p-2 rounded-lg mt-0.5 ${
-                            rfq.prefillMatchTier === "cra"
+                          <div className={`p-2 rounded-lg mt-0.5 ${rfq.prefillMatchTier === "cra"
                               ? "bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20"
                               : "bg-[#0D3A6B]/10 text-[#0D3A6B] dark:text-blue-400 border border-[#0D3A6B]/20"
-                          }`}>
+                            }`}>
                             {rfq.prefillMatchTier === "cra" ? (
                               <FileText className="w-5 h-5" />
                             ) : (
@@ -4233,11 +4245,10 @@ function PortalQuotePage() {
                                   ? `CRA Framework Agreement Baseline`
                                   : "Reference Project Baseline"}
                               </h3>
-                              <span className={`text-[10px] font-mono px-2 py-0.5 rounded font-semibold uppercase tracking-wider ${
-                                rfq.prefillMatchTier === "cra"
+                              <span className={`text-[10px] font-mono px-2 py-0.5 rounded font-semibold uppercase tracking-wider ${rfq.prefillMatchTier === "cra"
                                   ? "bg-purple-500/20 text-purple-700 dark:text-purple-300"
                                   : "bg-slate-100 dark:bg-slate-800 text-[#0D3A6B] dark:text-blue-400 border border-slate-200 dark:border-slate-700"
-                              }`}>
+                                }`}>
                                 {rfq.prefillMatchTier === "cra"
                                   ? (rfq.conversionContract || "Active CRA")
                                   : `Ref: ${rfq.prefillSourceProject ?? "Previous Quote"}${rfq.prefillSourceDate ? ` (${rfq.prefillSourceDate})` : ""}`}
@@ -4256,11 +4267,10 @@ function PortalQuotePage() {
                             type="button"
                             onClick={handleSubmit}
                             disabled={isSubmitting}
-                            className={`shadow-xs text-xs font-semibold h-9 px-4 flex items-center gap-2 ${
-                              rfq.prefillMatchTier === "cra"
+                            className={`shadow-xs text-xs font-semibold h-9 px-4 flex items-center gap-2 ${rfq.prefillMatchTier === "cra"
                                 ? "bg-purple-600 hover:bg-purple-700 text-white"
                                 : "bg-[#0D3A6B] hover:bg-[#0A2E55] text-white"
-                            }`}
+                              }`}
                           >
                             {isSubmitting ? (
                               "Submitting..."
@@ -4409,14 +4419,14 @@ function PortalQuotePage() {
                           const categoryItems = isOthersCategory
                             ? []
                             : nonOtherStandardItems.filter((it) =>
-                                (cat.items as readonly string[]).includes(it.name)
-                              );
+                              (cat.items as readonly string[]).includes(it.name)
+                            );
                           const categoryLocalTotal = isOthersCategory
                             ? othersLocalTotal
                             : categoryItems.reduce(
-                                (sum, it) => sum + (Number(costs[it.id]) || 0),
-                                0
-                              );
+                              (sum, it) => sum + (Number(costs[it.id]) || 0),
+                              0
+                            );
                           const categoryEurTotal = categoryLocalTotal / effectiveConversionFx;
 
                           return (
@@ -4709,9 +4719,8 @@ function PortalQuotePage() {
                         {tcoRows.map((row, idx) => (
                           <tr
                             key={row.id}
-                            className={`hover:bg-blue-50/20 dark:hover:bg-slate-800/40 transition-colors ${
-                              idx % 2 === 1 ? "bg-slate-50/40 dark:bg-slate-900/20" : "bg-white dark:bg-slate-950"
-                            }`}
+                            className={`hover:bg-blue-50/20 dark:hover:bg-slate-800/40 transition-colors ${idx % 2 === 1 ? "bg-slate-50/40 dark:bg-slate-900/20" : "bg-white dark:bg-slate-950"
+                              }`}
                           >
                             <td className="py-2.5 px-3 text-center font-mono font-bold text-xs text-muted-foreground border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/40">
                               {idx + 1}
@@ -4767,11 +4776,10 @@ function PortalQuotePage() {
                       <tr
                         key={row.key}
                         onClick={() => handleSwitchModel(row.key)}
-                        className={`cursor-pointer transition-colors ${
-                          isActive
+                        className={`cursor-pointer transition-colors ${isActive
                             ? "bg-blue-50/70 dark:bg-blue-950/35"
                             : "hover:bg-slate-100/70 dark:hover:bg-slate-800/40"
-                        }`}
+                          }`}
                       >
                         <td className="py-2.5 px-3 font-bold text-foreground">
                           <span className="inline-flex items-center gap-1.5">

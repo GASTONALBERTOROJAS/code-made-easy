@@ -46,6 +46,7 @@ export interface RfqInternalsAllocationRecord {
 export interface NormalizedInternalsRow {
   key: string;
   component: string;
+  supplierName: string;
   supplierOrContract: string;
   incoterm: string;
   currency: string;
@@ -56,6 +57,20 @@ export interface NormalizedInternalsRow {
   hasPrice: boolean;
   specsSummary: string;
   source: RfqInternalsAllocationRecord;
+}
+
+/**
+ * Strips contract/year suffixes (e.g. " (2027)", " (2026)", "-NX2026") so UI displays
+ * the clean supplier name only (Internals is managed by Price Lists, not contracts).
+ */
+export function formatCleanInternalsSupplierName(raw: string | null | undefined): string {
+  const s = (raw || "").trim();
+  if (!s || s === "—") return "—";
+  const cleaned = s
+    .replace(/\s*\(\s*20\d{2}\s*\)\s*$/i, "")
+    .replace(/[-_\s]+NX20\d{2}\b/gi, "")
+    .trim();
+  return cleaned || "—";
 }
 
 export interface RfqInternalsSummary {
@@ -139,9 +154,14 @@ export function normalizeRfqInternalsRow(
         .join(" · ")
     : "";
 
+  const cleanSupplierName = formatCleanInternalsSupplierName(
+    rawSupplier || rawContractLabel || supplierOrContract
+  );
+
   return {
     key: raw.id || `${component.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${idx}`,
     component,
+    supplierName: cleanSupplierName,
     supplierOrContract,
     incoterm,
     currency,

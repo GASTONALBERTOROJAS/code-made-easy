@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   buildInternalsSummaryFields,
+  formatCleanInternalsSupplierName,
   isDetailedComponentBreakdown,
   normalizeRfqInternalsList,
   resolveTowerInternalsForRfq,
@@ -82,13 +83,22 @@ describe("Conversion RFQ Tower Internals Breakdown", () => {
     }
 
     assert.equal(rows[0].component, "Interior mechanical internals");
+    assert.equal(rows[0].supplierName, "Asia");
     assert.equal(rows[0].supplierOrContract, "Asia (2026)");
     assert.equal(rows[0].unitCostEur, 12606.45);
 
+    assert.equal(rows[4].supplierName, "Weidmüller");
+    assert.equal(rows[6].supplierName, "Hailo Wind Systems GmbH & Co. KG");
     assert.equal(rows[7].component, "Ladder");
+    assert.equal(rows[7].supplierName, "3S");
     assert.equal(rows[7].supplierOrContract, "3S (2027)");
     assert.equal(rows[7].unitCostEur, 3275);
     assert.equal(rows[7].specsSummary, "Fall arrest: Avanti · Resting platform: Hailo");
+
+    assert.equal(formatCleanInternalsSupplierName("Eiffage-NX2026"), "Eiffage");
+    assert.equal(formatCleanInternalsSupplierName("MPASIA (2026)"), "MPASIA");
+    assert.equal(formatCleanInternalsSupplierName("Standard NDX"), "Standard NDX");
+    assert.equal(formatCleanInternalsSupplierName(""), "—");
 
     const summary = summarizeRfqInternals(rows, 21, 0);
     assert.equal(summary.componentCount, 13);
