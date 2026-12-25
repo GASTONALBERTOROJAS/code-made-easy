@@ -15,7 +15,7 @@ export const COUNTRY_NAMES: Record<string, string> = {
   // Europe
   DE: "Germany", ES: "Spain", FR: "France", DK: "Denmark", SE: "Sweden",
   PL: "Poland", IT: "Italy", PT: "Portugal", UK: "United Kingdom", NL: "Netherlands",
-  TR: "Turkey", BE: "Belgium", CH: "Switzerland", AT: "Austria", FI: "Finland", 
+  TR: "Turkey", BE: "Belgium", CH: "Switzerland", AT: "Austria", FI: "Finland",
   NO: "Norway", IE: "Ireland", GR: "Greece", CZ: "Czech Republic", RO: "Romania", HU: "Hungary",
   // Asia
   CN: "China", IN: "India", KR: "South Korea", JP: "Japan", VN: "Vietnam",
@@ -26,7 +26,7 @@ export const COUNTRY_NAMES: Record<string, string> = {
   // North America
   US: "United States", CA: "Canada",
   // MEA
-  ZA: "South Africa", MA: "Morocco", EG: "Egypt", SA: "Saudi Arabia", 
+  ZA: "South Africa", MA: "Morocco", EG: "Egypt", SA: "Saudi Arabia",
   AE: "United Arab Emirates", QA: "Qatar", IL: "Israel", NG: "Nigeria", KE: "Kenya",
 };
 

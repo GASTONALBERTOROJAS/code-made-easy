@@ -2634,8 +2634,9 @@ function ConversionPage() {
     let cur = new Date(minTime);
     const end = new Date(maxTime);
     let cumulative = 0;
+    const MIN_VISIBLE_WEEKS = 20;
 
-    while (cur.getTime() <= end.getTime() + 86400000) {
+    while ((cur.getTime() <= end.getTime() + 86400000 || weeks.length < MIN_VISIBLE_WEEKS) && weeks.length < 104) {
       const isoDate = cur.toISOString().split("T")[0];
       const match = entryMap.get(isoDate);
       const sections = match?.sections || 0;
@@ -2673,7 +2674,7 @@ function ConversionPage() {
 
     const months: Array<{ label: string; span: number }> = [];
     weeks.forEach((w) => {
-      const mLabel = w.date.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+      const mLabel = w.date.toLocaleDateString("en-GB", { month: "short", year: "2-digit" });
       const last = months[months.length - 1];
       if (last && last.label === mLabel) {
         last.span++;
@@ -13198,20 +13199,20 @@ function ConversionPage() {
                       </div>
                     )}
 
-                    {/* GANTT DIAGRAM VIEW (CASCADA / WATERFALL) */}
+                    {/* GANTT DIAGRAM VIEW (COMPACT >=20 WEEKS CW VIEW) */}
                       <div className="space-y-4">
                         {/* Scrollable Waterfall Gantt Board */}
                         <div className="overflow-x-auto border border-border rounded-xl bg-card shadow-sm">
-                          <div className="min-w-[900px]">
+                          <div className="w-full">
                             {/* Table Header: Left Task Column + Right Timeline (Months & CWs) */}
                             <div className="flex border-b border-border bg-muted/40">
                               {/* Sticky Left Header: Tasks & Work Packages */}
-                              <div className="w-80 shrink-0 p-3 bg-muted/70 sticky left-0 z-20 border-r border-border flex flex-col justify-between">
-                                <span className="text-[11px] font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                                  <Layers className="h-3.5 w-3.5 text-primary" /> Fabrication Lines & Models
+                              <div className="w-52 shrink-0 px-2.5 py-2 bg-muted/70 sticky left-0 z-20 border-r border-border flex flex-col justify-between">
+                                <span className="text-[10.5px] font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                                  <Layers className="h-3.5 w-3.5 text-primary shrink-0" /> Fabrication Lines
                                 </span>
-                                <span className="text-[10px] text-muted-foreground">
-                                  Tower Spec • Scope • Sections
+                                <span className="text-[9.5px] text-muted-foreground">
+                                  Model • Sections / CW
                                 </span>
                               </div>
 
@@ -13220,13 +13221,13 @@ function ConversionPage() {
                                 {/* Months Row */}
                                 <div
                                   className="grid border-b border-border/60"
-                                  style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(120px, 1fr))` }}
+                                  style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(42px, 1fr))` }}
                                 >
                                   {ganttData.months.map((m, mIdx) => (
                                     <div
                                       key={mIdx}
                                       style={{ gridColumn: `span ${m.span} / span ${m.span}` }}
-                                      className="py-1 px-2 text-center text-xs font-bold text-foreground bg-muted/30 border-r border-border/40 truncate"
+                                      className="py-1 px-1 text-center text-[10.5px] font-bold text-foreground bg-muted/30 border-r border-border/40 truncate"
                                     >
                                       {m.label}
                                     </div>
@@ -13236,27 +13237,33 @@ function ConversionPage() {
                                 {/* Calendar Weeks Sub-Header Row */}
                                 <div
                                   className="grid"
-                                  style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(120px, 1fr))` }}
+                                  style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(42px, 1fr))` }}
                                 >
-                                  {ganttData.weeks.map((w, wIdx) => (
-                                    <div
-                                      key={wIdx}
-                                      className={`py-1 px-1.5 text-center border-r border-border/40 flex flex-col justify-center items-center ${
-                                        w.isExw
-                                          ? "bg-indigo-500/15 text-indigo-300 font-bold"
-                                          : w.isActive
-                                          ? "bg-primary/5 text-foreground font-semibold"
-                                          : "bg-muted/10 text-muted-foreground/60"
-                                      }`}
-                                    >
-                                      <span className="font-mono text-[10px] block font-bold leading-none whitespace-nowrap">
-                                        Calendar Week {w.cw}
-                                      </span>
-                                      <span className="text-[9.5px] text-muted-foreground font-mono mt-0.5 block leading-none whitespace-nowrap">
-                                        {w.date.toLocaleDateString("en-GB", { day: "2-digit", month: "long" })}
-                                      </span>
-                                    </div>
-                                  ))}
+                                  {ganttData.weeks.map((w, wIdx) => {
+                                    const cwLabel = `CW${String(w.cw).padStart(2, "0")}`;
+                                    const shortDate = w.date.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit" });
+                                    const fullDate = w.date.toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" });
+                                    return (
+                                      <div
+                                        key={wIdx}
+                                        title={`Calendar Week ${w.cw} (${fullDate})`}
+                                        className={`py-1 px-0.5 text-center border-r border-border/40 flex flex-col justify-center items-center ${
+                                          w.isExw
+                                            ? "bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 font-bold"
+                                            : w.isActive
+                                            ? "bg-primary/5 text-foreground font-semibold"
+                                            : "bg-muted/10 text-muted-foreground/60"
+                                        }`}
+                                      >
+                                        <span className="font-mono text-[10px] block font-bold leading-none whitespace-nowrap">
+                                          {cwLabel}
+                                        </span>
+                                        <span className="text-[8.5px] text-muted-foreground font-mono mt-0.5 block leading-none whitespace-nowrap">
+                                          {shortDate}
+                                        </span>
+                                      </div>
+                                    );
+                                  })}
                                 </div>
                               </div>
                             </div>
@@ -13270,33 +13277,31 @@ function ConversionPage() {
                                   className="flex items-stretch hover:bg-muted/15 transition-colors"
                                 >
                                   {/* Left Sticky Tower Model Info */}
-                                  <div className="w-80 shrink-0 p-3 sticky left-0 z-10 bg-card border-r border-border flex items-center justify-between gap-2 shadow-xs">
-                                    <div className="min-w-0 flex-1">
-                                      <div className="flex items-center gap-1.5 truncate">
-                                        <Layers className="h-3.5 w-3.5 text-blue-400 shrink-0" />
-                                        <span className="text-xs font-bold text-foreground truncate" title={row.towerModel}>
+                                  <div className="w-52 shrink-0 px-2.5 py-2 sticky left-0 z-10 bg-card border-r border-border flex flex-col justify-center gap-1 shadow-xs">
+                                    <div className="flex items-center justify-between gap-1 min-w-0">
+                                      <div className="flex items-center gap-1 min-w-0">
+                                        <Layers className="h-3 w-3 text-blue-400 shrink-0" />
+                                        <span className="text-[11px] font-bold text-foreground truncate" title={row.towerModel}>
                                           {row.towerModel}
                                         </span>
                                       </div>
-                                      <span className="text-[10px] text-muted-foreground block truncate mt-0.5">
-                                        {Number(Number(row.totalWtg || 0).toFixed(2))} WTG • {Number(Number(row.sectionsPerTower || 0).toFixed(2))} sec/tw • {Math.round(row.totalSections)}/{Math.round(row.targetSections)} sections
-                                      </span>
-                                    </div>
-
-                                    {/* Milestones badges on left */}
-                                    <div className="shrink-0 flex items-center gap-1">
-                                      {row.isFirstExw && (
-                                        <Badge className="bg-indigo-500/20 text-indigo-300 border-indigo-500/40 text-[9px] h-5 px-1.5 font-bold">
-                                          <Flag className="h-2.5 w-2.5 mr-0.5" /> 1st EXW
-                                        </Badge>
-                                      )}
                                       {row.unallocatedSections === 0 ? (
-                                        <Badge className="bg-emerald-500/15 text-emerald-400 border-emerald-500/30 text-[9px] h-5 px-1.5 font-mono">
+                                        <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 text-[8.5px] h-4 px-1 font-mono shrink-0">
                                           ✓ 100%
                                         </Badge>
                                       ) : (
-                                        <Badge className="bg-amber-500/15 text-amber-400 border-amber-500/30 text-[9px] h-5 px-1.5 font-mono">
-                                          -{row.unallocatedSections} sec
+                                        <Badge className="bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30 text-[8.5px] h-4 px-1 font-mono shrink-0">
+                                          -{row.unallocatedSections}s
+                                        </Badge>
+                                      )}
+                                    </div>
+                                    <div className="flex items-center justify-between gap-1">
+                                      <span className="text-[9.5px] text-muted-foreground truncate font-mono">
+                                        {Number(Number(row.totalWtg || 0).toFixed(2))} WTG • {Math.round(row.totalSections)}/{Math.round(row.targetSections)}s
+                                      </span>
+                                      {row.isFirstExw && (
+                                        <Badge className="bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border-indigo-500/40 text-[8.5px] h-4 px-1 font-bold shrink-0">
+                                          EXW
                                         </Badge>
                                       )}
                                     </div>
@@ -13305,8 +13310,8 @@ function ConversionPage() {
                                   {/* Right Timeline Grid Track */}
                                   <div className="flex-1">
                                     <div
-                                      className="grid h-full items-center py-2 px-1 relative"
-                                      style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(120px, 1fr))` }}
+                                      className="grid h-full items-center py-1.5 px-0.5 relative"
+                                      style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(42px, 1fr))` }}
                                     >
                                       {/* Vertical background grid guide lines */}
                                       {ganttData.weeks.map((_, colIdx) => (
@@ -13323,12 +13328,13 @@ function ConversionPage() {
                                       {/* Calendar Week Cells */}
                                       {ganttData.weeks.map((w, colIdx) => {
                                         const output = row.weeklyOutputs.get(colIdx);
+                                        const cwLabel = `CW${String(w.cw).padStart(2, "0")}`;
                                         return (
-                                          <div key={colIdx} className="px-1 relative z-1 h-full flex items-center justify-center">
+                                          <div key={colIdx} className="px-0.5 relative z-1 h-full flex items-center justify-center">
                                             {output ? (
                                               <div
-                                                className="w-full h-9 rounded-lg bg-linear-to-r from-blue-600/90 to-indigo-600/90 text-white border border-blue-400/80 shadow-xs flex items-center justify-center px-1 gap-1"
-                                                title={`${row.towerModel} • Calendar Week ${w.cw}: ${output.sections} sections (Max: ${output.sections + row.unallocatedSections})`}
+                                                className="w-full h-8 rounded-md bg-linear-to-r from-blue-600/90 to-indigo-600/90 text-white border border-blue-400/80 shadow-xs flex items-center justify-center px-0.5"
+                                                title={`${row.towerModel} • ${cwLabel}: ${output.sections} sections (Max: ${output.sections + row.unallocatedSections})`}
                                               >
                                                 <input
                                                   type="number"
@@ -13336,23 +13342,20 @@ function ConversionPage() {
                                                   max={output.sections + row.unallocatedSections}
                                                   value={output.sections}
                                                   onChange={(e) => handleUpdateWeekSections(row.towerModel, w.dateStr, Math.max(0, parseInt(e.target.value, 10) || 0))}
-                                                  className="w-9 h-6 text-center bg-white/20 hover:bg-white/30 focus:bg-white/40 text-white font-mono text-xs font-bold rounded border border-white/30 focus:outline-hidden"
+                                                  className="w-full max-w-[34px] h-6 text-center bg-white/20 hover:bg-white/30 focus:bg-white/40 text-white font-mono text-[11px] font-bold rounded border border-white/30 focus:outline-hidden [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                                                 />
-                                                <span className="font-mono text-[10.5px] font-semibold whitespace-nowrap">
-                                                  sections
-                                                </span>
                                               </div>
                                             ) : row.unallocatedSections > 0 ? (
                                               <button
                                                 type="button"
                                                 onClick={() => handleUpdateWeekSections(row.towerModel, w.dateStr, Math.min(row.sectionsPerTower || 4, row.unallocatedSections))}
-                                                className="w-full h-8 rounded border border-dashed border-border/40 hover:border-primary/60 hover:bg-primary/10 text-muted-foreground/30 hover:text-primary font-mono text-xs flex items-center justify-center transition-colors"
-                                                title={`Add ${Math.min(row.sectionsPerTower || 4, row.unallocatedSections)} sections to CW ${w.cw} (${row.unallocatedSections} pending)`}
+                                                className="w-full h-7 rounded border border-dashed border-border/40 hover:border-primary/60 hover:bg-primary/10 text-muted-foreground/30 hover:text-primary font-mono text-xs flex items-center justify-center transition-colors cursor-pointer"
+                                                title={`Add ${Math.min(row.sectionsPerTower || 4, row.unallocatedSections)} sections to ${cwLabel} (${row.unallocatedSections} pending)`}
                                               >
                                                 +
                                               </button>
                                             ) : (
-                                              <span className="text-xs text-muted-foreground/30 font-mono select-none">
+                                              <span className="text-[10px] text-muted-foreground/30 font-mono select-none">
                                                 —
                                               </span>
                                             )}
@@ -13366,25 +13369,25 @@ function ConversionPage() {
 
                             {/* Footer Progress Ramp-up Row */}
                               <div className="flex items-stretch bg-muted/40 font-semibold border-t-2 border-border">
-                                <div className="w-80 shrink-0 p-3 sticky left-0 z-10 bg-muted/80 border-r border-border flex items-center justify-between">
-                                  <span className="text-xs font-bold text-foreground">
-                                    Cumulative Progress (%)
+                                <div className="w-52 shrink-0 px-2.5 py-2 sticky left-0 z-10 bg-muted/80 border-r border-border flex items-center justify-between gap-1">
+                                  <span className="text-[11px] font-bold text-foreground truncate">
+                                    Cumulative (%)
                                   </span>
-                                  <span className="text-[10px] font-mono text-muted-foreground">
-                                    {ganttData.totalPlannedSections} total sections
+                                  <span className="text-[9.5px] font-mono text-muted-foreground shrink-0">
+                                    {ganttData.totalPlannedSections} sec
                                   </span>
                                 </div>
                                 <div className="flex-1">
                                   <div
-                                    className="grid h-full items-center py-2 px-1"
-                                    style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(120px, 1fr))` }}
+                                    className="grid h-full items-center py-1.5 px-0.5"
+                                    style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(42px, 1fr))` }}
                                   >
                                     {ganttData.weeks.map((w, wIdx) => {
                                       const pct = Math.min(100, Math.round((w.cumulativeSections / ganttData.totalPlannedSections) * 100));
                                       return (
-                                        <div key={wIdx} className="px-1 text-center space-y-1">
+                                        <div key={wIdx} className="px-0.5 text-center space-y-1">
                                           <Progress value={pct} className="h-1.5 bg-muted" />
-                                          <span className="text-[10px] font-mono font-bold text-foreground block">
+                                          <span className="text-[9.5px] font-mono font-bold text-foreground block">
                                             {pct}%
                                           </span>
                                         </div>

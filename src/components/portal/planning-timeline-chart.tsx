@@ -146,8 +146,9 @@ export function PlanningTimelineChart({
 
     let curMs = minTime;
     let cumulative = 0;
+    const MIN_VISIBLE_WEEKS = 20;
 
-    while (curMs <= maxTime + 86400000) {
+    while (curMs <= maxTime + 86400000 || weeks.length < MIN_VISIBLE_WEEKS) {
       const curDate = new Date(curMs);
       const isoDate = curDate.toISOString().slice(0, 10);
       const initSec = initialMap.get(isoDate) || 0;
@@ -172,14 +173,14 @@ export function PlanningTimelineChart({
       });
 
       curMs += 7 * 24 * 60 * 60 * 1000;
-      if (weeks.length > 104) break;
+      if (weeks.length >= 104) break;
     }
 
     const months: Array<{ label: string; span: number }> = [];
     for (const w of weeks) {
       const mLabel = w.date.toLocaleDateString("en-GB", {
-        month: "long",
-        year: "numeric",
+        month: "short",
+        year: "2-digit",
         timeZone: "UTC",
       });
       const last = months[months.length - 1];
@@ -516,18 +517,18 @@ export function PlanningTimelineChart({
         </div>
       )}
 
-      {/* Single Unified Weekly CW Gantt Board */}
+      {/* Single Unified Weekly CW Gantt Board (Compact >=20 Weeks) */}
       <div className="overflow-x-auto border border-border rounded-xl bg-card">
-        <div className="min-w-[680px]">
+        <div className="w-full">
           {/* Header Row: Fabrication Lines + Months & Calendar Weeks */}
           <div className="flex border-b border-border bg-muted/40">
-            <div className="w-72 shrink-0 p-3 bg-muted/60 sticky left-0 z-10 border-r border-border flex flex-col justify-between">
+            <div className="w-52 shrink-0 px-2.5 py-2 bg-muted/60 sticky left-0 z-10 border-r border-border flex flex-col justify-between">
               <span className="text-[10.5px] font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                <Layers className="h-3.5 w-3.5 text-[#0D3A6B] dark:text-blue-400" />
-                Fabrication Lines &amp; Models
+                <Layers className="h-3.5 w-3.5 text-[#0D3A6B] dark:text-blue-400 shrink-0" />
+                Fabrication Lines
               </span>
-              <span className="text-[10px] text-muted-foreground">
-                Tower Spec • Scope • Sections
+              <span className="text-[9.5px] text-muted-foreground">
+                Model • Sections / CW
               </span>
             </div>
 
@@ -535,13 +536,13 @@ export function PlanningTimelineChart({
               {/* Months Row */}
               <div
                 className="grid border-b border-border/60"
-                style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(135px, 1fr))` }}
+                style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(42px, 1fr))` }}
               >
                 {ganttData.months.map((m, mIdx) => (
                   <div
                     key={mIdx}
                     style={{ gridColumn: `span ${m.span} / span ${m.span}` }}
-                    className="py-1.5 px-2 text-center text-xs font-bold text-foreground bg-muted/30 border-r border-border/40 truncate"
+                    className="py-1 px-1 text-center text-[10.5px] font-bold text-foreground bg-muted/30 border-r border-border/40 truncate"
                   >
                     {m.label}
                   </div>
@@ -551,29 +552,35 @@ export function PlanningTimelineChart({
               {/* Calendar Weeks Sub-Header Row */}
               <div
                 className="grid"
-                style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(135px, 1fr))` }}
+                style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(42px, 1fr))` }}
               >
-                {ganttData.weeks.map((w, wIdx) => (
-                  <div
-                    key={wIdx}
-                    className={`py-1.5 px-2 text-center border-r border-border/40 flex flex-col justify-center items-center ${
-                      w.isExw
-                        ? isProposing
-                          ? "bg-amber-500/20 text-amber-800 dark:text-amber-300 font-bold"
-                          : "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-bold"
-                        : w.isActive
-                          ? "bg-primary/5 text-foreground font-semibold"
-                          : "bg-muted/10 text-muted-foreground/60"
-                    }`}
-                  >
-                    <span className="font-mono text-[10.5px] block font-bold leading-none whitespace-nowrap">
-                      Calendar Week {w.cw}
-                    </span>
-                    <span className="text-[9.5px] text-muted-foreground font-mono mt-1 block leading-none whitespace-nowrap">
-                      {w.date.toLocaleDateString("en-GB", { day: "2-digit", month: "long", timeZone: "UTC" })}
-                    </span>
-                  </div>
-                ))}
+                {ganttData.weeks.map((w, wIdx) => {
+                  const cwLabel = `CW${String(w.cw).padStart(2, "0")}`;
+                  const shortDate = w.date.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", timeZone: "UTC" });
+                  const fullDate = w.date.toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric", timeZone: "UTC" });
+                  return (
+                    <div
+                      key={wIdx}
+                      title={`Calendar Week ${w.cw} (${fullDate})`}
+                      className={`py-1 px-0.5 text-center border-r border-border/40 flex flex-col justify-center items-center ${
+                        w.isExw
+                          ? isProposing
+                            ? "bg-amber-500/20 text-amber-800 dark:text-amber-300 font-bold"
+                            : "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-bold"
+                          : w.isActive
+                            ? "bg-primary/5 text-foreground font-semibold"
+                            : "bg-muted/10 text-muted-foreground/60"
+                      }`}
+                    >
+                      <span className="font-mono text-[10px] block font-bold leading-none whitespace-nowrap">
+                        {cwLabel}
+                      </span>
+                      <span className="text-[8.5px] text-muted-foreground font-mono mt-0.5 block leading-none whitespace-nowrap">
+                        {shortDate}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -596,17 +603,17 @@ export function PlanningTimelineChart({
 
                 return (
                   <div key={row.id} className="flex items-stretch bg-amber-500/[0.02]">
-                    <div className="w-72 shrink-0 p-3 sticky left-0 z-10 border-r border-border bg-card flex flex-col justify-center gap-0.5 border-l-4 border-l-amber-500">
-                      <div className="flex items-center justify-between gap-2 min-w-0">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <Layers className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
-                          <span className="text-xs font-bold text-foreground truncate" title={row.towerModel}>
+                    <div className="w-52 shrink-0 px-2.5 py-2 sticky left-0 z-10 border-r border-border bg-card flex flex-col justify-center gap-0.5 border-l-4 border-l-amber-500">
+                      <div className="flex items-center justify-between gap-1 min-w-0">
+                        <div className="flex items-center gap-1 min-w-0">
+                          <Layers className="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-400" />
+                          <span className="text-[11px] font-bold text-foreground truncate" title={row.towerModel}>
                             {row.towerModel}
                           </span>
                         </div>
                         <Badge
                           variant="outline"
-                          className={`shrink-0 text-[9px] h-5 px-1.5 font-mono font-bold ${
+                          className={`shrink-0 text-[8.5px] h-4 px-1 font-mono font-bold ${
                             lineMatchesTarget
                               ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
                               : "border-destructive/50 bg-destructive/10 text-destructive"
@@ -615,26 +622,28 @@ export function PlanningTimelineChart({
                           {propLineTotal}/{targetLineTotal}s
                         </Badge>
                       </div>
-                      <span className="text-[10px] text-muted-foreground block font-mono leading-snug">
-                        {Number(Number(row.totalWtg || 0).toFixed(2))} {Number(row.totalWtg) === 1 ? "Tower" : "Towers"} • {Number(Number(row.sectionsPerTower || 0).toFixed(2))} Sections per tower
+                      <span className="text-[9.5px] text-muted-foreground block font-mono leading-snug truncate">
+                        {Number(Number(row.totalWtg || 0).toFixed(2))} WTG • {Number(Number(row.sectionsPerTower || 0).toFixed(2))} s/tw
                       </span>
                     </div>
 
                     <div className="flex-1">
                       <div
-                        className="grid h-full items-center py-2.5 px-1.5"
-                        style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(135px, 1fr))` }}
+                        className="grid h-full items-center py-1.5 px-0.5"
+                        style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(42px, 1fr))` }}
                       >
                         {ganttData.weeks.map((w, colIdx) => {
                           const initSec = Math.round(row.weeklyOutputs.get(colIdx)?.sections || 0);
                           const propSec = propLineMap.get(w.dateStr) || 0;
                           const isChanged = propSec !== initSec;
+                          const cwLabel = `CW${String(w.cw).padStart(2, "0")}`;
 
                           return (
-                            <div key={colIdx} className="px-1 flex flex-col items-center justify-center gap-1">
+                            <div key={colIdx} className="px-0.5 flex flex-col items-center justify-center gap-0.5">
                               {editable && onProposalChange ? (
                                 <div
-                                  className={`w-full h-9 rounded-lg border flex items-center justify-center gap-1 px-1.5 transition-colors ${
+                                  title={`${row.towerModel} • ${cwLabel}: ${propSec} sections (Nordex: ${initSec})`}
+                                  className={`w-full h-8 rounded-md border flex items-center justify-center px-0.5 transition-colors ${
                                     propSec > 0
                                       ? isChanged
                                         ? "bg-amber-500 text-white border-amber-600 shadow-xs"
@@ -650,34 +659,33 @@ export function PlanningTimelineChart({
                                     onChange={(e) =>
                                       handleDirectLineWeekSectionsChange(row.id, w.dateStr, e.target.value)
                                     }
-                                    className={`w-12 h-6 text-center font-mono text-xs font-bold rounded outline-none ${
+                                    className={`w-full max-w-[34px] h-6 text-center font-mono text-[11px] font-bold rounded outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
                                       propSec > 0
                                         ? "bg-white/20 text-white placeholder:text-white/60 focus:bg-white/30"
                                         : "bg-transparent text-foreground placeholder:text-muted-foreground/50 focus:bg-background"
                                     }`}
                                   />
-                                  <span className="font-mono text-[10px] font-semibold">sec</span>
                                 </div>
                               ) : propSec > 0 ? (
                                 <div
-                                  className={`w-full h-8 rounded-lg text-white border shadow-xs flex items-center justify-center gap-1.5 px-2 ${
+                                  title={`${row.towerModel} • ${cwLabel}: ${propSec} sections`}
+                                  className={`w-full h-7 rounded-md text-white border shadow-xs flex items-center justify-center px-1 ${
                                     isChanged
                                       ? "bg-amber-500 border-amber-600"
                                       : "bg-gradient-to-r from-[#1D4ED8] to-[#4F46E5] border-blue-400/60"
                                   }`}
                                 >
-                                  <span className="bg-white/20 px-1.5 py-0.5 rounded font-mono text-xs font-bold leading-none">
+                                  <span className="font-mono text-[11px] font-bold leading-none">
                                     {propSec}
                                   </span>
-                                  <span className="font-mono text-[10.5px] font-semibold">sections</span>
                                 </div>
                               ) : (
-                                <div className="w-full h-8 rounded-lg border border-dashed border-border/50 bg-muted/10" />
+                                <div className="w-full h-7 rounded-md border border-dashed border-border/50 bg-muted/10" />
                               )}
 
                               {isChanged && (
-                                <span className="text-[9.5px] font-mono text-muted-foreground leading-none">
-                                  Nordex: {initSec}s
+                                <span className="text-[8.5px] font-mono text-muted-foreground leading-none">
+                                  NX:{initSec}
                                 </span>
                               )}
                             </div>
@@ -716,61 +724,56 @@ export function PlanningTimelineChart({
                   >
                     {/* Sticky Left Info */}
                     <div
-                      className={`w-72 shrink-0 p-3 sticky left-0 z-10 border-r border-border flex flex-col justify-center gap-0.5 ${
+                      className={`w-52 shrink-0 px-2.5 py-2 sticky left-0 z-10 border-r border-border flex flex-col justify-center gap-0.5 ${
                         isSelectedRow
                           ? "bg-blue-50/90 dark:bg-blue-950/60 border-l-4 border-l-[#0D3A6B] dark:border-l-blue-400"
                           : "bg-card"
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2 min-w-0">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <Layers className={`h-3.5 w-3.5 shrink-0 ${isSelectedRow ? "text-[#0D3A6B] dark:text-blue-400" : "text-blue-500"}`} />
-                          <span className="text-xs font-bold text-foreground truncate" title={row.towerModel}>
+                      <div className="flex items-center justify-between gap-1 min-w-0">
+                        <div className="flex items-center gap-1 min-w-0">
+                          <Layers className={`h-3 w-3 shrink-0 ${isSelectedRow ? "text-[#0D3A6B] dark:text-blue-400" : "text-blue-500"}`} />
+                          <span className="text-[11px] font-bold text-foreground truncate" title={row.towerModel}>
                             {row.towerModel}
                           </span>
                         </div>
                         {row.isFirstExw && (
-                          <Badge className="shrink-0 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/30 text-[9px] h-5 px-1.5 font-bold">
-                            <Flag className="h-2.5 w-2.5 mr-0.5" /> 1st EXW
+                          <Badge className="shrink-0 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/30 text-[8.5px] h-4 px-1 font-bold">
+                            EXW
                           </Badge>
                         )}
                       </div>
-                      <span className="text-[10px] text-muted-foreground block font-mono leading-snug">
-                        {Number(Number(row.totalWtg || 0).toFixed(2))} {Number(row.totalWtg) === 1 ? "Tower" : "Towers"} • {Number(Number(row.sectionsPerTower || 0).toFixed(2))} Sections per tower
-                      </span>
-                      <span className="text-[10px] text-muted-foreground/90 font-semibold block font-mono leading-snug">
-                        Total {Math.round(row.totalSections)} Sections
+                      <span className="text-[9.5px] text-muted-foreground block font-mono leading-snug truncate">
+                        {Number(Number(row.totalWtg || 0).toFixed(2))} WTG • {Math.round(row.totalSections)} sec
                       </span>
                     </div>
 
                     {/* Calendar Week Bars */}
                     <div className="flex-1">
                       <div
-                        className="grid h-full items-center py-2.5 px-1.5 relative"
-                        style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(135px, 1fr))` }}
+                        className="grid h-full items-center py-1.5 px-0.5 relative"
+                        style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(42px, 1fr))` }}
                       >
                         {ganttData.weeks.map((w, colIdx) => {
                           const output = row.weeklyOutputs.get(colIdx);
+                          const cwLabel = `CW${String(w.cw).padStart(2, "0")}`;
                           return (
-                            <div key={colIdx} className="px-1 h-full flex items-center justify-center">
+                            <div key={colIdx} className="px-0.5 h-full flex items-center justify-center">
                               {output ? (
                                 <div
-                                  className={`w-full h-8 rounded-lg text-white border shadow-xs flex items-center justify-center gap-1.5 px-2 ${
+                                  className={`w-full h-7 rounded-md text-white border shadow-xs flex items-center justify-center px-1 ${
                                     isSelectedRow
                                       ? "bg-gradient-to-r from-[#0D3A6B] to-[#1D4ED8] border-blue-300 ring-1 ring-[#0D3A6B]/40"
                                       : "bg-gradient-to-r from-[#1D4ED8] to-[#4F46E5] border-blue-400/60"
                                   }`}
-                                  title={`${row.towerModel} • Calendar Week ${w.cw}: ${output.sections} sections`}
+                                  title={`${row.towerModel} • ${cwLabel}: ${output.sections} sections`}
                                 >
-                                  <span className="bg-white/20 px-1.5 py-0.5 rounded font-mono text-xs font-bold leading-none">
+                                  <span className="font-mono text-[11px] font-bold leading-none">
                                     {output.sections}
-                                  </span>
-                                  <span className="font-mono text-[10.5px] font-semibold whitespace-nowrap">
-                                    sections
                                   </span>
                                 </div>
                               ) : (
-                                <div className="w-full h-8 rounded-lg border border-dashed border-border/50 bg-muted/10" />
+                                <div className="w-full h-7 rounded-md border border-dashed border-border/40 bg-muted/10" />
                               )}
                             </div>
                           );
@@ -785,19 +788,19 @@ export function PlanningTimelineChart({
 
           {/* Cumulative Progress Footer Row (Updates live!) */}
           <div className="flex items-stretch bg-muted/20 border-t border-border/60">
-            <div className="w-72 shrink-0 px-3 py-2.5 sticky left-0 z-10 bg-muted/30 border-r border-border flex items-center justify-between">
-              <span className="text-[11px] font-bold text-foreground">
-                Cumulative Progress (%)
+            <div className="w-52 shrink-0 px-2.5 py-2 sticky left-0 z-10 bg-muted/30 border-r border-border flex items-center justify-between gap-1">
+              <span className="text-[11px] font-bold text-foreground truncate">
+                Cumulative (%)
               </span>
-              <span className="text-[10.5px] font-mono text-muted-foreground">
-                Total {totalReq} Sections
+              <span className="text-[9.5px] font-mono text-muted-foreground shrink-0">
+                {totalReq} sec
               </span>
             </div>
 
             <div className="flex-1">
               <div
-                className="grid h-full items-center px-1.5 py-2"
-                style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(135px, 1fr))` }}
+                className="grid h-full items-center px-0.5 py-1.5"
+                style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(42px, 1fr))` }}
               >
                 {ganttData.weeks.map((w, idx) => {
                   const pct = Math.min(
@@ -805,7 +808,7 @@ export function PlanningTimelineChart({
                     Math.round((w.cumulativeSections / ganttData.totalPlannedSections) * 100),
                   );
                   return (
-                    <div key={idx} className="px-1.5 flex flex-col items-center gap-1">
+                    <div key={idx} className="px-0.5 flex flex-col items-center gap-1">
                       <div className="w-full h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
                         <div
                           className={`h-full rounded-full transition-all ${
