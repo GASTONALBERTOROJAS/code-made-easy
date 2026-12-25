@@ -585,9 +585,9 @@ export function PlanningTimelineChart({
             </div>
           </div>
 
-          {/* Tower Model Swimlanes (Read-Only when confirmed, Direct Per-Tower Editable Gantt when proposing) */}
+          {/* Tower Model Swimlanes (Read-Only when confirmed, Stacked Proposed-above-Revised Gantt when proposing) */}
           {isProposing ? (
-            <div className="divide-y divide-border/60">
+            <div className="divide-y divide-border">
               {ganttData.towerRows.map((row) => {
                 const propLine =
                   currentProposedLines.find((l) => l.id === row.id) ||
@@ -602,95 +602,148 @@ export function PlanningTimelineChart({
                 const lineMatchesTarget = propLineTotal === targetLineTotal;
 
                 return (
-                  <div key={row.id} className="flex items-stretch bg-amber-500/[0.02]">
-                    <div className="w-52 shrink-0 px-2.5 py-2 sticky left-0 z-10 border-r border-border bg-card flex flex-col justify-center gap-0.5 border-l-4 border-l-amber-500">
-                      <div className="flex items-center justify-between gap-1 min-w-0">
-                        <div className="flex items-center gap-1 min-w-0">
-                          <Layers className="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-400" />
-                          <span className="text-[11px] font-bold text-foreground truncate" title={row.towerModel}>
-                            {row.towerModel}
-                          </span>
+                  <div key={row.id} className="divide-y divide-border/40">
+                    {/* ROW 1 (TOP): Nordex Proposed Schedule (Read-Only Baseline) */}
+                    <div className="flex items-stretch bg-blue-50/25 dark:bg-blue-950/15">
+                      <div className="w-52 shrink-0 px-2.5 py-2 sticky left-0 z-10 border-r border-border bg-slate-50/95 dark:bg-slate-900/90 flex flex-col justify-center gap-0.5 border-l-4 border-l-[#0D3A6B] dark:border-l-blue-500">
+                        <div className="flex items-center justify-between gap-1 min-w-0">
+                          <div className="flex items-center gap-1 min-w-0">
+                            <Layers className="h-3 w-3 shrink-0 text-[#0D3A6B] dark:text-blue-400" />
+                            <span className="text-[11px] font-bold text-foreground truncate" title={row.towerModel}>
+                              {row.towerModel}
+                            </span>
+                          </div>
+                          <Badge
+                            variant="outline"
+                            className="shrink-0 text-[8.5px] h-4 px-1 font-mono font-bold border-[#0D3A6B]/30 bg-[#0D3A6B]/10 text-[#0D3A6B] dark:text-blue-300"
+                          >
+                            Proposed
+                          </Badge>
                         </div>
-                        <Badge
-                          variant="outline"
-                          className={`shrink-0 text-[8.5px] h-4 px-1 font-mono font-bold ${
-                            lineMatchesTarget
-                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-                              : "border-destructive/50 bg-destructive/10 text-destructive"
-                          }`}
-                        >
-                          {propLineTotal}/{targetLineTotal}s
-                        </Badge>
+                        <span className="text-[9.5px] text-muted-foreground block font-mono leading-snug truncate">
+                          Nordex Baseline • {targetLineTotal}s
+                        </span>
                       </div>
-                      <span className="text-[9.5px] text-muted-foreground block font-mono leading-snug truncate">
-                        {Number(Number(row.totalWtg || 0).toFixed(2))} WTG • {Number(Number(row.sectionsPerTower || 0).toFixed(2))} s/tw
-                      </span>
+
+                      <div className="flex-1">
+                        <div
+                          className="grid h-full items-center py-1.5 px-0.5"
+                          style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(42px, 1fr))` }}
+                        >
+                          {ganttData.weeks.map((w, colIdx) => {
+                            const initSec = Math.round(row.weeklyOutputs.get(colIdx)?.sections || 0);
+                            const cwLabel = `CW${String(w.cw).padStart(2, "0")}`;
+                            return (
+                              <div key={colIdx} className="px-0.5 flex items-center justify-center">
+                                {initSec > 0 ? (
+                                  <div
+                                    title={`Proposed (Nordex) • ${row.towerModel} • ${cwLabel}: ${initSec} sections`}
+                                    className="w-full h-7 rounded-md bg-[#0D3A6B]/90 dark:bg-blue-700/90 text-white border border-blue-400/50 shadow-2xs flex items-center justify-center px-1"
+                                  >
+                                    <span className="font-mono text-[11px] font-bold leading-none">
+                                      {initSec}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <div className="w-full h-7 rounded-md border border-dashed border-border/35 bg-muted/10" />
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
                     </div>
 
-                    <div className="flex-1">
-                      <div
-                        className="grid h-full items-center py-1.5 px-0.5"
-                        style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(42px, 1fr))` }}
-                      >
-                        {ganttData.weeks.map((w, colIdx) => {
-                          const initSec = Math.round(row.weeklyOutputs.get(colIdx)?.sections || 0);
-                          const propSec = propLineMap.get(w.dateStr) || 0;
-                          const isChanged = propSec !== initSec;
-                          const cwLabel = `CW${String(w.cw).padStart(2, "0")}`;
+                    {/* ROW 2 (BOTTOM): Supplier Revised Schedule (Direct Editable Comparison) */}
+                    <div className="flex items-stretch bg-amber-500/[0.03]">
+                      <div className="w-52 shrink-0 px-2.5 py-2 sticky left-0 z-10 border-r border-border bg-card flex flex-col justify-center gap-0.5 border-l-4 border-l-amber-500">
+                        <div className="flex items-center justify-between gap-1 min-w-0">
+                          <span className="text-[10.5px] font-bold text-amber-800 dark:text-amber-300 truncate">
+                            Revised ({manufacturerName || "Supplier"})
+                          </span>
+                          <Badge
+                            variant="outline"
+                            className={`shrink-0 text-[8.5px] h-4 px-1 font-mono font-bold ${
+                              lineMatchesTarget
+                                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                                : "border-destructive/50 bg-destructive/10 text-destructive"
+                            }`}
+                          >
+                            {propLineTotal}/{targetLineTotal}s
+                          </Badge>
+                        </div>
+                        <span className="text-[9.5px] text-muted-foreground block font-mono leading-snug truncate">
+                          {Number(Number(row.totalWtg || 0).toFixed(2))} WTG • {Number(Number(row.sectionsPerTower || 0).toFixed(2))} s/tw
+                        </span>
+                      </div>
 
-                          return (
-                            <div key={colIdx} className="px-0.5 flex flex-col items-center justify-center gap-0.5">
-                              {editable && onProposalChange ? (
-                                <div
-                                  title={`${row.towerModel} • ${cwLabel}: ${propSec} sections (Nordex: ${initSec})`}
-                                  className={`w-full h-8 rounded-md border flex items-center justify-center px-0.5 transition-colors ${
-                                    propSec > 0
-                                      ? isChanged
-                                        ? "bg-amber-500 text-white border-amber-600 shadow-xs"
-                                        : "bg-gradient-to-r from-[#1D4ED8] to-[#4F46E5] text-white border-blue-400/60 shadow-xs"
-                                      : "border-dashed border-border bg-muted/15 text-muted-foreground"
-                                  }`}
-                                >
-                                  <input
-                                    type="number"
-                                    min={0}
-                                    value={propSec === 0 ? "" : propSec}
-                                    placeholder="0"
-                                    onChange={(e) =>
-                                      handleDirectLineWeekSectionsChange(row.id, w.dateStr, e.target.value)
-                                    }
-                                    className={`w-full max-w-[34px] h-6 text-center font-mono text-[11px] font-bold rounded outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
+                      <div className="flex-1">
+                        <div
+                          className="grid h-full items-center py-1.5 px-0.5"
+                          style={{ gridTemplateColumns: `repeat(${ganttData.weeks.length}, minmax(42px, 1fr))` }}
+                        >
+                          {ganttData.weeks.map((w, colIdx) => {
+                            const initSec = Math.round(row.weeklyOutputs.get(colIdx)?.sections || 0);
+                            const propSec = propLineMap.get(w.dateStr) || 0;
+                            const isChanged = propSec !== initSec;
+                            const cwLabel = `CW${String(w.cw).padStart(2, "0")}`;
+
+                            return (
+                              <div key={colIdx} className="px-0.5 flex flex-col items-center justify-center gap-0.5">
+                                {editable && onProposalChange ? (
+                                  <div
+                                    title={`Revised • ${row.towerModel} • ${cwLabel}: ${propSec} sections (Proposed: ${initSec})`}
+                                    className={`w-full h-8 rounded-md border flex items-center justify-center px-0.5 transition-colors ${
                                       propSec > 0
-                                        ? "bg-white/20 text-white placeholder:text-white/60 focus:bg-white/30"
-                                        : "bg-transparent text-foreground placeholder:text-muted-foreground/50 focus:bg-background"
+                                        ? isChanged
+                                          ? "bg-amber-500 text-white border-amber-600 shadow-xs"
+                                          : "bg-gradient-to-r from-[#1D4ED8] to-[#4F46E5] text-white border-blue-400/60 shadow-xs"
+                                        : isChanged
+                                          ? "border-amber-400/70 bg-amber-50/40 dark:bg-amber-950/20 text-muted-foreground"
+                                          : "border-dashed border-border bg-muted/15 text-muted-foreground"
+                                    }`}
+                                  >
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      value={propSec === 0 ? "" : propSec}
+                                      placeholder="0"
+                                      onChange={(e) =>
+                                        handleDirectLineWeekSectionsChange(row.id, w.dateStr, e.target.value)
+                                      }
+                                      className={`w-full max-w-[34px] h-6 text-center font-mono text-[11px] font-bold rounded outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
+                                        propSec > 0
+                                          ? "bg-white/20 text-white placeholder:text-white/60 focus:bg-white/30"
+                                          : "bg-transparent text-foreground placeholder:text-muted-foreground/50 focus:bg-background"
+                                      }`}
+                                    />
+                                  </div>
+                                ) : propSec > 0 ? (
+                                  <div
+                                    title={`Revised • ${row.towerModel} • ${cwLabel}: ${propSec} sections (Proposed: ${initSec})`}
+                                    className={`w-full h-7 rounded-md text-white border shadow-xs flex items-center justify-center px-1 ${
+                                      isChanged
+                                        ? "bg-amber-500 border-amber-600"
+                                        : "bg-gradient-to-r from-[#1D4ED8] to-[#4F46E5] border-blue-400/60"
+                                    }`}
+                                  >
+                                    <span className="font-mono text-[11px] font-bold leading-none">
+                                      {propSec}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <div
+                                    className={`w-full h-7 rounded-md border ${
+                                      isChanged
+                                        ? "border-amber-400/60 bg-amber-50/30 dark:bg-amber-950/15"
+                                        : "border-dashed border-border/50 bg-muted/10"
                                     }`}
                                   />
-                                </div>
-                              ) : propSec > 0 ? (
-                                <div
-                                  title={`${row.towerModel} • ${cwLabel}: ${propSec} sections`}
-                                  className={`w-full h-7 rounded-md text-white border shadow-xs flex items-center justify-center px-1 ${
-                                    isChanged
-                                      ? "bg-amber-500 border-amber-600"
-                                      : "bg-gradient-to-r from-[#1D4ED8] to-[#4F46E5] border-blue-400/60"
-                                  }`}
-                                >
-                                  <span className="font-mono text-[11px] font-bold leading-none">
-                                    {propSec}
-                                  </span>
-                                </div>
-                              ) : (
-                                <div className="w-full h-7 rounded-md border border-dashed border-border/50 bg-muted/10" />
-                              )}
-
-                              {isChanged && (
-                                <span className="text-[8.5px] font-mono text-muted-foreground leading-none">
-                                  NX:{initSec}
-                                </span>
-                              )}
-                            </div>
-                          );
-                        })}
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
                     </div>
                   </div>
