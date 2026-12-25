@@ -13,8 +13,16 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { Search, MapPin, Building2, Wrench, CircleOff, GitMerge, Clock, FileText, Compass, ShieldCheck, PaintBucket, Lock, Layers, CheckCircle2, AlertTriangle, Snowflake, Info, Zap, User, ChevronDown, Check, RotateCcw, Filter, Globe, Hash, Calendar, ChevronsUpDown, X } from "lucide-react";
+import { Search, MapPin, Building2, Wrench, CircleOff, GitMerge, Clock, FileText, Compass, ShieldCheck, PaintBucket, Lock, Layers, CheckCircle2, AlertTriangle, Snowflake, Info, Zap, User, ChevronDown, Check, RotateCcw, Filter, Globe, Hash, Calendar, ChevronsUpDown, X, ArrowUpDown } from "lucide-react";
 import { getConversionProjects, overrideProjectGsm, resetProjectGsmOverride } from "@/functions/conversion-projects";
+import {
+  CAPA_OI_LEAD_TIME_DAYS,
+  compareProjectsForConversionList,
+  computeProjectUrgency,
+  type ProjectSortMode,
+  type ProjectUrgencyLevel,
+  type ProjectUrgencyMetrics,
+} from "@/lib/conversion-urgency";
 import { REAL_USERS, type UserProfile } from "@/lib/role";
 import { toast } from "sonner";
 import {
@@ -244,6 +252,7 @@ function ConversionProjectsPage() {
   const [countryFilter, setCountryFilter] = useState<string>("all");
   const [towerModelFilter, setTowerModelFilter] = useState<string>("all");
   const [weeksLeftFilter, setWeeksLeftFilter] = useState<string>("all");
+  const [sortMode, setSortMode] = useState<ProjectSortMode>("urgency_desc");
   const [gsmFilter, setGsmFilter] = useState<string>("all");
   const [steelSupplierFilter, setSteelSupplierFilter] = useState<string>("all");
   const [selectedProject, setSelectedProject] = useState<any | null>(null);
@@ -334,6 +343,34 @@ function ConversionProjectsPage() {
     ];
   }, [uniqueSteelSuppliers]);
 
+  const projectsWithUrgency = useMemo(() => {
+    return projectsList.map((p: any) => ({
+      ...p,
+      urgency: computeProjectUrgency({
+        firstExwDate: p.firstExwDate ?? null,
+        isAwarded: Boolean(p.isAwarded),
+        capaStatus: p.capaStatus ?? null,
+      }) as ProjectUrgencyMetrics,
+    }));
+  }, [projectsList]);
+
+  const urgencyCounts = useMemo(() => {
+    const counts: Record<ProjectUrgencyLevel, number> = {
+      critical: 0,
+      due_soon: 0,
+      on_track: 0,
+      no_date: 0,
+      ordered: 0,
+    };
+    projectsWithUrgency.forEach((p: any) => {
+      if (lifecycleFilter === "active" && (p.isAwarded || p.capaStatus === "awarded")) return;
+      if (lifecycleFilter === "awarded" && !p.isAwarded && p.capaStatus !== "awarded") return;
+      const lvl = p.urgency.level as ProjectUrgencyLevel;
+      counts[lvl] = (counts[lvl] || 0) + 1;
+    });
+    return counts;
+  }, [projectsWithUrgency, lifecycleFilter]);
+
   const hasActiveFilters = 
     lifecycleFilter !== "all" ||
     projectNameFilter !== "" || 
@@ -342,7 +379,8 @@ function ConversionProjectsPage() {
     towerModelFilter !== "all" || 
     gsmFilter !== "all" || 
     steelSupplierFilter !== "all" || 
-    weeksLeftFilter !== "all";
+    weeksLeftFilter !== "all" ||
+    sortMode !== "urgency_desc";
 
   const handleResetAllFilters = () => {
     setLifecycleFilter("all");
@@ -353,6 +391,7 @@ function ConversionProjectsPage() {
     setGsmFilter("all");
     setSteelSupplierFilter("all");
     setWeeksLeftFilter("all");
+    setSortMode("urgency_desc");
   };
 
   const handleOverrideGsm = async (projectId: string, gsmName: string) => {
@@ -419,7 +458,7 @@ function ConversionProjectsPage() {
   };
 
   const filteredProjects = useMemo(() => {
-    return projectsList.filter((p: any) => {
+    const matched = projectsWithUrgency.filter((p: any) => {
       // 0. Lifecycle (Active vs Awarded / Histórico) filter
       if (lifecycleFilter === "active") {
         if (p.isAwarded || p.capaStatus === "awarded") return false;
@@ -464,20 +503,9 @@ function ConversionProjectsPage() {
         }
       }
 
-      // 6. Weeks left to 1st EXW filter (Capa Planning Col U vs Today)
+      // 6. Capa Planning Urgency filter (OI necessary = 1st EXW - 263d vs Today)
       if (weeksLeftFilter !== "all") {
-        const weeks = p.weeksToFirstExw;
-        if (weeksLeftFilter === "no_date") {
-          if (weeks !== null && weeks !== undefined) return false;
-        } else if (weeks === null || weeks === undefined) {
-          return false;
-        } else if (weeksLeftFilter === "on_risk") {
-          if (weeks >= 28) return false;
-        } else if (weeksLeftFilter === "standard") {
-          if (weeks < 28 || weeks > 32) return false;
-        } else if (weeksLeftFilter === "long_term") {
-          if (weeks <= 32) return false;
-        }
+        if (p.urgency.level !== weeksLeftFilter) return false;
       }
 
       // 7. Steel Supplier filter
@@ -497,7 +525,11 @@ function ConversionProjectsPage() {
 
       return true;
     });
-  }, [projectsList, projectNameFilter, pspFilter, countryFilter, towerModelFilter, gsmFilter, weeksLeftFilter, steelSupplierFilter]);
+
+    return matched.sort((a: any, b: any) =>
+      compareProjectsForConversionList(a, b, sortMode)
+    );
+  }, [projectsWithUrgency, lifecycleFilter, projectNameFilter, pspFilter, countryFilter, towerModelFilter, gsmFilter, weeksLeftFilter, steelSupplierFilter, sortMode]);
 
   return (
     <PageShell title={t("conversion.projects.title")}>
@@ -556,6 +588,108 @@ function ConversionProjectsPage() {
             <span className="text-xs text-muted-foreground">
               Showing <strong className="text-foreground">{filteredProjects.length}</strong> of {projectsList.length} projects
             </span>
+          </div>
+
+          {/* Capa Planning EXW Urgency Quick Filter Strip (OI = 1st EXW - 263d) */}
+          <div className="flex items-center justify-between gap-2.5 flex-wrap pb-2 border-b border-border/50">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span
+                className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mr-1"
+                title={`Capa Planning Steel Demand rule: OI necessary = 1st EXW - ${CAPA_OI_LEAD_TIME_DAYS} days. Red < 0d, Yellow 0-29d, Green >= 30d.`}
+              >
+                EXW Urgency:
+              </span>
+
+              <button
+                type="button"
+                onClick={() => setWeeksLeftFilter(weeksLeftFilter === "critical" ? "all" : "critical")}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs border transition-colors cursor-pointer ${
+                  weeksLeftFilter === "critical"
+                    ? "bg-rose-600 text-white border-rose-600 font-semibold shadow-2xs"
+                    : "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30 hover:bg-rose-500/20 font-medium"
+                }`}
+                title="Time to OI necessary < 0 days (less than 263 days to 1st EXW)"
+              >
+                <span className={`w-2 h-2 rounded-full ${weeksLeftFilter === "critical" ? "bg-white" : "bg-rose-600"}`} />
+                <span>Critical (&lt; 0d)</span>
+                <span className="font-mono text-[10px] font-bold opacity-90">{urgencyCounts.critical}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setWeeksLeftFilter(weeksLeftFilter === "due_soon" ? "all" : "due_soon")}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs border transition-colors cursor-pointer ${
+                  weeksLeftFilter === "due_soon"
+                    ? "bg-amber-500 text-white border-amber-500 font-semibold shadow-2xs"
+                    : "bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/30 hover:bg-amber-500/20 font-medium"
+                }`}
+                title="Time to OI necessary between 0 and 29 days (263-292 days to 1st EXW)"
+              >
+                <span className={`w-2 h-2 rounded-full ${weeksLeftFilter === "due_soon" ? "bg-white" : "bg-amber-500"}`} />
+                <span>Due Soon (0–29d)</span>
+                <span className="font-mono text-[10px] font-bold opacity-90">{urgencyCounts.due_soon}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setWeeksLeftFilter(weeksLeftFilter === "on_track" ? "all" : "on_track")}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs border transition-colors cursor-pointer ${
+                  weeksLeftFilter === "on_track"
+                    ? "bg-emerald-600 text-white border-emerald-600 font-semibold shadow-2xs"
+                    : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/20 font-medium"
+                }`}
+                title="Time to OI necessary >= 30 days (293+ days to 1st EXW)"
+              >
+                <span className={`w-2 h-2 rounded-full ${weeksLeftFilter === "on_track" ? "bg-white" : "bg-emerald-600"}`} />
+                <span>On Track (&ge; 30d)</span>
+                <span className="font-mono text-[10px] font-bold opacity-90">{urgencyCounts.on_track}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setWeeksLeftFilter(weeksLeftFilter === "no_date" ? "all" : "no_date")}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs border transition-colors cursor-pointer ${
+                  weeksLeftFilter === "no_date"
+                    ? "bg-slate-600 text-white border-slate-600 font-semibold shadow-2xs"
+                    : "bg-muted/60 text-muted-foreground border-border hover:bg-muted font-medium"
+                }`}
+                title="No 1st EXW date scheduled in Capa Planning"
+              >
+                <span className={`w-2 h-2 rounded-full ${weeksLeftFilter === "no_date" ? "bg-white" : "bg-slate-400"}`} />
+                <span>No EXW</span>
+                <span className="font-mono text-[10px] font-bold opacity-90">{urgencyCounts.no_date}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setWeeksLeftFilter(weeksLeftFilter === "ordered" ? "all" : "ordered")}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs border transition-colors cursor-pointer ${
+                  weeksLeftFilter === "ordered"
+                    ? "bg-[#0D3A6B] text-white border-[#0D3A6B] font-semibold shadow-2xs"
+                    : "bg-[#0D3A6B]/10 text-[#0D3A6B] dark:text-blue-300 border-[#0D3A6B]/30 hover:bg-[#0D3A6B]/20 font-medium"
+                }`}
+                title="Already ordered / awarded in Capa Planning"
+              >
+                <CheckCircle2 className="w-3 h-3" />
+                <span>Ordered</span>
+                <span className="font-mono text-[10px] font-bold opacity-90">{urgencyCounts.ordered}</span>
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+              <Select value={sortMode} onValueChange={(val) => setSortMode(val as ProjectSortMode)}>
+                <SelectTrigger className="h-7 text-xs bg-background w-[210px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="urgency_desc">Sort: Most Urgent First</SelectItem>
+                  <SelectItem value="urgency_asc">Sort: Least Urgent First</SelectItem>
+                  <SelectItem value="exw_asc">Sort: Earliest 1st EXW</SelectItem>
+                  <SelectItem value="name_asc">Sort: Project Name (A–Z)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-2.5">
@@ -624,25 +758,27 @@ function ConversionProjectsPage() {
               )}
             </div>
 
-            {/* 5. Weeks Left to 1st EXW (Col U vs Today) */}
+            {/* 5. Capa Planning Urgency (OI necessary = 1st EXW - 263d vs Today) */}
             <Select value={weeksLeftFilter} onValueChange={setWeeksLeftFilter}>
               <SelectTrigger className="h-8 text-xs bg-background">
                 <div className="flex items-center gap-1.5 truncate">
                   <Clock className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                   <span className="truncate">
-                    {weeksLeftFilter === "all" && "All EXW Dates"}
-                    {weeksLeftFilter === "on_risk" && "On risk (< 28 wks)"}
-                    {weeksLeftFilter === "standard" && "Standard (28-32 wks)"}
-                    {weeksLeftFilter === "long_term" && "Long term (> 32 wks)"}
+                    {weeksLeftFilter === "all" && "All Urgency Levels"}
+                    {weeksLeftFilter === "critical" && "Critical (< 0d to OI)"}
+                    {weeksLeftFilter === "due_soon" && "Due Soon (0–29d to OI)"}
+                    {weeksLeftFilter === "on_track" && "On Track (≥ 30d to OI)"}
+                    {weeksLeftFilter === "ordered" && "Ordered / Awarded"}
                     {weeksLeftFilter === "no_date" && "No EXW scheduled"}
                   </span>
                 </div>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All EXW Dates</SelectItem>
-                <SelectItem value="on_risk">On risk (&lt; 28 weeks)</SelectItem>
-                <SelectItem value="standard">Standard term (28 - 32 weeks)</SelectItem>
-                <SelectItem value="long_term">Long term (&gt; 32 weeks)</SelectItem>
+                <SelectItem value="all">All Urgency Levels</SelectItem>
+                <SelectItem value="critical">Critical (&lt; 0d to OI)</SelectItem>
+                <SelectItem value="due_soon">Due Soon (0–29d to OI)</SelectItem>
+                <SelectItem value="on_track">On Track (&ge; 30d to OI)</SelectItem>
+                <SelectItem value="ordered">Ordered / Awarded</SelectItem>
                 <SelectItem value="no_date">No EXW scheduled</SelectItem>
               </SelectContent>
             </Select>
@@ -701,6 +837,12 @@ function ConversionProjectsPage() {
             <TableHeader className="bg-muted/50">
               <TableRow>
                 <TableHead>{t("conversion.projects.table.project")}</TableHead>
+                <TableHead
+                  className="text-center w-[195px] border-l bg-slate-500/5"
+                  title={`Capa Planning Urgency: OI necessary = 1st EXW - ${CAPA_OI_LEAD_TIME_DAYS}d (Red < 0d, Yellow 0-29d, Green >= 30d)`}
+                >
+                  Urgency / 1st EXW
+                </TableHead>
                 <TableHead className="text-center">{t("conversion.projects.table.towers")}</TableHead>
                 <TableHead className="text-center w-[170px] border-l bg-amber-500/5">Responsible GSM</TableHead>
                 <TableHead className="text-center border-l bg-primary/5">{t("conversion.projects.table.conversion")}</TableHead>
@@ -712,15 +854,50 @@ function ConversionProjectsPage() {
             <TableBody>
               {filteredProjects.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                  <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
                     No projects found.
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredProjects.map((project: any, idx: number) => (
+                filteredProjects.map((project: any, idx: number) => {
+                  const urg: ProjectUrgencyMetrics = project.urgency;
+                  const urgencyBadgeStyle =
+                    urg.level === "critical"
+                      ? {
+                          dot: "bg-rose-600",
+                          pill: "bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800",
+                          label: "Critical",
+                        }
+                      : urg.level === "due_soon"
+                        ? {
+                            dot: "bg-amber-500",
+                            pill: "bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800",
+                            label: "Due Soon",
+                          }
+                        : urg.level === "on_track"
+                          ? {
+                              dot: "bg-emerald-600",
+                              pill: "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800",
+                              label: "On Track",
+                            }
+                          : urg.level === "ordered"
+                            ? {
+                                dot: "bg-[#0D3A6B]",
+                                pill: "bg-[#0D3A6B]/10 text-[#0D3A6B] dark:text-blue-300 border-[#0D3A6B]/30",
+                                label: "Ordered",
+                              }
+                            : {
+                                dot: "bg-slate-400",
+                                pill: "bg-muted/50 text-muted-foreground border-dashed border-border",
+                                label: "No EXW",
+                              };
+
+                  return (
                   <TableRow 
-                    key={idx} 
-                    className="cursor-pointer hover:bg-muted/50 transition-colors"
+                    key={project.id || idx} 
+                    className={`cursor-pointer hover:bg-muted/50 transition-colors ${
+                      urg.level === "critical" ? "bg-rose-500/[0.03]" : ""
+                    }`}
                     onClick={() => setSelectedProject(project)}
                   >
                     <TableCell>
@@ -751,43 +928,53 @@ function ConversionProjectsPage() {
                           )}
                         </div>
                         <div className="flex flex-wrap items-center text-[11px] text-muted-foreground gap-2">
-                          <span className="flex items-center gap-1 font-medium text-slate-600">
+                          <span className="flex items-center gap-1 font-medium text-slate-600 dark:text-slate-300">
                             <MapPin className="w-3 h-3 text-slate-400" /> {project.location || project.installationCountry || 'N/A'}
                           </span>
-                          <span className="px-1.5 py-0.5 bg-muted rounded-sm font-medium text-slate-700">
+                          <span className="px-1.5 py-0.5 bg-muted rounded-sm font-medium text-slate-700 dark:text-slate-200">
                             {project.towerModel}
                           </span>
-                          {project.firstExwDate ? (
-                            <span 
-                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border ${
-                                (project.weeksToFirstExw ?? 0) < 0 
-                                  ? 'bg-rose-50 text-rose-700 border-rose-200' 
-                                  : (project.weeksToFirstExw ?? 0) <= 8 
-                                  ? 'bg-amber-50 text-amber-700 border-amber-200' 
-                                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              }`} 
-                              title={`Capa Planning (Col U): 1st EXW Date ${project.firstExwDate}`}
-                            >
-                              <Clock className="w-2.5 h-2.5" />
-                              <span>1st EXW: {formatDate(project.firstExwDate)}</span>
-                              {project.weeksToFirstExw !== null && project.weeksToFirstExw !== undefined && (
-                                <span className="font-semibold ml-0.5">
-                                  ({project.weeksToFirstExw < 0 
-                                    ? `${Math.abs(project.weeksToFirstExw)}w overdue` 
-                                    : `${project.weeksToFirstExw}w left`})
-                                </span>
-                              )}
-                            </span>
-                          ) : (
-                            <span 
-                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] text-muted-foreground bg-muted/40 border border-dashed border-border" 
-                              title="No 1st EXW Date recorded in Capa Planning (Col U)"
-                            >
-                              <Clock className="w-2.5 h-2.5 opacity-40" />
-                              <span>No EXW date</span>
+                        </div>
+                      </div>
+                    </TableCell>
+
+                    {/* Urgency / 1st EXW (Capa Planning Steel Demand rule) */}
+                    <TableCell className="text-center border-l bg-slate-500/[0.02]">
+                      <div
+                        className="flex flex-col items-center gap-1"
+                        title={
+                          urg.firstExwDate
+                            ? `1st EXW: ${formatDate(urg.firstExwDate)} | OI necessary (EXW - ${CAPA_OI_LEAD_TIME_DAYS}d): ${formatDate(urg.oiNecessaryDate)} | Margin to OI: ${urg.daysToOi !== null ? `${urg.daysToOi >= 0 ? "+" : ""}${urg.daysToOi} days` : "—"}`
+                            : "No 1st EXW Date recorded in Capa Planning"
+                        }
+                      >
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${urgencyBadgeStyle.pill}`}
+                        >
+                          <span className={`w-2 h-2 rounded-full shrink-0 ${urgencyBadgeStyle.dot}`} />
+                          <span>{urgencyBadgeStyle.label}</span>
+                          {urg.level !== "ordered" && urg.daysToOi !== null && (
+                            <span className="font-mono text-[10px] font-bold">
+                              ({urg.daysToOi >= 0 ? `+${urg.daysToOi}d` : `${urg.daysToOi}d`})
                             </span>
                           )}
-                        </div>
+                        </span>
+                        {urg.firstExwDate ? (
+                          <div className="flex flex-col items-center text-[10px] leading-tight text-muted-foreground">
+                            <span className="font-mono font-medium text-foreground/85">
+                              EXW: {formatDate(urg.firstExwDate)}
+                            </span>
+                            {urg.oiNecessaryDate && (
+                              <span className="font-mono text-[9.5px] opacity-80">
+                                OI: {formatDate(urg.oiNecessaryDate)}
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-[10px] text-muted-foreground italic">
+                            Not scheduled
+                          </span>
+                        )}
                       </div>
                     </TableCell>
                     <TableCell className="text-center">
@@ -893,7 +1080,8 @@ function ConversionProjectsPage() {
                       </div>
                     </TableCell>
                   </TableRow>
-                ))
+                  );
+                })
               )}
             </TableBody>
           </Table>

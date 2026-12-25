@@ -9,6 +9,7 @@ import { getInternalsDemandProjects, getInternalsContracts } from "./internals-c
 import { lookupTcoRecord } from "./tco";
 import { normalizeCountryName } from "./conversion-rules";
 import { getInternalsComponentDestination } from "@/lib/types";
+import { computeProjectUrgency } from "@/lib/conversion-urgency";
 
 // In-flight mutex and cooldown to prevent parallel race conditions and DB thrashing
 let activeSyncPromise: Promise<{ success: boolean; error?: any }> | null = null;
@@ -308,20 +309,18 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
       dates.sort((a, b) => new Date(a).getTime() - new Date(b).getTime());
       const firstExwDate = dates[0] || null;
 
-      let weeksToFirstExw: number | null = null;
-      if (firstExwDate) {
-        const exwTime = new Date(firstExwDate).getTime();
-        if (!isNaN(exwTime)) {
-          const now = Date.now();
-          weeksToFirstExw = Math.round((exwTime - now) / (7 * 24 * 60 * 60 * 1000));
-        }
-      }
-
       const isCapaAwarded = matchedCapa.some(c => c.isAwarded);
       const isCapaActive = matchedCapa.length > 0 ? matchedCapa.some(c => c.isActive) : true;
       const capaOrdered = matchedCapa.map(c => c.ordered).filter(Boolean).join(", ") || null;
       const capaAwards = matchedCapa.map(c => c.awards).filter(Boolean).join(", ") || null;
       const capaStatus = isCapaAwarded ? "awarded" : "active";
+
+      const urgency = computeProjectUrgency({
+        firstExwDate,
+        isAwarded: isCapaAwarded,
+        capaStatus,
+      });
+      const weeksToFirstExw = urgency.weeksToFirstExw;
 
       return {
         ...p,
@@ -414,6 +413,10 @@ export const getConversionProjects = createServerFn({ method: "GET" }).handler(a
         pspElement,
         firstExwDate,
         weeksToFirstExw,
+        oiNecessaryDate: urgency.oiNecessaryDate,
+        daysToOi: urgency.daysToOi,
+        daysToFirstExw: urgency.daysToFirstExw,
+        urgencyLevel: urgency.level,
         capaSchedules: matchedCapa,
       };
     });
