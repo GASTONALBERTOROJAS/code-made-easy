@@ -6771,11 +6771,16 @@ function ConversionPage() {
                                           key={row.key}
                                           className="text-muted-foreground bg-background/60 px-1.5 py-0.5 rounded border border-border/50"
                                         >
-                                          <span className="text-primary font-semibold mr-1">{row.supplierName}:</span>
-                                          <strong className="text-foreground mr-1">{row.component}</strong>
+                                          <span className="text-primary font-semibold mr-1">{row.component}:</span>
+                                          <strong className="text-foreground mr-1">{row.supplierName}</strong>
                                           {row.hasPrice && (
                                             <span className="font-mono text-primary font-semibold">
                                               (€{row.unitCostEur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+                                            </span>
+                                          )}
+                                          {row.hasPriceDeviation && (
+                                            <span className="ml-1 font-mono text-[10px] font-bold text-amber-700 dark:text-amber-400">
+                                              [{row.priceDeviationEur > 0 ? "+" : ""}€{row.priceDeviationEur.toFixed(2)}]
                                             </span>
                                           )}
                                         </span>
@@ -6986,13 +6991,17 @@ function ConversionPage() {
                       </Badge>
                     </div>
                     {selectedRfq.internalsContracts && selectedRfq.internalsContracts.length > 0 ? (
-                      <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+                      <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
                         {normalizeRfqInternalsList(selectedRfq.internalsContracts, (cid) =>
                           resolveContractDisplayName("internals", cid, "SPOT")
                         ).map((row) => (
                           <div
                             key={row.key}
-                            className="p-2 rounded bg-background/80 border border-border/60 text-xs space-y-1"
+                            className={`p-2 rounded border text-xs space-y-1 ${
+                              row.hasPriceDeviation
+                                ? "bg-amber-500/[0.06] border-amber-500/40"
+                                : "bg-background/80 border-border/60"
+                            }`}
                           >
                             <div className="flex items-center justify-between gap-2">
                               <span className="text-[11px] font-semibold text-primary truncate" title={row.component}>
@@ -7014,6 +7023,29 @@ function ConversionPage() {
                                 </span>
                               )}
                             </div>
+                            {row.hasPriceDeviation && row.towerManufacturerPriceEur !== null && (
+                              <div className="pt-1 border-t border-amber-500/25 space-y-0.5 text-[10.5px]">
+                                <div className="flex items-center justify-between gap-2 font-mono">
+                                  <span className="text-muted-foreground">
+                                    Nordex: €{row.nordexPriceEur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} → TM: €{row.towerManufacturerPriceEur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  </span>
+                                  <span
+                                    className={`font-bold ${
+                                      row.priceDeviationEur > 0
+                                        ? "text-amber-700 dark:text-amber-400"
+                                        : "text-emerald-700 dark:text-emerald-400"
+                                    }`}
+                                  >
+                                    {row.priceDeviationEur > 0 ? "+" : ""}€{row.priceDeviationEur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  </span>
+                                </div>
+                                {row.deviationReason && (
+                                  <p className="text-foreground/85 italic">
+                                    “{row.deviationReason}”
+                                  </p>
+                                )}
+                              </div>
+                            )}
                           </div>
                         ))}
                       </div>
@@ -11861,6 +11893,11 @@ function ConversionPage() {
                         €{internalsBreakdownSummary.totalPerTower.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / tower
                       </Badge>
                     )}
+                    {internalsBreakdownSummary.deviationCount > 0 && (
+                      <Badge variant="outline" className="text-[10px] font-mono font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/40">
+                        {internalsBreakdownSummary.deviationCount} TM Price {internalsBreakdownSummary.deviationCount === 1 ? "Deviation" : "Deviations"}
+                      </Badge>
+                    )}
                   </div>
                   <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                     {newRfqProjectName && (
@@ -11918,10 +11955,10 @@ function ConversionPage() {
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                           <div>
                             <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
-                              Tower Internals Breakdown (By Supplier &amp; Component)
+                              Tower Internals Breakdown (Nordex Price vs. Tower Manufacturer Price)
                             </h4>
                             <p className="text-[11px] text-muted-foreground">
-                              Direct-buy components assigned to this tower model from Internals Price Lists, with supplier, incoterm, and unit cost per tower.
+                              Direct-buy components from Internals Price Lists with full price traceability against any Tower Manufacturer deviation.
                             </p>
                           </div>
                           {(!isInternalsLocked || normalizedNewRfqInternals.length === 0) &&
@@ -11967,18 +12004,21 @@ function ConversionPage() {
                                 <TableHeader className="bg-primary/[0.06]">
                                   <TableRow className="h-8">
                                     <TableHead className="text-[11px] font-semibold pl-4 text-primary uppercase tracking-wider">
-                                      Supplier
+                                      Component
                                     </TableHead>
                                     <TableHead className="text-[11px] font-semibold text-foreground uppercase tracking-wider">
-                                      Component
+                                      Supplier
                                     </TableHead>
                                     <TableHead className="text-[11px] font-semibold text-center w-20 text-foreground">
                                       Incoterm
                                     </TableHead>
                                     <TableHead className="text-[11px] font-semibold text-right w-32 text-foreground">
-                                      Material (€/tower)
+                                      Nordex Price (€/tower)
                                     </TableHead>
-                                    <TableHead className="text-[11px] font-semibold text-right w-32 text-foreground">
+                                    <TableHead className="text-[11px] font-semibold text-right w-40 text-foreground">
+                                      TM Price (€/tower)
+                                    </TableHead>
+                                    <TableHead className="text-[11px] font-semibold text-right w-28 text-foreground">
                                       Logistics (€/tower)
                                     </TableHead>
                                     <TableHead className="text-[11px] font-semibold text-right w-32 text-foreground">
@@ -11995,18 +12035,13 @@ function ConversionPage() {
                                     return (
                                       <TableRow
                                         key={row.key}
-                                        className="h-9 border-b border-border/50 even:bg-muted/20 hover:bg-primary/[0.04]"
+                                        className={`h-9 border-b border-border/50 hover:bg-primary/[0.04] ${
+                                          row.hasPriceDeviation
+                                            ? "bg-amber-500/[0.06]"
+                                            : "even:bg-muted/20"
+                                        }`}
                                       >
-                                        <TableCell className="py-1.5 pl-4 text-xs align-middle">
-                                          {row.supplierName !== "—" ? (
-                                            <span className="font-semibold text-primary">
-                                              {row.supplierName}
-                                            </span>
-                                          ) : (
-                                            <span className="text-muted-foreground/60">—</span>
-                                          )}
-                                        </TableCell>
-                                        <TableCell className="py-1.5 align-middle">
+                                        <TableCell className="py-1.5 pl-4 align-middle">
                                           <div className="font-semibold text-xs text-foreground">
                                             {row.component}
                                           </div>
@@ -12014,6 +12049,15 @@ function ConversionPage() {
                                             <div className="text-[10px] text-muted-foreground mt-0.5">
                                               {row.specsSummary}
                                             </div>
+                                          )}
+                                        </TableCell>
+                                        <TableCell className="py-1.5 text-xs align-middle">
+                                          {row.supplierName !== "—" ? (
+                                            <span className="font-semibold text-primary">
+                                              {row.supplierName}
+                                            </span>
+                                          ) : (
+                                            <span className="text-muted-foreground/60">—</span>
                                           )}
                                         </TableCell>
                                         <TableCell className="py-1.5 text-center align-middle">
@@ -12026,9 +12070,41 @@ function ConversionPage() {
                                           )}
                                         </TableCell>
                                         <TableCell className="py-1.5 text-right font-mono text-xs align-middle text-foreground">
-                                          {row.materialUnitCost > 0
-                                            ? `€${row.materialUnitCost.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                                          {row.nordexPriceEur > 0
+                                            ? `€${row.nordexPriceEur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
                                             : "—"}
+                                        </TableCell>
+                                        <TableCell className="py-1.5 text-right text-xs align-middle">
+                                          {row.towerManufacturerPriceEur !== null ? (
+                                            <div className="flex flex-col items-end gap-0.5">
+                                              <div className="inline-flex items-center gap-1.5 font-mono font-semibold">
+                                                <span className="text-foreground">
+                                                  €{row.towerManufacturerPriceEur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                </span>
+                                                {row.hasPriceDeviation && (
+                                                  <span
+                                                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                                      row.priceDeviationEur > 0
+                                                        ? "bg-amber-500/20 text-amber-800 dark:text-amber-300"
+                                                        : "bg-emerald-500/20 text-emerald-800 dark:text-emerald-300"
+                                                    }`}
+                                                  >
+                                                    {row.priceDeviationEur > 0 ? "+" : ""}€{row.priceDeviationEur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                  </span>
+                                                )}
+                                              </div>
+                                              {row.deviationReason && (
+                                                <span
+                                                  className="text-[10px] text-muted-foreground italic max-w-[200px] truncate"
+                                                  title={row.deviationReason}
+                                                >
+                                                  “{row.deviationReason}”
+                                                </span>
+                                              )}
+                                            </div>
+                                          ) : (
+                                            <span className="text-muted-foreground/50 font-mono">—</span>
+                                          )}
                                         </TableCell>
                                         <TableCell className="py-1.5 text-right font-mono text-xs align-middle text-muted-foreground">
                                           {row.logisticsUnitCost > 0
@@ -12059,7 +12135,22 @@ function ConversionPage() {
                                       Total Tower Internals ({internalsBreakdownSummary.pricedCount}/{internalsBreakdownSummary.componentCount} priced)
                                     </TableCell>
                                     <TableCell className="py-2 text-right font-mono text-xs text-foreground">
-                                      €{internalsBreakdownSummary.totalMaterialPerTower.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                      €{internalsBreakdownSummary.totalNordexMaterialPerTower.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </TableCell>
+                                    <TableCell className="py-2 text-right font-mono text-xs">
+                                      {internalsBreakdownSummary.deviationCount > 0 ? (
+                                        <span
+                                          className={
+                                            internalsBreakdownSummary.totalDeviationPerTower > 0
+                                              ? "text-amber-700 dark:text-amber-400"
+                                              : "text-emerald-700 dark:text-emerald-400"
+                                          }
+                                        >
+                                          {internalsBreakdownSummary.totalDeviationPerTower > 0 ? "+" : ""}€{internalsBreakdownSummary.totalDeviationPerTower.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                        </span>
+                                      ) : (
+                                        <span className="text-muted-foreground/50">—</span>
+                                      )}
                                     </TableCell>
                                     <TableCell className="py-2 text-right font-mono text-xs text-foreground">
                                       €{internalsBreakdownSummary.totalLogisticsPerTower.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}

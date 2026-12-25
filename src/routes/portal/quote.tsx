@@ -11,7 +11,10 @@ import {
   type PortalTowerModelSpec,
   type SubmitQuoteReceiptResult,
 } from "@/functions/conversion-rfqs";
-import { formatCleanInternalsSupplierName } from "@/lib/conversion-internals-view";
+import {
+  findUnjustifiedInternalsDeviations,
+  formatCleanInternalsSupplierName,
+} from "@/lib/conversion-internals-view";
 import { useState, useEffect, useMemo, Fragment } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -267,6 +270,7 @@ export interface InternalsMatrixRowData {
   subSpecs?: Array<{ label: string; value: string }>;
   contract: string;
   baselinePrice: number;
+  towerManufacturerPrice?: EditableNum;
   currency: string;
   contractIncoterm: string;
   exchangeRate: number;
@@ -288,6 +292,9 @@ function isTcsHybridModelName(modelName: string | null | undefined): boolean {
 
 function calculateInternalsRowTotal(row: InternalsMatrixRowData): {
   baseEur: number;
+  nordexBaseEur: number;
+  hasPriceDeviation: boolean;
+  priceDeviationEur: number;
   dutiesEur: number;
   logisticEur: number;
   handlingEur: number;
@@ -298,6 +305,9 @@ function calculateInternalsRowTotal(row: InternalsMatrixRowData): {
   if (row.notRequired) {
     return {
       baseEur: 0,
+      nordexBaseEur: 0,
+      hasPriceDeviation: false,
+      priceDeviationEur: 0,
       dutiesEur: 0,
       logisticEur: 0,
       handlingEur: 0,
@@ -307,7 +317,15 @@ function calculateInternalsRowTotal(row: InternalsMatrixRowData): {
     };
   }
   const fx = row.exchangeRate > 0 ? row.exchangeRate : 1.0;
-  const baseEur = row.currency === "USD" ? (Number(row.baselinePrice) || 0) / fx : (Number(row.baselinePrice) || 0);
+  const nordexRaw = Number(row.baselinePrice) || 0;
+  const nordexBaseEur = row.currency === "USD" ? nordexRaw / fx : nordexRaw;
+  const rawTm = row.towerManufacturerPrice;
+  const hasTmInput =
+    rawTm !== undefined && rawTm !== null && String(rawTm).trim() !== "" && Number.isFinite(Number(rawTm));
+  const effectiveRaw = hasTmInput ? Math.max(0, Number(rawTm)) : nordexRaw;
+  const baseEur = row.currency === "USD" ? effectiveRaw / fx : effectiveRaw;
+  const hasPriceDeviation = hasTmInput && Math.abs(baseEur - nordexBaseEur) >= 0.01;
+  const priceDeviationEur = hasPriceDeviation ? Math.round((baseEur - nordexBaseEur) * 100) / 100 : 0;
   const dutiesEur = baseEur * (((Number(row.antiDumpingPct) || 0) + (Number(row.tariffPct) || 0)) / 100);
   const logisticEur = Number(row.logisticCost) || 0;
   const handlingEur = (baseEur + logisticEur) * ((Number(row.handlingFeePct) || 0) / 100);
@@ -320,6 +338,9 @@ function calculateInternalsRowTotal(row: InternalsMatrixRowData): {
 
   return {
     baseEur,
+    nordexBaseEur,
+    hasPriceDeviation,
+    priceDeviationEur,
     dutiesEur,
     logisticEur,
     handlingEur,
@@ -1516,6 +1537,12 @@ function PortalQuotePage() {
             ...defRow,
             contract: typeof savedMatch.contract === "string" && savedMatch.contract ? savedMatch.contract : defRow.contract,
             baselinePrice: Number(savedMatch.baselinePrice) > 0 ? Number(savedMatch.baselinePrice) : defRow.baselinePrice,
+            towerManufacturerPrice:
+              savedMatch.towerManufacturerPrice !== undefined &&
+              savedMatch.towerManufacturerPrice !== null &&
+              String(savedMatch.towerManufacturerPrice).trim() !== ""
+                ? Number(savedMatch.towerManufacturerPrice)
+                : "",
             currency: typeof savedMatch.currency === "string" && savedMatch.currency ? savedMatch.currency : defRow.currency,
             contractIncoterm: typeof savedMatch.contractIncoterm === "string" && savedMatch.contractIncoterm ? savedMatch.contractIncoterm : defRow.contractIncoterm,
             exchangeRate: Number(savedMatch.exchangeRate) > 0 ? Number(savedMatch.exchangeRate) : defRow.exchangeRate,
@@ -2641,6 +2668,7 @@ function PortalQuotePage() {
           subSpecs: row.subSpecs,
           contract: row.contract,
           baselinePrice: row.baselinePrice,
+          towerManufacturerPrice: toNullableNum(row.towerManufacturerPrice ?? ""),
           currency: row.currency,
           contractIncoterm: row.contractIncoterm,
           exchangeRate: row.exchangeRate,
@@ -2729,6 +2757,7 @@ function PortalQuotePage() {
             subSpecs: row.subSpecs,
             contract: row.contract,
             baselinePrice: row.baselinePrice,
+            towerManufacturerPrice: toNullableNum(row.towerManufacturerPrice ?? ""),
             currency: row.currency,
             contractIncoterm: row.contractIncoterm,
             exchangeRate: row.exchangeRate,
@@ -2909,6 +2938,16 @@ function PortalQuotePage() {
         }
       }
 
+      const unjustifiedInternals = findUnjustifiedInternalsDeviations(internalsMatrix);
+      if (unjustifiedInternals.length > 0) {
+        setExpandedContracts((prev) => ({ ...prev, internals: true }));
+        toast.error("Price deviation justification required in 4. Tower Internals", {
+          description: `Please briefly explain the Tower Manufacturer Price deviation in Comments for: ${unjustifiedInternals.join(", ")}.`,
+        });
+        setIsSubmitting(false);
+        return;
+      }
+
       const receipt = await submitQuoteByToken({
         data: {
           token: search.token as string,
@@ -2949,6 +2988,7 @@ function PortalQuotePage() {
             subSpecs: row.subSpecs,
             contract: row.contract,
             baselinePrice: row.baselinePrice,
+            towerManufacturerPrice: toNullableNum(row.towerManufacturerPrice ?? ""),
             currency: row.currency,
             contractIncoterm: row.contractIncoterm,
             exchangeRate: row.exchangeRate,
@@ -3880,14 +3920,17 @@ function PortalQuotePage() {
 
                   {/* Corporate Table with Nordex Blue Header & Excel Grid Lines enclosed in dedicated window frame */}
                   <div className="border border-slate-300 dark:border-slate-700 rounded-lg overflow-x-auto bg-card shadow-xs ring-1 ring-slate-200/60 dark:ring-slate-800/60">
-                    <table className="w-full text-left text-xs border-collapse min-w-[1440px]">
+                    <table className="w-full text-left text-xs border-collapse min-w-[1580px]">
                       <thead className="bg-[#0D3A6B] text-white">
                         {/* Column Headers */}
                         <tr className="border-b border-[#0A2E55] text-[10.5px] font-bold uppercase tracking-wider text-white">
-                          {/* Nordex 4 columns (Fix Nordex — Price List driven, no Contract column) */}
-                          <th className="py-3 px-3 text-left whitespace-nowrap !text-white border-r border-white/20">Supplier</th>
+                          {/* Nordex Price List columns + Tower Manufacturer Price override */}
                           <th className="py-3 px-3 text-left whitespace-nowrap !text-white border-r border-white/20">Component</th>
+                          <th className="py-3 px-3 text-left whitespace-nowrap !text-white border-r border-white/20">Supplier</th>
                           <th className="py-3 px-2.5 text-right whitespace-nowrap !text-white border-r border-white/20">Price</th>
+                          <th className="py-3 px-2.5 text-right whitespace-nowrap !text-white border-r border-white/20 bg-[#135091]">
+                            Tower Manufacturer Price
+                          </th>
                           <th className="py-3 px-2 text-center whitespace-nowrap !text-white border-r-2 border-white/40">Incoterms</th>
 
                           {/* Manufacturer 7 columns (Fix Supplier) */}
@@ -3930,12 +3973,11 @@ function PortalQuotePage() {
                       <tbody>
                         {internalsMatrixSummary.calculatedRows.map((row) => {
                           const cleanSupplier = formatCleanInternalsSupplierName(row.contract);
+                          const needsDeviationJustification =
+                            row.calc.hasPriceDeviation && !(row.comments || "").trim();
                           if (row.notRequired) {
                             return (
                               <tr key={row.id} className="bg-slate-100/80 dark:bg-slate-900/70 opacity-85">
-                                <td className="py-2.5 px-3 text-xs text-muted-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700">
-                                  —
-                                </td>
                                 <td className="py-2.5 px-3 font-semibold text-muted-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700">
                                   <div className="flex items-center gap-2">
                                     <span>{row.component}</span>
@@ -3947,8 +3989,11 @@ function PortalQuotePage() {
                                     </Badge>
                                   </div>
                                 </td>
+                                <td className="py-2.5 px-3 text-xs text-muted-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700">
+                                  —
+                                </td>
                                 <td
-                                  colSpan={11}
+                                  colSpan={12}
                                   className="py-2.5 px-3 text-xs italic text-muted-foreground border-r border-b border-slate-300 dark:border-slate-700"
                                 >
                                   Not required for TCS hybrid tower (RFQ covers steel upper section only)
@@ -3962,12 +4007,7 @@ function PortalQuotePage() {
                           return (
                             <Fragment key={row.id}>
                               <tr className="hover:bg-blue-50/20 dark:hover:bg-slate-900/60 transition-colors">
-                                {/* 1. Supplier (Clean name from Internals Price List) */}
-                                <td className="py-2.5 px-3 font-semibold text-[11.5px] text-[#0D3A6B] dark:text-blue-400 whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 align-top">
-                                  {cleanSupplier}
-                                </td>
-
-                                {/* 2. Component with subSpecs */}
+                                {/* 1. Component with subSpecs */}
                                 <td className="py-2.5 px-3 font-semibold text-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 align-top">
                                   <div className="font-semibold text-foreground flex items-center justify-between gap-2">
                                     <span>{row.component}</span>
@@ -3984,9 +4024,59 @@ function PortalQuotePage() {
                                   )}
                                 </td>
 
-                                {/* 3. Baseline Price */}
+                                {/* 2. Supplier (Clean name from Internals Price List) */}
+                                <td className="py-2.5 px-3 font-semibold text-[11.5px] text-[#0D3A6B] dark:text-blue-400 whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 align-top">
+                                  {cleanSupplier}
+                                </td>
+
+                                {/* 3. Nordex Baseline Price */}
                                 <td className="py-2.5 px-2.5 text-right font-mono font-medium tabular-nums text-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 align-top">
                                   {row.baselinePrice > 0 ? `€ ${row.baselinePrice.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "—"}
+                                </td>
+
+                                {/* 4. Tower Manufacturer Price (Editable override with deviation badge) */}
+                                <td className="py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 align-top">
+                                  <div className="relative flex items-center justify-end">
+                                    <span className="absolute left-2 text-[11px] text-muted-foreground font-mono select-none pointer-events-none">€</span>
+                                    <Input
+                                      type="number"
+                                      step="0.01"
+                                      min={0}
+                                      placeholder="—"
+                                      value={row.towerManufacturerPrice ?? ""}
+                                      onKeyDown={(e) => {
+                                        if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
+                                      }}
+                                      onChange={(e) => {
+                                        const val = e.target.value;
+                                        updateInternalsRow(
+                                          row.id,
+                                          "towerManufacturerPrice",
+                                          val === "" ? "" : Math.max(0, parseFloat(val) || 0)
+                                        );
+                                      }}
+                                      className={`h-8 pl-5 pr-2 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground text-right w-28 rounded shadow-2xs ${
+                                        row.calc.hasPriceDeviation
+                                          ? "border-amber-500 ring-1 ring-amber-500/40 focus:border-amber-600"
+                                          : "border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B]"
+                                      }`}
+                                    />
+                                  </div>
+                                  {row.calc.hasPriceDeviation && (
+                                    <div
+                                      className={`mt-1 text-right font-mono text-[10px] font-bold ${
+                                        row.calc.priceDeviationEur > 0
+                                          ? "text-amber-700 dark:text-amber-400"
+                                          : "text-emerald-700 dark:text-emerald-400"
+                                      }`}
+                                    >
+                                      {row.calc.priceDeviationEur > 0 ? "+" : ""}
+                                      €{row.calc.priceDeviationEur.toLocaleString("en-US", {
+                                        minimumFractionDigits: 2,
+                                        maximumFractionDigits: 2,
+                                      })}
+                                    </div>
+                                  )}
                                 </td>
 
                                 {/* 4. Incoterms */}
@@ -4127,15 +4217,28 @@ function PortalQuotePage() {
                                   € {row.calc.totalRowLandedEur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </td>
 
-                                {/* 14. Comments (Editable by Supplier) */}
+                                {/* 15. Comments (Required when TM Price deviates from Nordex Price) */}
                                 <td className="py-2 px-2.5 pr-3 border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 align-top">
                                   <Input
                                     type="text"
                                     value={row.comments || ""}
                                     onChange={(e) => updateInternalsRow(row.id, "comments", e.target.value)}
-                                    placeholder="Notes / clarifications..."
-                                    className="h-8 px-2 text-xs bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] min-w-[180px] rounded shadow-2xs"
+                                    placeholder={
+                                      row.calc.hasPriceDeviation
+                                        ? "Required: explain price deviation..."
+                                        : "Notes / clarifications..."
+                                    }
+                                    className={`h-8 px-2 text-xs bg-white dark:bg-slate-900 text-foreground min-w-[200px] rounded shadow-2xs ${
+                                      needsDeviationJustification
+                                        ? "border-amber-500 ring-1 ring-amber-500/40 placeholder:text-amber-700/80 dark:placeholder:text-amber-400/80"
+                                        : "border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B]"
+                                    }`}
                                   />
+                                  {needsDeviationJustification && (
+                                    <p className="text-[10px] font-semibold text-amber-700 dark:text-amber-400 mt-1">
+                                      Justification required for price difference
+                                    </p>
+                                  )}
                                 </td>
                               </tr>
                             </Fragment>
@@ -4148,6 +4251,7 @@ function PortalQuotePage() {
                           <td colSpan={2} className="py-2.5 px-3 text-center font-bold text-foreground uppercase tracking-wider text-xs whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-900/60">
                             TOTAL / 1 TOWER
                           </td>
+                          <td className="py-2.5 px-2.5 border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/40" />
                           <td className="py-2.5 px-2.5 border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/40" />
                           <td className="py-2.5 px-2 border-r-2 border-b border-slate-400 dark:border-slate-600 bg-slate-50/60 dark:bg-slate-900/40" />
                           <td className="py-2.5 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
@@ -4174,7 +4278,7 @@ function PortalQuotePage() {
                         {/* Row 2: Auto-Scaled Model / Project Total */}
                         {activeModelQty > 1 && (
                           <tr className="bg-blue-50/40 dark:bg-blue-950/30">
-                            <td colSpan={10} className="py-2 px-3 text-right text-[11px] font-bold uppercase tracking-wider text-[#0D3A6B] dark:text-blue-300 border-r border-slate-300 dark:border-slate-700">
+                            <td colSpan={11} className="py-2 px-3 text-right text-[11px] font-bold uppercase tracking-wider text-[#0D3A6B] dark:text-blue-300 border-r border-slate-300 dark:border-slate-700">
                               Auto-Scaled {isMultiModel ? `${activeModelSpec.shortLabel} ` : "Project "}Total ({activeModelQty} Towers)
                             </td>
                             <td className="py-2 px-2 text-center font-mono font-bold text-xs tabular-nums border-r-2 border-slate-400 dark:border-slate-600 text-[#0D3A6B] dark:text-blue-300">

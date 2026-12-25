@@ -32,6 +32,7 @@ export interface QuotationPdfInternalRow {
   subSpecs?: Array<{ label: string; value: string }>;
   contract: string;
   baselinePrice: number;
+  towerManufacturerPrice?: number | null;
   currency: string;
   contractIncoterm: string;
   exchangeRate: number;

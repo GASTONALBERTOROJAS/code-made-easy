@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   buildInternalsSummaryFields,
+  findUnjustifiedInternalsDeviations,
   formatCleanInternalsSupplierName,
   isDetailedComponentBreakdown,
   normalizeRfqInternalsList,
@@ -197,5 +198,77 @@ describe("Conversion RFQ Tower Internals Breakdown", () => {
     assert.ok(door);
     assert.equal(door.baselinePrice, 0);
     assert.equal(door.supplierName, "");
+  });
+
+  it("tracks Tower Manufacturer Price deviations, enforces mandatory justification, and summarizes Nordex vs TM totals", () => {
+    const withDeviations: RfqInternalsAllocationRecord[] = [
+      {
+        component: "Ladder",
+        contract: "3S (2027)",
+        baselinePrice: 3275,
+        towerManufacturerPrice: 3450,
+        logisticCost: 780,
+        currency: "EUR",
+        quantity: 1,
+        deliveryIncoterm: "DAP",
+        comments: "Extra local customs & steel rail bracket",
+      },
+      {
+        component: "Service lift",
+        contract: "Hailo (2027)",
+        baselinePrice: 8152.35,
+        towerManufacturerPrice: 8052.35,
+        logisticCost: 0,
+        currency: "EUR",
+        quantity: 1,
+        deliveryIncoterm: "DAP",
+        comments: "",
+      },
+      {
+        component: "Tower Lighting",
+        contract: "Weidmüller (2027)",
+        baselinePrice: 4436.37,
+        towerManufacturerPrice: null,
+        logisticCost: 0,
+        currency: "EUR",
+        quantity: 1,
+        deliveryIncoterm: "DAP",
+        comments: "",
+      },
+    ];
+
+    const rows = normalizeRfqInternalsList(withDeviations);
+    assert.equal(rows[0].nordexPriceEur, 3275);
+    assert.equal(rows[0].towerManufacturerPriceEur, 3450);
+    assert.equal(rows[0].hasPriceDeviation, true);
+    assert.equal(rows[0].priceDeviationEur, 175);
+    assert.equal(rows[0].unitCostEur, 4230); // 3450 + 780 logistics
+    assert.equal(rows[0].deviationReason, "Extra local customs & steel rail bracket");
+
+    assert.equal(rows[1].hasPriceDeviation, true);
+    assert.equal(rows[1].priceDeviationEur, -100);
+
+    assert.equal(rows[2].hasPriceDeviation, false);
+    assert.equal(rows[2].towerManufacturerPriceEur, null);
+    assert.equal(rows[2].unitCostEur, 4436.37);
+
+    const summary = summarizeRfqInternals(rows, 10, 0);
+    assert.equal(summary.deviationCount, 2);
+    assert.equal(summary.totalNordexMaterialPerTower, 15863.72);
+    assert.equal(summary.totalMaterialPerTower, 15938.72);
+    assert.equal(summary.totalDeviationPerTower, 75);
+    assert.equal(summary.totalPerTower, 16718.72);
+    assert.equal(summary.totalForProject, 167187.2);
+
+    // Traceability guard: Ladder has comment (OK), Service lift missing comment (BLOCKED), Tower Lighting no deviation (OK)
+    const missing = findUnjustifiedInternalsDeviations(
+      withDeviations.map((r) => ({
+        component: r.component || "",
+        baselinePrice: r.baselinePrice || 0,
+        towerManufacturerPrice: r.towerManufacturerPrice,
+        comments: r.comments,
+      }))
+    );
+    assert.deepEqual(missing, ["Service lift"]);
   });
 });

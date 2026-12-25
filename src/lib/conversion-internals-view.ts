@@ -26,6 +26,7 @@ export interface RfqInternalsAllocationRecord {
   currency?: string;
   quantity?: number;
   baselinePrice?: number;
+  towerManufacturerPrice?: number | null;
   logisticCost?: number;
   exchangeRate?: number;
   tariffPct?: number;
@@ -51,6 +52,11 @@ export interface NormalizedInternalsRow {
   incoterm: string;
   currency: string;
   quantityPerTower: number;
+  nordexPriceEur: number;
+  towerManufacturerPriceEur: number | null;
+  hasPriceDeviation: boolean;
+  priceDeviationEur: number;
+  deviationReason: string;
   materialUnitCost: number;
   logisticsUnitCost: number;
   unitCostEur: number;
@@ -77,11 +83,45 @@ export interface RfqInternalsSummary {
   componentCount: number;
   pricedCount: number;
   unquotedCount: number;
+  deviationCount: number;
+  totalNordexMaterialPerTower: number;
   totalMaterialPerTower: number;
+  totalDeviationPerTower: number;
   totalLogisticsPerTower: number;
   totalPerTower: number;
   totalForProject: number;
   grandTotalWithExtra: number;
+}
+
+export interface InternalsDeviationCheckRow {
+  component: string;
+  baselinePrice?: number | string | null;
+  towerManufacturerPrice?: number | string | null;
+  comments?: string | null;
+}
+
+/**
+ * Returns component names that have a non-zero Tower Manufacturer Price deviation
+ * without a justification in `comments`. Used to enforce full price-deviation traceability.
+ */
+export function findUnjustifiedInternalsDeviations(
+  rows: ReadonlyArray<InternalsDeviationCheckRow>
+): string[] {
+  const missing: string[] = [];
+  for (const row of rows) {
+    const rawTm = row.towerManufacturerPrice;
+    if (rawTm === null || rawTm === undefined || String(rawTm).trim() === "") continue;
+    const tmPrice = Number(rawTm);
+    if (!Number.isFinite(tmPrice)) continue;
+    const baseline = Number(row.baselinePrice ?? 0);
+    const safeBaseline = Number.isFinite(baseline) ? baseline : 0;
+    if (Math.abs(round2(tmPrice - safeBaseline)) >= 0.01) {
+      if (!(row.comments || "").trim()) {
+        missing.push(row.component || "Component");
+      }
+    }
+  }
+  return missing;
 }
 
 export const CANONICAL_RFQ_INTERNALS_COMPONENTS: ReadonlyArray<{
@@ -142,8 +182,26 @@ export function normalizeRfqInternalsRow(
   const fx = toFiniteNumber(raw.exchangeRate, 1) || 1;
 
   const rawBaseline = Math.max(0, toFiniteNumber(raw.baselinePrice, 0));
+  const rawTmValue = raw.towerManufacturerPrice;
+  const hasTmOverride =
+    rawTmValue !== null &&
+    rawTmValue !== undefined &&
+    String(rawTmValue).trim() !== "" &&
+    Number.isFinite(Number(rawTmValue));
+  const rawTmPrice = hasTmOverride ? Math.max(0, Number(rawTmValue)) : null;
+
   const rawLogistics = Math.max(0, toFiniteNumber(raw.logisticCost, 0));
-  const materialUnitCost = round2(rawBaseline * quantityPerTower * fx);
+  const nordexPriceEur = round2(rawBaseline * quantityPerTower * fx);
+  const towerManufacturerPriceEur =
+    rawTmPrice !== null ? round2(rawTmPrice * quantityPerTower * fx) : null;
+  const priceDeviationEur =
+    towerManufacturerPriceEur !== null ? round2(towerManufacturerPriceEur - nordexPriceEur) : 0;
+  const hasPriceDeviation =
+    towerManufacturerPriceEur !== null && Math.abs(priceDeviationEur) >= 0.01;
+  const deviationReason = (raw.comments || "").trim();
+
+  const materialUnitCost =
+    towerManufacturerPriceEur !== null ? towerManufacturerPriceEur : nordexPriceEur;
   const logisticsUnitCost = round2(rawLogistics * quantityPerTower * fx);
   const unitCostEur = round2(materialUnitCost + logisticsUnitCost);
 
@@ -166,10 +224,15 @@ export function normalizeRfqInternalsRow(
     incoterm,
     currency,
     quantityPerTower,
+    nordexPriceEur,
+    towerManufacturerPriceEur,
+    hasPriceDeviation,
+    priceDeviationEur,
+    deviationReason,
     materialUnitCost,
     logisticsUnitCost,
     unitCostEur,
-    hasPrice: unitCostEur > 0,
+    hasPrice: unitCostEur > 0 || nordexPriceEur > 0,
     specsSummary,
     source: raw,
   };
@@ -189,7 +252,9 @@ export function summarizeRfqInternals(
   extraBomTotal = 0
 ): RfqInternalsSummary {
   const safeQty = Math.max(0, Number.isFinite(wtgQty) ? wtgQty : 0);
+  const totalNordexMaterialPerTower = round2(rows.reduce((sum, r) => sum + r.nordexPriceEur, 0));
   const totalMaterialPerTower = round2(rows.reduce((sum, r) => sum + r.materialUnitCost, 0));
+  const totalDeviationPerTower = round2(totalMaterialPerTower - totalNordexMaterialPerTower);
   const totalLogisticsPerTower = round2(rows.reduce((sum, r) => sum + r.logisticsUnitCost, 0));
   const totalPerTower = round2(totalMaterialPerTower + totalLogisticsPerTower);
   const totalForProject = round2(totalPerTower * safeQty);
@@ -199,7 +264,10 @@ export function summarizeRfqInternals(
     componentCount: rows.length,
     pricedCount: rows.filter((r) => r.hasPrice).length,
     unquotedCount: rows.filter((r) => !r.hasPrice).length,
+    deviationCount: rows.filter((r) => r.hasPriceDeviation).length,
+    totalNordexMaterialPerTower,
     totalMaterialPerTower,
+    totalDeviationPerTower,
     totalLogisticsPerTower,
     totalPerTower,
     totalForProject,
