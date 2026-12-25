@@ -732,7 +732,7 @@ function CommodityProcurementMatrix({
                       )}
                     </td>
 
-                    {/* 7. Exchange Rate (Editable for SPOT and Steel Plates) */}
+                    {/* 7. Exchange Rate (Editable for SPOT, Steel Plates, and Flanges) */}
                     <td
                       className={`py-2 px-2 text-right font-mono text-muted-foreground tabular-nums whitespace-nowrap border-r-2 border-b border-slate-400 dark:border-slate-600 ${isSpotRow || editableExchangeRate ? "bg-white dark:bg-slate-950" : "bg-slate-50/70 dark:bg-slate-900/50"
                         }`}
@@ -740,14 +740,14 @@ function CommodityProcurementMatrix({
                       {isSpotRow || editableExchangeRate ? (
                         <Input
                           type="number"
-                          step="0.001"
+                          step="0.0001"
                           min={0}
                           value={row.exchangeRate}
                           onKeyDown={(e) => {
                             if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
                           }}
                           onChange={(e) => handleNumericChange("exchangeRate", e.target.value)}
-                          className="h-8 px-2 text-xs font-mono font-semibold text-right w-20 bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] rounded shadow-2xs"
+                          className="h-8 px-2 text-xs md:text-xs font-mono font-semibold text-right w-20 bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] rounded shadow-2xs"
                         />
                       ) : (
                         fxNum.toFixed(3)
@@ -3097,8 +3097,11 @@ function PortalQuotePage() {
           drawingNoIec: activeModelSpec.drawingNoIec ?? null,
           drawingNoDibt: activeModelSpec.drawingNoDibt ?? null,
           drawingRevision: activeModelSpec.drawingRevision ?? null,
-          flangeCurrency,
-          flangeExchangeRate: flangeFxRate,
+          flangeCurrency: flangesMatrix[0]?.currency || flangeCurrency,
+          flangeExchangeRate:
+            Number(flangesMatrix[0]?.exchangeRate) > 0
+              ? Number(flangesMatrix[0]?.exchangeRate)
+              : flangeFxRate,
           offeredIncoterm,
           hasDiscount,
           discountTerms,
@@ -3976,6 +3979,7 @@ function PortalQuotePage() {
                   targetQuantity={1}
                   totalTowers={activeModelQty}
                   zeroLogisticOnDap
+                  editableExchangeRate
                   rows={flangesMatrix}
                   onUpdateRow={(id, field, val) => {
                     if (
@@ -3989,6 +3993,12 @@ function PortalQuotePage() {
                         )
                       );
                       return;
+                    }
+                    if (field === "exchangeRate") {
+                      const parsed = Number(val);
+                      if (Number.isFinite(parsed) && parsed > 0) {
+                        setFlangeFxRate(parsed);
+                      }
                     }
                     updateMatrixRow(setFlangesMatrix, id, field, val);
                   }}
