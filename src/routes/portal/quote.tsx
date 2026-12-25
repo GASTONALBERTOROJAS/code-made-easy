@@ -3585,14 +3585,14 @@ function PortalQuotePage() {
           </div>
         )}
         {/* Project Information - 5 Executive KPI Blocks (including Supplier ERP Reference next to Offer ID) */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
           {/* 1. Offer ID */}
-          <div className="bg-card rounded-xl border border-border/70 p-3.5 shadow-xs flex flex-col justify-between">
+          <div className="lg:col-span-2 bg-card rounded-xl border border-border/70 p-3.5 shadow-xs flex flex-col justify-between">
             <span className="text-[10.5px] uppercase font-semibold text-muted-foreground tracking-wider block">
               Offer ID
             </span>
             <div className="mt-1.5">
-              <span className="font-mono font-bold text-sm text-primary block truncate" title={rfq.id}>
+              <span className="font-mono font-bold text-sm text-primary block break-words" title={rfq.id}>
                 {rfq.id}
               </span>
               <span className="text-[10px] text-muted-foreground block mt-0.5">
@@ -3602,7 +3602,7 @@ function PortalQuotePage() {
           </div>
 
           {/* 2. Supplier ERP Reference (Editable by Tower Manufacturer) */}
-          <div className="bg-card rounded-xl border border-[#0D3A6B]/30 dark:border-blue-500/30 p-3.5 shadow-xs flex flex-col justify-between">
+          <div className="lg:col-span-2 bg-card rounded-xl border border-[#0D3A6B]/30 dark:border-blue-500/30 p-3.5 shadow-xs flex flex-col justify-between">
             <label
               htmlFor="supplier-erp-ref-input"
               className="text-[10.5px] uppercase font-semibold text-[#0D3A6B] dark:text-blue-400 tracking-wider block"
@@ -3628,35 +3628,37 @@ function PortalQuotePage() {
           </div>
 
           {/* 3. Project ID / SAP */}
-          <div className="bg-card rounded-xl border border-border/70 p-3.5 shadow-xs flex flex-col justify-between">
+          <div className="lg:col-span-2 bg-card rounded-xl border border-border/70 p-3.5 shadow-xs flex flex-col justify-between">
             <span className="text-[10.5px] uppercase font-semibold text-muted-foreground tracking-wider block">
               Project ID / SAP
             </span>
             <div className="mt-1.5">
-              <span className="font-bold text-sm text-foreground block truncate" title={rfq.project}>
+              <span className="font-bold text-sm text-foreground block break-words leading-snug" title={rfq.project}>
                 {rfq.project}
               </span>
-              <span className="font-mono text-[10px] text-muted-foreground block mt-0.5 truncate">
+              <span className="font-mono text-[10px] text-muted-foreground block mt-0.5 break-words">
                 SAP: {tcoData?.projectKey || `PRJ-${(rfq.project || "NDX").replace(/\s+/g, "").substring(0, 5).toUpperCase()}-01`}
               </span>
             </div>
           </div>
 
-          {/* 4. Tower Type */}
-          <div className="bg-card rounded-xl border border-border/70 p-3.5 shadow-xs flex flex-col justify-between">
+          {/* 4. Tower Type (Full untruncated tower name) */}
+          <div className="sm:col-span-2 lg:col-span-4 bg-card rounded-xl border border-border/70 p-3.5 shadow-xs flex flex-col justify-between">
             <span className="text-[10.5px] uppercase font-semibold text-muted-foreground tracking-wider block">
               Tower Type
             </span>
             <div className="mt-1.5">
               <span
-                className="font-bold text-xs text-foreground block truncate"
-                title={isMultiModel ? portalTowerModels.map((m) => `${m.shortLabel} (${m.qty})`).join(" • ") : rfq.model}
+                className="font-bold text-xs text-foreground block whitespace-normal break-words leading-snug"
+                title={isMultiModel ? portalTowerModels.map((m) => `${m.modelName} (${m.qty})`).join(" • ") : rfq.model}
               >
-                {isMultiModel ? `${portalTowerModels.length} Tower Models` : rfq.model}
-              </span>
-              <span className="text-[10px] text-muted-foreground block mt-0.5 truncate">
                 {isMultiModel
-                  ? portalTowerModels.map((m) => m.shortLabel).join(" • ")
+                  ? portalTowerModels.map((m) => `${m.modelName} (${m.qty})`).join(" • ")
+                  : rfq.model}
+              </span>
+              <span className="text-[10px] text-muted-foreground block mt-1 whitespace-normal break-words leading-snug">
+                {isMultiModel
+                  ? `${portalTowerModels.length} Tower Models`
                   : activeModelSpec.drawingNoIec || activeModelSpec.drawingNoDibt
                     ? `Drw: ${activeModelSpec.drawingNoIec || activeModelSpec.drawingNoDibt}${activeModelSpec.drawingRevision ? ` (${activeModelSpec.drawingRevision})` : ""}`
                     : tcoSpecs?.towerVariant
@@ -3667,7 +3669,7 @@ function PortalQuotePage() {
           </div>
 
           {/* 6. Tower Quantity */}
-          <div className="bg-card rounded-xl border border-primary/25 bg-primary/5 p-3.5 shadow-xs flex flex-col justify-between">
+          <div className="lg:col-span-2 bg-card rounded-xl border border-primary/25 bg-primary/5 p-3.5 shadow-xs flex flex-col justify-between">
             <span className="text-[10.5px] uppercase font-semibold text-primary tracking-wider block">
               Tower Quantity
             </span>
@@ -3783,13 +3785,13 @@ function PortalQuotePage() {
                   key={m.key}
                   type="button"
                   onClick={() => handleSwitchModel(m.key)}
-                  className={`px-3.5 py-1.5 rounded-lg border text-xs font-bold whitespace-nowrap transition-all cursor-pointer flex items-center gap-2 ${isActive
+                  className={`px-3.5 py-1.5 rounded-lg border text-xs font-bold text-left whitespace-normal break-words transition-all cursor-pointer flex items-center gap-2 ${isActive
                       ? "bg-[#0D3A6B] text-white border-[#0D3A6B] shadow-xs"
                       : "bg-card hover:bg-muted/50 text-foreground border-border/80"
                     }`}
                   title={m.modelName}
                 >
-                  <span>{m.shortLabel}</span>
+                  <span>{m.modelName}</span>
                   <span
                     className={`font-mono text-[10px] font-medium px-1.5 py-0.5 rounded ${isActive
                         ? "bg-white/15 text-blue-100"

@@ -606,10 +606,10 @@ export function PlanningTimelineChart({
                     {/* ROW 1 (TOP): Nordex Proposed Schedule (Read-Only Baseline) */}
                     <div className="flex items-stretch bg-blue-50/25 dark:bg-blue-950/15">
                       <div className="w-52 shrink-0 px-2.5 py-2 sticky left-0 z-10 border-r border-border bg-slate-50/95 dark:bg-slate-900/90 flex flex-col justify-center gap-0.5 border-l-4 border-l-[#0D3A6B] dark:border-l-blue-500">
-                        <div className="flex items-center justify-between gap-1 min-w-0">
-                          <div className="flex items-center gap-1 min-w-0">
-                            <Layers className="h-3 w-3 shrink-0 text-[#0D3A6B] dark:text-blue-400" />
-                            <span className="text-[11px] font-bold text-foreground truncate" title={row.towerModel}>
+                        <div className="flex items-start justify-between gap-1 min-w-0">
+                          <div className="flex items-start gap-1 min-w-0">
+                            <Layers className="h-3 w-3 shrink-0 mt-0.5 text-[#0D3A6B] dark:text-blue-400" />
+                            <span className="text-[11px] font-bold text-foreground whitespace-normal break-words leading-snug" title={row.towerModel}>
                               {row.towerModel}
                             </span>
                           </div>
@@ -783,10 +783,10 @@ export function PlanningTimelineChart({
                           : "bg-card"
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-1 min-w-0">
-                        <div className="flex items-center gap-1 min-w-0">
-                          <Layers className={`h-3 w-3 shrink-0 ${isSelectedRow ? "text-[#0D3A6B] dark:text-blue-400" : "text-blue-500"}`} />
-                          <span className="text-[11px] font-bold text-foreground truncate" title={row.towerModel}>
+                      <div className="flex items-start justify-between gap-1 min-w-0">
+                        <div className="flex items-start gap-1 min-w-0">
+                          <Layers className={`h-3 w-3 shrink-0 mt-0.5 ${isSelectedRow ? "text-[#0D3A6B] dark:text-blue-400" : "text-blue-500"}`} />
+                          <span className="text-[11px] font-bold text-foreground whitespace-normal break-words leading-snug" title={row.towerModel}>
                             {row.towerModel}
                           </span>
                         </div>
