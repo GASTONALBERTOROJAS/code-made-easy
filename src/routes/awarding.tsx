@@ -17,6 +17,11 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  getCostDeviationsForContext,
+  type CostDeviationRecord,
+} from "@/functions/cost-deviations";
+import { CostDeviationWorkflowCard } from "@/components/conversion/cost-deviation-panel";
+import {
   Trophy,
   ShieldCheck,
   CheckCircle2,
@@ -603,6 +608,20 @@ function AwardingPage() {
   const [awardNotifyPreview, setAwardNotifyPreview] = useState<AwardNotificationDispatchSummary | null>(null);
   const [awardNotifyEmails, setAwardNotifyEmails] = useState("");
   const [awardNotifyMessage, setAwardNotifyMessage] = useState("");
+  const [projectDeviations, setProjectDeviations] = useState<CostDeviationRecord[]>([]);
+
+  useEffect(() => {
+    const activeProj = projects.find((p) => p.projectKey === selectedProjectId);
+    if (!activeProj) {
+      setProjectDeviations([]);
+      return;
+    }
+    getCostDeviationsForContext({
+      data: { projectName: activeProj.projectName },
+    })
+      .then((rows) => setProjectDeviations(rows))
+      .catch(() => setProjectDeviations([]));
+  }, [selectedProjectId, projects]);
 
   const attributeFilteredProjects = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
@@ -3064,6 +3083,29 @@ function AwardingPage() {
                   )}
                 </div>
               </div>
+
+              {/* Governed Cost Deviations (VP Unlock #1, Direct Buy GSM Review, VP Final Before-vs-After #2) */}
+              {projectDeviations.length > 0 && (
+                <div className="px-5 py-4 border-b border-border bg-amber-500/5 space-y-3">
+                  {projectDeviations.map((dev) => (
+                    <CostDeviationWorkflowCard
+                      key={dev.id}
+                      deviation={dev}
+                      isVpUser={isVpUser}
+                      currentUserRoleId={currentUser?.roleId}
+                      currentUserName={currentUser?.name || "Nordex User"}
+                      currentUserId={currentUser?.id}
+                      isAdmin={Boolean(currentUser?.isAdmin)}
+                      onUpdated={(updated) => {
+                        setProjectDeviations((prev) =>
+                          prev.map((d) => (d.id === updated.id ? updated : d))
+                        );
+                        void refreshNotifications();
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
 
               {/* Governance Traceability Ribbon (Who performed Awarding + VP Sign-off Status) */}
               {(selectedProject.awardedByName || selectedProject.vpApprovedByName || selectedProject.status === "pending_vp_approval") && (

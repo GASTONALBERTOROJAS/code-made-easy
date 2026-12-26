@@ -30,6 +30,12 @@ import {
   normalizeTcoPaintingSystem,
 } from "@/lib/tco-painting-system";
 import {
+  formatDeviationScopeLabel,
+  isPortalInternalsComponentEditable,
+  isPortalSectionEditable,
+  type CostDeviationRecord,
+} from "@/lib/cost-deviations";
+import {
   MAX_ADDITIONAL_COST_LINES,
   normalizeAdditionalCostCategory,
   sanitizeAdditionalCosts,
@@ -185,6 +191,8 @@ interface PortalQuoteData {
   planningSchedule?: PortalPlanningSchedule | null;
   internalsPricelistResolved?: Record<string, PortalInternalsPricelistMatch>;
   towerModels?: PortalTowerModelSpec[];
+  activeDeviation?: CostDeviationRecord | null;
+  unlockedEditScopes?: string[] | null;
 }
 
 export type EditableNum = number | "";
@@ -2614,6 +2622,21 @@ function PortalQuotePage() {
   if (!data) return null;
 
   const { rfq, bomItems, conversionItems, tcoData, steelContractsDB } = data;
+  const activeDeviation = data.activeDeviation ?? null;
+  const unlockedEditScopes =
+    Array.isArray(data.unlockedEditScopes) && data.unlockedEditScopes.length > 0
+      ? data.unlockedEditScopes
+      : null;
+  const isScopedDeviationMode = Boolean(unlockedEditScopes && unlockedEditScopes.length > 0);
+  const canEditSteel = isPortalSectionEditable(unlockedEditScopes, "steel");
+  const canEditFlanges = isPortalSectionEditable(unlockedEditScopes, "flanges");
+  const canEditDoorFrames = isPortalSectionEditable(unlockedEditScopes, "door_frames");
+  const canEditInternals = isPortalSectionEditable(unlockedEditScopes, "internals");
+  const canEditConversion = isPortalSectionEditable(unlockedEditScopes, "conversion");
+  const canEditAdditionalLogistics = isPortalSectionEditable(
+    unlockedEditScopes,
+    "additional_logistics"
+  );
   const tcoSpecs = tcoData?.specs;
   const normalizedPaintingSystem =
     tcoData?.paintingSystemNormalized ??
@@ -3941,6 +3964,48 @@ function PortalQuotePage() {
           }}
         />
 
+        {/* Scoped Cost Deviation Mode Banner (when Conversion / VP unlocked specific components only) */}
+        {isScopedDeviationMode && unlockedEditScopes && (
+          <div className="rounded-xl border-2 border-amber-500/50 bg-amber-50/80 dark:bg-amber-950/30 p-4 space-y-2 text-xs shadow-xs">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2 font-bold text-amber-900 dark:text-amber-200 uppercase tracking-wider">
+                <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>
+                  {activeDeviation?.isPostAward
+                    ? "Post-Award Scoped Cost Deviation (VP Authorized)"
+                    : "Scoped Cost Deviation Mode"}
+                </span>
+              </div>
+              {activeDeviation && (
+                <Badge variant="outline" className="font-mono text-[10px] border-amber-500/40 bg-background">
+                  {activeDeviation.id}
+                </Badge>
+              )}
+            </div>
+            <p className="text-amber-900/90 dark:text-amber-200/90">
+              Only the component(s) listed below are unlocked for revision. All other sections remain locked in read-only mode to preserve the previously agreed quotation baseline.
+            </p>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[10.5px] font-bold uppercase text-amber-800 dark:text-amber-300">
+                Authorized to Edit:
+              </span>
+              {unlockedEditScopes.map((scope) => (
+                <Badge
+                  key={scope}
+                  className="bg-[#0D3A6B] text-white text-[10.5px] font-mono h-5 px-2"
+                >
+                  {formatDeviationScopeLabel(scope)}
+                </Badge>
+              ))}
+            </div>
+            {activeDeviation?.conversionJustification && (
+              <div className="text-[11px] text-amber-900/80 dark:text-amber-200/80 italic">
+                Nordex Note: &ldquo;{activeDeviation.conversionJustification}&rdquo;
+              </div>
+            )}
+          </div>
+        )}
+
         {/* General Single-Tower Quotation Notice */}
         <div className="flex items-center gap-2.5 rounded-lg border border-[#0D3A6B]/20 bg-blue-50/50 dark:bg-blue-950/25 px-3.5 py-2.5 text-xs text-slate-700 dark:text-slate-200">
           <Info className="w-4 h-4 text-[#0D3A6B] dark:text-blue-400 shrink-0" />
@@ -4031,11 +4096,16 @@ function PortalQuotePage() {
                 <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
                   <Layers className="h-4 w-4 text-primary" /> 1. STEEL PLATES CONTRACT
                 </span>
+                {isScopedDeviationMode && !canEditSteel && (
+                  <Badge variant="outline" className="text-[10px] font-mono bg-slate-500/10 text-muted-foreground border-slate-400/40 gap-1">
+                    <Lock className="w-2.5 h-2.5" /> Locked
+                  </Badge>
+                )}
               </div>
             </div>
 
             {expandedContracts.steel && (
-              <div className="p-4 pt-4 space-y-6 border-t border-border/40 bg-muted/5">
+              <div className={`p-4 pt-4 space-y-6 border-t border-border/40 bg-muted/5 ${isScopedDeviationMode && !canEditSteel ? "pointer-events-none opacity-60 select-none" : ""}`}>
                 {/* 1. Scrap & Material Flow Visualizer */}
                 <div className="bg-card rounded-xl border border-border/70 p-3 shadow-xs">
                   <div className="flex flex-col sm:flex-row items-center justify-start gap-3 sm:gap-4 flex-wrap">
@@ -4161,11 +4231,16 @@ function PortalQuotePage() {
                 <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
                   <CircleDot className="h-4 w-4 text-primary" /> 2. FLANGES CONTRACT
                 </span>
+                {isScopedDeviationMode && !canEditFlanges && (
+                  <Badge variant="outline" className="text-[10px] font-mono bg-slate-500/10 text-muted-foreground border-slate-400/40 gap-1">
+                    <Lock className="w-2.5 h-2.5" /> Locked
+                  </Badge>
+                )}
               </div>
             </div>
 
             {expandedContracts.flanges && (
-              <div className="p-4 pt-3 space-y-4 border-t border-border/40 bg-muted/5">
+              <div className={`p-4 pt-3 space-y-4 border-t border-border/40 bg-muted/5 ${isScopedDeviationMode && !canEditFlanges ? "pointer-events-none opacity-60 select-none" : ""}`}>
                 <CommodityProcurementMatrix
                   title={isMultiModel ? `Contract Details — ${activeModelSpec.shortLabel}` : "Contract Details"}
                   unitLabel="Sets"
@@ -4219,11 +4294,16 @@ function PortalQuotePage() {
                 <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
                   <DoorClosed className="h-4 w-4 text-primary" /> 3. DOOR FRAMES CONTRACT
                 </span>
+                {isScopedDeviationMode && !canEditDoorFrames && (
+                  <Badge variant="outline" className="text-[10px] font-mono bg-slate-500/10 text-muted-foreground border-slate-400/40 gap-1">
+                    <Lock className="w-2.5 h-2.5" /> Locked
+                  </Badge>
+                )}
               </div>
             </div>
 
             {expandedContracts.doorframes && (
-              <div className="p-4 pt-3 space-y-4 border-t border-border/40 bg-muted/5">
+              <div className={`p-4 pt-3 space-y-4 border-t border-border/40 bg-muted/5 ${isScopedDeviationMode && !canEditDoorFrames ? "pointer-events-none opacity-60 select-none" : ""}`}>
                 <CommodityProcurementMatrix
                   title={isMultiModel ? `Contract Details — ${activeModelSpec.shortLabel}` : "Contract Details"}
                   unitLabel="Units"
@@ -4255,11 +4335,16 @@ function PortalQuotePage() {
                 <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
                   <Boxes className="h-4 w-4 text-primary" /> 4. TOWER INTERNALS
                 </span>
+                {isScopedDeviationMode && !canEditInternals && (
+                  <Badge variant="outline" className="text-[10px] font-mono bg-slate-500/10 text-muted-foreground border-slate-400/40 gap-1">
+                    <Lock className="w-2.5 h-2.5" /> Locked
+                  </Badge>
+                )}
               </div>
             </div>
 
             {expandedContracts.internals && (
-              <div className="p-4 pt-4 space-y-5 border-t border-border/40 bg-muted/5">
+              <div className={`p-4 pt-4 space-y-5 border-t border-border/40 bg-muted/5 ${isScopedDeviationMode && !canEditInternals ? "pointer-events-none opacity-60 select-none" : ""}`}>
                 <div className="bg-card rounded-xl border border-border/70 p-5 shadow-xs space-y-4">
                   {/* Title Header with Nordex Blue Accent */}
                   <div className="flex items-center gap-2 mb-4">
@@ -4332,6 +4417,9 @@ function PortalQuotePage() {
                             (Boolean(unlockedTmPriceIds[unlockKey]) || hasSavedTmOverride);
                           const needsDeviationJustification =
                             row.calc.hasPriceDeviation && !hasJustificationText;
+                          const isInternalsRowScopeLocked =
+                            isScopedDeviationMode &&
+                            !isPortalInternalsComponentEditable(unlockedEditScopes, row.component);
                           if (row.notRequired) {
                             return (
                               <tr key={row.id} className="bg-slate-100/80 dark:bg-slate-900/70 opacity-85">
@@ -4363,11 +4451,26 @@ function PortalQuotePage() {
                           }
                           return (
                             <Fragment key={row.id}>
-                              <tr className="hover:bg-blue-50/20 dark:hover:bg-slate-900/60 transition-colors">
+                              <tr
+                                className={`hover:bg-blue-50/20 dark:hover:bg-slate-900/60 transition-colors ${
+                                  isInternalsRowScopeLocked ? "pointer-events-none opacity-55 select-none" : ""
+                                }`}
+                              >
                                 {/* 1. Component with subSpecs */}
                                 <td className="py-2.5 px-3 font-semibold text-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 align-top">
                                   <div className="font-semibold text-foreground flex items-center justify-between gap-2">
                                     <span>{row.component}</span>
+                                    {isScopedDeviationMode && (
+                                      isInternalsRowScopeLocked ? (
+                                        <Badge variant="outline" className="text-[9px] py-0 px-1 h-4 font-mono text-muted-foreground gap-0.5">
+                                          <Lock className="w-2.5 h-2.5" /> Locked
+                                        </Badge>
+                                      ) : (
+                                        <Badge className="text-[9px] py-0 px-1.5 h-4 font-mono bg-[#0D3A6B] text-white">
+                                          Authorized
+                                        </Badge>
+                                      )
+                                    )}
                                   </div>
                                   {row.subSpecs && row.subSpecs.length > 0 && (
                                     <div className="mt-1 space-y-0.5 pl-2 border-l-2 border-[#0D3A6B]/30">
@@ -4759,11 +4862,16 @@ function PortalQuotePage() {
                 <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
                   <Factory className="h-4 w-4 text-primary" /> 5. CONVERSION
                 </span>
+                {isScopedDeviationMode && !canEditConversion && (
+                  <Badge variant="outline" className="text-[10px] font-mono bg-slate-500/10 text-muted-foreground border-slate-400/40 gap-1">
+                    <Lock className="w-2.5 h-2.5" /> Locked
+                  </Badge>
+                )}
               </div>
             </div>
 
             {expandedContracts.conversion && (
-              <div className="p-4 pt-3 space-y-6 border-t border-border/40 bg-muted/5">
+              <div className={`p-4 pt-3 space-y-6 border-t border-border/40 bg-muted/5 ${isScopedDeviationMode && !canEditConversion ? "pointer-events-none opacity-60 select-none" : ""}`}>
                 {/* Pre-fill CRA or SPOT Match Banner */}
                 {rfq.prefillMatchTier && (
                   <Card className={`shadow-xs overflow-hidden ${rfq.prefillMatchTier === "cra"
@@ -5447,6 +5555,11 @@ function PortalQuotePage() {
                     <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
                       <Coins className="h-4 w-4 text-primary" /> 7. ADDITIONAL LOGISTICS &amp; OPTIONAL COSTS
                     </span>
+                    {isScopedDeviationMode && !canEditAdditionalLogistics && (
+                      <Badge variant="outline" className="text-[10px] font-mono bg-slate-500/10 text-muted-foreground border-slate-400/40 gap-1">
+                        <Lock className="w-2.5 h-2.5" /> Locked
+                      </Badge>
+                    )}
                     <Badge variant="outline" className="text-[10px] font-mono bg-background">
                       {additionalCosts.length}/{MAX_ADDITIONAL_COST_LINES} items
                     </Badge>
@@ -5475,7 +5588,7 @@ function PortalQuotePage() {
                 </div>
 
                 {expandedContracts.additional && (
-                  <div className="p-4 pt-4 space-y-4 border-t border-border/40 bg-muted/5">
+                  <div className={`p-4 pt-4 space-y-4 border-t border-border/40 bg-muted/5 ${isScopedDeviationMode && !canEditAdditionalLogistics ? "pointer-events-none opacity-60 select-none" : ""}`}>
                     <div className="bg-card rounded-xl border border-border/70 p-5 shadow-xs space-y-3">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <p className="text-xs text-muted-foreground">

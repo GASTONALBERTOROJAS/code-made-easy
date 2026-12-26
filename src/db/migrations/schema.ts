@@ -1,6 +1,10 @@
 import { pgTable, pgSchema, text, bigint, integer, date, boolean, real, doublePrecision, unique, timestamp, jsonb, numeric } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
 import type { RfqQuoteVersionSnapshot } from "../../lib/rfq-quote-versions"
+import type {
+  CostDeviationFinancialSnapshot,
+  DeviationGsmReviewEntry,
+} from "../../lib/cost-deviations"
 
 export const schema03Entrega = pgSchema("03_entrega");
 export const schema02Procesado = pgSchema("02_procesado");
@@ -886,6 +890,8 @@ export const dbConversionRfqs = schema03Entrega.table("db_conversion_rfqs", {
 			maturityStage?: string | null;
 		}>;
 	} | null>(),
+	activeDeviationId: text("active_deviation_id"),
+	unlockedEditScopes: jsonb("unlocked_edit_scopes").$type<string[] | null>(),
 	createdAt: date("created_at").defaultNow(),
 });
 
@@ -1052,6 +1058,36 @@ export const dbConversionRfqQuoteVersions = schema03Entrega.table("db_conversion
   towerCost: real("tower_cost").notNull().default(0),
   totalLandedCost: real("total_landed_cost").notNull().default(0),
   snapshot: jsonb("snapshot").$type<RfqQuoteVersionSnapshot>().notNull(),
+});
+
+// Relational: Governed Scoped Cost Deviations (Pre-Award & Post-Award VP Approval workflow)
+export const dbRfqCostDeviations = schema03Entrega.table("db_rfq_cost_deviations", {
+  id: text("id").primaryKey(),
+  rfqId: text("rfq_id").notNull().references(() => dbConversionRfqs.id, { onDelete: "cascade" }),
+  projectKey: text("project_key"),
+  projectName: text("project_name").notNull(),
+  manufacturerName: text("manufacturer_name").notNull(),
+  towerModel: text("tower_model"),
+  wtgQty: integer("wtg_qty").notNull().default(1),
+  isPostAward: boolean("is_post_award").notNull().default(false),
+  status: text("status").notNull().default("pending_vp_unlock"),
+  unlockedScopes: jsonb("unlocked_scopes").$type<string[]>().notNull(),
+  conversionJustification: text("conversion_justification").notNull(),
+  requestedBy: text("requested_by").notNull(),
+  requestedAt: timestamp("requested_at", { mode: "string" }).defaultNow().notNull(),
+  vpUnlockBy: text("vp_unlock_by"),
+  vpUnlockAt: timestamp("vp_unlock_at", { mode: "string" }),
+  vpUnlockNotes: text("vp_unlock_notes"),
+  baselineSnapshot: jsonb("baseline_snapshot").$type<CostDeviationFinancialSnapshot>().notNull(),
+  revisedSnapshot: jsonb("revised_snapshot").$type<CostDeviationFinancialSnapshot | null>(),
+  tmSubmittedAt: timestamp("tm_submitted_at", { mode: "string" }),
+  tmVersionNumber: integer("tm_version_number"),
+  tmNotes: text("tm_notes"),
+  gsmReviews: jsonb("gsm_reviews").$type<DeviationGsmReviewEntry[]>().notNull(),
+  vpFinalBy: text("vp_final_by"),
+  vpFinalAt: timestamp("vp_final_at", { mode: "string" }),
+  vpFinalNotes: text("vp_final_notes"),
+  updatedAt: timestamp("updated_at", { mode: "string" }).defaultNow().notNull(),
 });
 
 // Master Data: Tower BOM (Bill of Materials) for Flanges and Door Frames

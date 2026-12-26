@@ -22,6 +22,10 @@ import {
   type DirectBuyPriceRequest,
 } from "@/functions/direct-buy-price-requests";
 import {
+  getCostDeviationsForContext,
+  type CostDeviationRecord,
+} from "@/functions/cost-deviations";
+import {
   isPriceRequestNotificationContent,
   stripPriceRequestNotificationPrefix,
 } from "@/lib/direct-buy-price-alerts";
@@ -33,6 +37,8 @@ interface NotificationsContextType {
   pendingOverridesCount: number;
   priceRequests: DirectBuyPriceRequest[];
   pendingPriceRequestsCount: number;
+  costDeviations: CostDeviationRecord[];
+  pendingDeviationsCount: number;
   markAsRead: (id: string) => void;
   markAllAsRead: () => void;
   reviewOverride: (id: string, action: "approved" | "rejected") => Promise<void>;
@@ -55,10 +61,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [roleOverrides, setRoleOverrides] = useState<ContractOverrideNotification[]>([]);
   const [priceRequests, setPriceRequests] = useState<DirectBuyPriceRequest[]>([]);
+  const [costDeviations, setCostDeviations] = useState<CostDeviationRecord[]>([]);
 
   const refreshNotifications = useCallback(async () => {
     try {
-      const [rows, overrides, requests] = await Promise.all([
+      const [rows, overrides, requests, deviations] = await Promise.all([
         getUserNotifications({ data: { userId: currentUser.id } }),
         getOverrideNotificationsForRole({
           data: {
@@ -72,6 +79,12 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
             isAdmin: Boolean(currentUser.isAdmin),
           },
         }).catch(() => [] as DirectBuyPriceRequest[]),
+        getCostDeviationsForContext({
+          data: {
+            roleId: currentUser.roleId,
+            isAdmin: Boolean(currentUser.isAdmin),
+          },
+        }).catch(() => [] as CostDeviationRecord[]),
       ]);
       const mapped: Notification[] = rows.map((r) => {
         const isOverride = isOverrideNotificationContent(r.commentContent);
@@ -126,6 +139,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       setNotifications(mapped);
       setRoleOverrides(overrides);
       setPriceRequests(requests);
+      setCostDeviations(deviations);
     } catch {
       // Keep current notifications if offline/loading
     }
@@ -137,6 +151,22 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
 
   const pendingOverridesCount = roleOverrides.filter((o) => o.status === "pending").length;
   const pendingPriceRequestsCount = priceRequests.filter((p) => p.status === "pending").length;
+  const pendingDeviationsCount = costDeviations.filter((d) => {
+    if (d.status === "approved" || d.status === "rejected" || d.status === "vp_unlock_rejected") {
+      return false;
+    }
+    const role = (currentUser.roleId || "").toLowerCase();
+    if (currentUser.isVp || role === "director") {
+      return d.status === "pending_vp_unlock" || d.status === "pending_vp_final_approval";
+    }
+    if (role === "steel" || role === "flanges" || role === "internals") {
+      return (
+        d.status === "pending_gsm_review" &&
+        d.gsmReviews.some((g) => g.module === role && g.status === "pending")
+      );
+    }
+    return true;
+  }).length;
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   const resolvePriceRequest = async (id: string) => {
@@ -265,6 +295,8 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         pendingOverridesCount,
         priceRequests,
         pendingPriceRequestsCount,
+        costDeviations,
+        pendingDeviationsCount,
         markAsRead,
         markAllAsRead,
         reviewOverride,

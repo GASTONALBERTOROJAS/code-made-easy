@@ -23,6 +23,7 @@ import {
   getDirectBuyModuleLabel,
   getDirectBuyModuleRoute,
 } from "@/lib/direct-buy-price-alerts";
+import { CostDeviationWorkflowCard } from "@/components/conversion/cost-deviation-panel";
 
 export function NotificationCenter({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const {
@@ -32,14 +33,17 @@ export function NotificationCenter({ isOpen, onClose }: { isOpen: boolean; onClo
     pendingOverridesCount,
     priceRequests,
     pendingPriceRequestsCount,
+    costDeviations,
+    pendingDeviationsCount,
     markAsRead,
     markAllAsRead,
     reviewOverride,
     resolvePriceRequest,
+    refreshNotifications,
   } = useNotifications();
   const { currentUser } = useRole();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<"alerts" | "price_requests" | "overrides">("alerts");
+  const [activeTab, setActiveTab] = useState<"alerts" | "price_requests" | "deviations" | "overrides">("alerts");
 
   if (!isOpen) return null;
 
@@ -70,9 +74,9 @@ export function NotificationCenter({ isOpen, onClose }: { isOpen: boolean; onClo
           <div className="flex items-center gap-2">
             <BellRing className="h-5 w-5 text-primary" />
             <h3 className="font-semibold text-foreground">Notifications</h3>
-            {unreadCount + pendingOverridesCount + pendingPriceRequestsCount > 0 && (
+            {unreadCount + pendingOverridesCount + pendingPriceRequestsCount + pendingDeviationsCount > 0 && (
               <span className="ml-1 rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-primary-foreground">
-                {unreadCount + pendingOverridesCount + pendingPriceRequestsCount}
+                {unreadCount + pendingOverridesCount + pendingPriceRequestsCount + pendingDeviationsCount}
               </span>
             )}
           </div>
@@ -127,6 +131,22 @@ export function NotificationCenter({ isOpen, onClose }: { isOpen: boolean; onClo
           {pendingPriceRequestsCount > 0 && (
             <span className="rounded-full bg-rose-500/20 text-rose-700 dark:text-rose-300 px-1.5 py-0.2 text-[10px] font-semibold">
               {pendingPriceRequestsCount}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("deviations")}
+          className={`flex-1 rounded-t-md px-2 py-1.5 text-xs font-medium transition-colors flex items-center justify-center gap-1 ${
+            activeTab === "deviations"
+              ? "bg-card text-foreground border border-b-0 border-border"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <span>Deviations</span>
+          {pendingDeviationsCount > 0 && (
+            <span className="rounded-full bg-[#0D3A6B] text-white px-1.5 py-0.2 text-[10px] font-semibold">
+              {pendingDeviationsCount}
             </span>
           )}
         </button>
@@ -386,6 +406,37 @@ export function NotificationCenter({ isOpen, onClose }: { isOpen: boolean; onClo
                 </div>
               );
             })
+          )
+        ) : activeTab === "deviations" ? (
+          costDeviations.length === 0 ? (
+            <div className="flex flex-col items-center justify-center p-8 text-center text-muted-foreground">
+              <CheckCircle2 className="h-10 w-10 mb-3 opacity-20" />
+              <p className="text-sm font-medium">No cost deviations</p>
+              <p className="text-xs mt-1">
+                Scoped pre-award and post-award VP cost deviations relevant to your role will appear here.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2.5 p-1">
+              {costDeviations.map((dev) => (
+                <CostDeviationWorkflowCard
+                  key={dev.id}
+                  deviation={dev}
+                  isVpUser={
+                    Boolean(currentUser.isVp) ||
+                    currentUser.roleId === "director" ||
+                    currentUser.id === "roberto-de-castro-director"
+                  }
+                  currentUserRoleId={currentUser.roleId}
+                  currentUserName={currentUser.name}
+                  currentUserId={currentUser.id}
+                  isAdmin={Boolean(currentUser.isAdmin)}
+                  onUpdated={() => {
+                    void refreshNotifications();
+                  }}
+                />
+              ))}
+            </div>
           )
         ) : roleOverrides.length === 0 ? (
           <div className="flex flex-col items-center justify-center p-8 text-center text-muted-foreground">

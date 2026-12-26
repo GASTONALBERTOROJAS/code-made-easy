@@ -53,6 +53,11 @@ import {
   listQuoteVersionsForRfq,
   recordSubmittedQuotationVersion,
 } from "@/server/rfq-quote-versions";
+import {
+  completeTmDeviationSubmission,
+  ensureCostDeviationsSchema,
+  getActiveDeviationForRfq,
+} from "@/server/cost-deviation-service";
 import type { RfqQuotationVersionRecord } from "@/lib/rfq-quote-versions";
 import { loadMtfPlateWeightsMap, resolveMtfPlateWeight } from "@/server/steel-mtf-weights";
 import {
@@ -180,6 +185,7 @@ async function resolveManufacturerEmails(
 
 export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async () => {
   await ensureQuoteEmailColumns();
+  await ensureCostDeviationsSchema();
   const [rfqs, projs] = await Promise.all([
     db.select().from(dbConversionRfqs).orderBy(desc(dbConversionRfqs.createdAt)),
     db.select({ projectName: dbConversionProjects.projectName, qtyTowers: dbConversionProjects.qtyTowers }).from(dbConversionProjects),
@@ -316,6 +322,8 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
     ),
     proposedSchedule: (rfq.proposedSchedule as SupplierScheduleProposal | null) ?? null,
     quoteVersionCount: quoteVersionCounts.get(rfq.id) ?? 0,
+    activeDeviationId: rfq.activeDeviationId ?? null,
+    unlockedEditScopes: Array.isArray(rfq.unlockedEditScopes) ? rfq.unlockedEditScopes : null,
     };
   });
 });
@@ -930,6 +938,12 @@ export const submitRfqPortalQuote = createServerFn({ method: "POST" })
       tcoSnapshot: rfq.tcoSnapshot ?? null,
     });
 
+    await completeTmDeviationSubmission({
+      rfqId: rfq.id,
+      versionNumber: recordedVer.versionNumber,
+      submittedAtIso: new Date().toISOString(),
+    }).catch((e) => console.warn("[submitRfqPortalQuote] completeTmDeviationSubmission failed:", e));
+
     await db.insert(dbConversionRfqAuditLog).values({
       id: crypto.randomUUID(),
       rfqId: data.rfqId,
@@ -1268,6 +1282,7 @@ export const getRfqByToken = createServerFn({ method: "GET" })
   .inputValidator((d: { token: string }) => d)
   .handler(async ({ data }) => {
     await ensureQuoteEmailColumns();
+    await ensureCostDeviationsSchema();
     const rfqQuery = await db.select().from(dbConversionRfqs).where(eq(dbConversionRfqs.accessToken, data.token));
     const rfq = rfqQuery[0];
     if (!rfq) throw new Error("Invalid token");
@@ -1917,6 +1932,17 @@ export const getRfqByToken = createServerFn({ method: "GET" })
         )
       : null;
 
+    const activeDeviation = await getActiveDeviationForRfq(
+      rfq.id,
+      rfq.activeDeviationId ?? null
+    );
+    const unlockedEditScopes =
+      activeDeviation && activeDeviation.status === "open_for_tm"
+        ? activeDeviation.unlockedScopes
+        : Array.isArray(rfq.unlockedEditScopes) && rfq.unlockedEditScopes.length > 0
+          ? rfq.unlockedEditScopes
+          : null;
+
     return {
       rfq: {
         ...rfqForPortal,
@@ -1931,7 +1957,11 @@ export const getRfqByToken = createServerFn({ method: "GET" })
         modelQuotes: resolvedModelQuotes,
         proposedSchedule: (rfq.proposedSchedule as SupplierScheduleProposal | null) ?? null,
         tcoSnapshot: (rfq.tcoSnapshot as Record<string, any> | null) ?? null,
+        activeDeviationId: rfq.activeDeviationId ?? null,
+        unlockedEditScopes,
       },
+      activeDeviation,
+      unlockedEditScopes,
       tcoData,
       bomItems,
       conversionItems: convItems,
@@ -2455,6 +2485,12 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
       drawingSnapshot: (rfq.drawingSnapshot as RfqDrawingSnapshot | null) ?? null,
       tcoSnapshot: rfq.tcoSnapshot ?? null,
     });
+
+    await completeTmDeviationSubmission({
+      rfqId: rfq.id,
+      versionNumber: recordedVer.versionNumber,
+      submittedAtIso,
+    }).catch((e) => console.warn("[submitQuoteByToken] completeTmDeviationSubmission failed:", e));
 
     await db.insert(dbConversionRfqAuditLog).values({
       id: crypto.randomUUID(),

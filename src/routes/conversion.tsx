@@ -66,6 +66,14 @@ import {
   SubmittedQuotationsOverviewTable,
   RfqQuotationVersionsInspector,
 } from "@/components/conversion/submitted-quotations-panel";
+import {
+  getCostDeviationsForContext,
+  type CostDeviationRecord,
+} from "@/functions/cost-deviations";
+import {
+  CostDeviationWorkflowCard,
+  RequestCostDeviationDialog,
+} from "@/components/conversion/cost-deviation-panel";
 import { useRole } from "@/lib/role";
 import { useNotifications } from "@/lib/hooks/use-notifications";
 import { notifyMissingDirectBuyPrices } from "@/functions/direct-buy-price-requests";
@@ -1691,6 +1699,8 @@ function ConversionPage() {
   const [revisionDaysInput, setRevisionDaysInput] = useState("7");
   const [revisionReasonInput, setRevisionReasonInput] = useState("");
   const [isRequestingRevision, setIsRequestingRevision] = useState(false);
+  const [selectedRfqDeviations, setSelectedRfqDeviations] = useState<CostDeviationRecord[]>([]);
+  const [isRequestDeviationModalOpen, setIsRequestDeviationModalOpen] = useState(false);
 
   useEffect(() => {
     if (selectedRfq) {
@@ -1709,9 +1719,13 @@ function ConversionPage() {
         .then((vers) => setSelectedRfqVersions(vers))
         .catch(() => setSelectedRfqVersions([]))
         .finally(() => setIsLoadingRfqVersions(false));
+      getCostDeviationsForContext({ data: { rfqId: selectedRfq.id } })
+        .then((devs) => setSelectedRfqDeviations(devs))
+        .catch(() => setSelectedRfqDeviations([]));
     } else {
       setAuditLogs([]);
       setSelectedRfqVersions([]);
+      setSelectedRfqDeviations([]);
       setSelectedVersionNumber(null);
       setSelectedRfqDetailTab("overview");
     }
@@ -7138,6 +7152,32 @@ function ConversionPage() {
 
               {/* TAB 1: OVERVIEW & TIMELINE */}
               <TabsContent value="overview" className="flex-1 overflow-y-auto p-6 m-0 space-y-5">
+                {selectedRfqDeviations.length > 0 && (
+                  <div className="space-y-2.5">
+                    {selectedRfqDeviations.map((dev) => (
+                      <CostDeviationWorkflowCard
+                        key={dev.id}
+                        deviation={dev}
+                        isVpUser={
+                          Boolean(currentUser?.isVp) ||
+                          currentUser?.roleId === "director" ||
+                          currentUser?.id === "roberto-de-castro-director"
+                        }
+                        currentUserRoleId={currentUser?.roleId}
+                        currentUserName={currentUser?.name || "Nordex User"}
+                        currentUserId={currentUser?.id}
+                        isAdmin={Boolean(currentUser?.isAdmin)}
+                        onUpdated={(updated) => {
+                          setSelectedRfqDeviations((prev) =>
+                            prev.map((d) => (d.id === updated.id ? updated : d))
+                          );
+                          void refreshNotifications();
+                          getRfqAuditLogs({ data: { rfqId: selectedRfq.id } }).then(setAuditLogs);
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
                 {selectedRfq.proposedSchedule && (
                   <RfqScheduleComparison
                     proposal={selectedRfq.proposedSchedule}
@@ -7893,6 +7933,19 @@ function ConversionPage() {
                   <span className="text-[11px] font-mono text-muted-foreground px-2 py-1 rounded bg-muted/50 border border-border">
                     Expires: {selectedRfq.tokenExpiresAt.slice(0, 10)}
                   </span>
+                )}
+                {selectedRfq.status !== "Borrador" && selectedRfq.status !== "Pendiente" && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setIsRequestDeviationModalOpen(true)}
+                    className="border-amber-500/50 bg-amber-500/10 text-amber-900 dark:text-amber-200 hover:bg-amber-500/20 text-xs h-9 px-3.5 rounded-lg flex items-center gap-1.5 font-semibold"
+                  >
+                    <ShieldAlert className="h-3.5 w-3.5" />
+                    {selectedRfq.status === "Adjudicado"
+                      ? "Request Post-Award Deviation"
+                      : "Scoped Cost Deviation"}
+                  </Button>
                 )}
                 {selectedRfqVersions.length > 0 &&
                   selectedRfq.status !== "Adjudicado" &&
@@ -8761,6 +8814,30 @@ function ConversionPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* DIALOG: SCOPED COST DEVIATION (PRE-AWARD & POST-AWARD VP GOVERNANCE) */}
+      {selectedRfq && (
+        <RequestCostDeviationDialog
+          open={isRequestDeviationModalOpen}
+          onOpenChange={setIsRequestDeviationModalOpen}
+          rfqId={selectedRfq.id}
+          projectName={selectedRfq.project}
+          manufacturerName={selectedRfq.manufacturer}
+          isPostAward={selectedRfq.status === "Adjudicado"}
+          availableInternalsComponents={[
+            ...INTERNALS_COMPONENTS.map((c) => c.name),
+            ...((selectedRfq.internalsContracts || []).map((c: any) =>
+              String(c?.component || c?.category || c?.name || "").trim()
+            )),
+          ]}
+          requestedBy={currentUser?.name || "Nordex Conversion GSM"}
+          onCreated={(created) => {
+            setSelectedRfqDeviations((prev) => [created, ...prev]);
+            void refreshNotifications();
+            getRfqAuditLogs({ data: { rfqId: selectedRfq.id } }).then(setAuditLogs);
+          }}
+        />
+      )}
 
       {/* DIALOG SHEET: COMPARISON TCO */}
       <Sheet open={isComparingRfqs} onOpenChange={setIsComparingRfqs}>
