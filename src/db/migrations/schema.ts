@@ -892,6 +892,7 @@ export const dbConversionRfqs = schema03Entrega.table("db_conversion_rfqs", {
 	} | null>(),
 	activeDeviationId: text("active_deviation_id"),
 	unlockedEditScopes: jsonb("unlocked_edit_scopes").$type<string[] | null>(),
+	includeLogistics: boolean("include_logistics").notNull().default(true),
 	createdAt: date("created_at").defaultNow(),
 });
 
@@ -1254,6 +1255,9 @@ export const dbProjectLogisticsEvaluations = schema03Entrega.table("db_project_l
   quarter: text("quarter"),
   towerCategory: text("tower_category"),
   status: text("status").default("Pendiente"), // 'Pendiente' | 'Completado'
+  requestedBy: text("requested_by"),
+  requestNotes: text("request_notes"),
+  requestSource: text("request_source"), // 'logistics_only' | 'tm_and_logistics'
   notifiedAt: timestamp("notified_at", { mode: "string" }),
   completedAt: timestamp("completed_at", { mode: "string" }),
   createdAt: timestamp("created_at", { mode: "string" }).defaultNow(),

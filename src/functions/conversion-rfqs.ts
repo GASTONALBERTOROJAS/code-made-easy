@@ -24,6 +24,8 @@ import { z } from "zod";
 import { lookupTcoRecord } from "./tco";
 import { BASE_CONVERSION_ITEMS, ensureCanonicalConversionItems } from "@/lib/constants";
 import { computeQuoteValidUntil, parseQuoteValidityDays } from "@/lib/quote-validity";
+import { shouldDispatchLogisticsForRfq } from "@/lib/rfq-dispatch-mode";
+import { ensureLogisticsRfqRoutingSchema } from "@/server/tower-logistics-service";
 import {
   MAX_ADDITIONAL_COST_LINES,
   sanitizeAdditionalCosts,
@@ -186,6 +188,7 @@ async function resolveManufacturerEmails(
 export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async () => {
   await ensureQuoteEmailColumns();
   await ensureCostDeviationsSchema();
+  await ensureLogisticsRfqRoutingSchema();
   const [rfqs, projs] = await Promise.all([
     db.select().from(dbConversionRfqs).orderBy(desc(dbConversionRfqs.createdAt)),
     db.select({ projectName: dbConversionProjects.projectName, qtyTowers: dbConversionProjects.qtyTowers }).from(dbConversionProjects),
@@ -324,6 +327,7 @@ export const getConversionRfqs = createServerFn({ method: "GET" }).handler(async
     quoteVersionCount: quoteVersionCounts.get(rfq.id) ?? 0,
     activeDeviationId: rfq.activeDeviationId ?? null,
     unlockedEditScopes: Array.isArray(rfq.unlockedEditScopes) ? rfq.unlockedEditScopes : null,
+    includeLogistics: rfq.includeLogistics !== false,
     };
   });
 });
@@ -474,6 +478,7 @@ export const findConversionHistoricalBaseline = createServerFn({ method: "POST" 
   });
 
 export const createConversionRfq = createServerFn({ method: "POST" }).inputValidator((d: any) => d as any).handler(async ({ data }: { data: any }) => {
+  await ensureLogisticsRfqRoutingSchema();
   const isDraft = data.status === "Borrador";
   let requestedQty = Number(data.qty) || 0;
   if (!isDraft && requestedQty <= 0) {
@@ -541,6 +546,7 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
     prefillSourceDate: data.prefillSourceDate ?? null,
     towerCost: data.towerCost ?? 0,
     totalLandedCost: data.totalLandedCost ?? 0,
+    includeLogistics: data.includeLogistics !== false,
     tcoSnapshot: data.tcoSnapshot ?? (data.project ? lookupTcoRecord(data.project) : null),
     createdAt: new Date().toISOString().split("T")[0]
   };
@@ -688,6 +694,7 @@ export const createConversionRfq = createServerFn({ method: "POST" }).inputValid
       prefillSourceRfqId: finalValuesToSave.prefillSourceRfqId,
       prefillSourceProject: finalValuesToSave.prefillSourceProject,
       prefillSourceDate: finalValuesToSave.prefillSourceDate,
+      includeLogistics: finalValuesToSave.includeLogistics,
       towerCost: finalValuesToSave.towerCost,
       totalLandedCost: finalValuesToSave.totalLandedCost,
       tcoSnapshot: resolvedSnapshots.tcoSnapshot,
@@ -999,9 +1006,10 @@ export const deleteConversionRfq = createServerFn({ method: "POST" }).inputValid
 });
 
 export const generateRfqToken = createServerFn({ method: "POST" })
-  .inputValidator((d: { rfqId: string; email: string; deadlineDays: number; origin: string }) => d)
+  .inputValidator((d: { rfqId: string; email: string; deadlineDays: number; origin: string; includeLogistics?: boolean }) => d)
   .handler(async ({ data }) => {
     await ensureQuoteEmailColumns();
+    await ensureLogisticsRfqRoutingSchema();
     const effectiveDays = Number(data.deadlineDays) > 0 ? Math.round(Number(data.deadlineDays)) : 14;
     const token = crypto.randomUUID();
     const expiresAt = new Date();
@@ -1240,10 +1248,14 @@ export const generateRfqToken = createServerFn({ method: "POST" })
       console.warn("[generateRfqToken] Email delivery failed (portal link still generated):", mailRes.error);
     }
 
-    // Simultaneously notify Logistics team to complete project logistics template
+    // Notify Logistics team only when this RFQ is configured to include TOWER LOG
+    const shouldNotifyLogistics = shouldDispatchLogisticsForRfq(
+      rfq?.includeLogistics,
+      data.includeLogistics
+    );
     let logisticsUrl: string | undefined = undefined;
     let logisticsPreviewUrl: string | undefined = undefined;
-    if (rfq?.project) {
+    if (shouldNotifyLogistics && rfq?.project) {
       logisticsUrl = `${data.origin}/portal/logistics?project=${encodeURIComponent(rfq.project)}`;
       try {
         const sapProjectCode = msRows.find((m) => m.projectId)?.projectId || rfq.project;
@@ -1273,8 +1285,9 @@ export const generateRfqToken = createServerFn({ method: "POST" })
       magicLink,
       logisticsUrl,
       logisticsPreviewUrl,
+      logisticsSkipped: !shouldNotifyLogistics,
       projectName: rfq?.project,
-      logisticsTargetEmail: LOGISTICS_TEAM_RECIPIENTS.join(", ")
+      logisticsTargetEmail: shouldNotifyLogistics ? LOGISTICS_TEAM_RECIPIENTS.join(", ") : undefined
     };
   });
 

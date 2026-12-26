@@ -134,6 +134,24 @@ import type {
 } from "@/lib/internals-assignment-engine";
 import { RfqScheduleComparison } from "@/components/conversion/rfq-schedule-comparison";
 import {
+  dispatchTowerLogisticsRequest,
+  getTowerLogisticsRequests,
+  type DispatchTowerLogisticsResult,
+  type TowerLogisticsRequestSummary,
+} from "@/functions/logistics";
+import {
+  isLogisticsOnlyMode,
+  normalizeBaseManufacturerNames,
+  shouldDispatchLogisticsForRfq,
+  validateTowerLogisticsRequest,
+  type RfqDispatchMode,
+} from "@/lib/rfq-dispatch-mode";
+import {
+  RfqDispatchModeSelector,
+  TowerLogisticsConfirmDialog,
+  TowerLogisticsRequestsPanel,
+} from "@/components/conversion/tower-logistics-panel";
+import {
   hasScheduleDeviation,
   type SupplierScheduleProposal,
 } from "@/lib/schedule-proposal";
@@ -401,6 +419,7 @@ interface Rfq {
   isSnapshotFrozen?: boolean;
   catalogUpdateAlert?: RfqCatalogUpdateAlert;
   quoteVersionCount?: number;
+  includeLogistics?: boolean;
 }
 
 interface Project {
@@ -1695,6 +1714,14 @@ function ConversionPage() {
   const [showSubmittedQuotesView, setShowSubmittedQuotesView] = useState(false);
   const [submittedQuotations, setSubmittedQuotations] = useState<RfqQuotationVersionRecord[]>([]);
   const [isLoadingSubmittedQuotes, setIsLoadingSubmittedQuotes] = useState(false);
+  const [showTowerLogView, setShowTowerLogView] = useState(false);
+  const [towerLogisticsRequests, setTowerLogisticsRequests] = useState<TowerLogisticsRequestSummary[]>([]);
+  const [isLoadingTowerLogistics, setIsLoadingTowerLogistics] = useState(false);
+  const [rfqDispatchMode, setRfqDispatchMode] = useState<RfqDispatchMode>("tm_and_logistics");
+  const [logisticsRequestNotes, setLogisticsRequestNotes] = useState("");
+  const [isConfirmLogisticsOpen, setIsConfirmLogisticsOpen] = useState(false);
+  const [isDispatchingLogistics, setIsDispatchingLogistics] = useState(false);
+  const [logisticsDispatchResult, setLogisticsDispatchResult] = useState<DispatchTowerLogisticsResult | null>(null);
   const [isRequestRevisionModalOpen, setIsRequestRevisionModalOpen] = useState(false);
   const [revisionDaysInput, setRevisionDaysInput] = useState("7");
   const [revisionReasonInput, setRevisionReasonInput] = useState("");
@@ -1740,6 +1767,18 @@ function ConversionPage() {
       .finally(() => setIsLoadingSubmittedQuotes(false));
   }, [showSubmittedQuotesView, rfqs]);
 
+  const refreshTowerLogisticsRequests = () => {
+    setIsLoadingTowerLogistics(true);
+    getTowerLogisticsRequests()
+      .then((rows) => setTowerLogisticsRequests(rows))
+      .catch(() => setTowerLogisticsRequests([]))
+      .finally(() => setIsLoadingTowerLogistics(false));
+  };
+
+  useEffect(() => {
+    refreshTowerLogisticsRequests();
+  }, [showTowerLogView]);
+
   // Email Dispatch & GSM Validity Extension State
   const { currentUser } = useRole();
   const { refreshNotifications } = useNotifications();
@@ -1756,6 +1795,7 @@ function ConversionPage() {
     previewUrl?: string | false;
     logisticsUrl?: string;
     logisticsPreviewUrl?: string | false;
+    logisticsSkipped?: boolean;
     projectName?: string | null;
     logisticsTargetEmail?: string;
   } | null>(null);
@@ -4131,7 +4171,27 @@ function ConversionPage() {
   // Handle RFQ creation submission � persists to DB
   const handleCreateRfq = (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmitting) return;
+    if (isSubmitting || isDispatchingLogistics) return;
+
+    if (isLogisticsOnlyMode(rfqDispatchMode)) {
+      const validation = validateTowerLogisticsRequest({
+        projectName: newRfqProjectName,
+        wtgQty: newRfqQty,
+        originManufacturers: newRfqManufacturers,
+      });
+      if (!validation.valid) {
+        alert(validation.error);
+        if (!newRfqProjectName || !newRfqQty || newRfqQty <= 0) {
+          setRfqModalTab("scope");
+        } else {
+          setRfqModalTab("manufacturers");
+        }
+        return;
+      }
+      setLogisticsDispatchResult(null);
+      setIsConfirmLogisticsOpen(true);
+      return;
+    }
 
     if (!newRfqProjectName) {
       alert("Please select a project.");
@@ -4165,6 +4225,36 @@ function ConversionPage() {
 
     // Open confirmation summary pop-up before dispatching
     setIsConfirmDispatchOpen(true);
+  };
+
+  // Executes standalone TOWER LOG request directly to Logistics Team (no TM RFQs created)
+  const executeDispatchLogisticsOnly = async () => {
+    if (isDispatchingLogistics) return;
+    const normalizedOrigins = normalizeBaseManufacturerNames(newRfqManufacturers);
+    setIsDispatchingLogistics(true);
+    try {
+      const res = await dispatchTowerLogisticsRequest({
+        data: {
+          projectCode: selectedProject?.id || undefined,
+          projectName: newRfqProjectName,
+          towerModel: newRfqModel || selectedProject?.model || undefined,
+          wtgQty: newRfqQty,
+          originManufacturers: normalizedOrigins,
+          requestedBy: currentUser?.name || currentUser?.email || "Conversion User",
+          requestNotes: logisticsRequestNotes.trim() || undefined,
+          requestSource: "logistics_only",
+          origin: window.location.origin,
+        },
+      });
+      setLogisticsDispatchResult(res);
+      refreshTowerLogisticsRequests();
+      toast.success(`TOWER LOG request sent for ${res.projectName} (${res.originManufacturers.length} origin factories).`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error("Failed to dispatch TOWER LOG request: " + msg);
+    } finally {
+      setIsDispatchingLogistics(false);
+    }
   };
 
   // Executes dispatch of all RFQs after user confirms the pre-dispatch summary
@@ -4300,6 +4390,7 @@ function ConversionPage() {
         batchId: tenderBatchId,
         variantLabel,
         variantGroupId,
+        includeLogistics: shouldDispatchLogisticsForRfq(rfqDispatchMode),
       };
 
       // Persist to database
@@ -4348,6 +4439,7 @@ function ConversionPage() {
             hasDiscount: false,
             paintingSystem: newRfqPaintingSystem,
             partialScopeNotes: newRfqPartialNotes,
+            includeLogistics: shouldDispatchLogisticsForRfq(rfqDispatchMode),
             bomItems: newRfqBOM.map((b) => {
               let assignedContractId = null;
               if (b.type === "steel") assignedContractId = mfrConfig.steelContract || newRfqContract;
@@ -4890,9 +4982,16 @@ function ConversionPage() {
     await handleSaveDraft();
   };
 
-  const handleOpenNewRfq = (preselectedProjectName?: string) => {
+  const handleOpenNewRfq = (
+    preselectedProjectName?: string,
+    initialMode: RfqDispatchMode = "tm_and_logistics"
+  ) => {
     setActiveDraftId(null);
     setEditingPendingRfqId(null);
+    setRfqDispatchMode(initialMode);
+    setLogisticsRequestNotes("");
+    setLogisticsDispatchResult(null);
+    setIsConfirmLogisticsOpen(false);
     setNewRfqProjectName(preselectedProjectName || "");
     setNewRfqManufacturers([]);
     setNewRfqProvider("");
@@ -5645,9 +5744,9 @@ function ConversionPage() {
                   <div className="flex items-center gap-1 flex-wrap">
                     <button
                       type="button"
-                      onClick={() => { setShowSubmittedQuotesView(false); setRfqFilter("all"); setFilterStatus("all"); }}
+                      onClick={() => { setShowSubmittedQuotesView(false); setShowTowerLogView(false); setRfqFilter("all"); setFilterStatus("all"); }}
                       className={`h-7 px-2.5 rounded-md text-xs font-medium transition-all ${
-                        !showSubmittedQuotesView && rfqFilter === "all" && filterStatus === "all"
+                        !showSubmittedQuotesView && !showTowerLogView && rfqFilter === "all" && filterStatus === "all"
                           ? "bg-primary text-primary-foreground shadow-xs font-semibold"
                           : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
                       }`}
@@ -5656,9 +5755,9 @@ function ConversionPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => { setShowSubmittedQuotesView(false); setRfqFilter("pending"); setFilterStatus("all"); }}
+                      onClick={() => { setShowSubmittedQuotesView(false); setShowTowerLogView(false); setRfqFilter("pending"); setFilterStatus("all"); }}
                       className={`h-7 px-2.5 rounded-md text-xs font-medium transition-all ${
-                        !showSubmittedQuotesView && rfqFilter === "pending"
+                        !showSubmittedQuotesView && !showTowerLogView && rfqFilter === "pending"
                           ? "bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 font-semibold"
                           : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
                       }`}
@@ -5667,9 +5766,9 @@ function ConversionPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => { setShowSubmittedQuotesView(false); setRfqFilter("all"); setFilterStatus("Cotizado"); }}
+                      onClick={() => { setShowSubmittedQuotesView(false); setShowTowerLogView(false); setRfqFilter("all"); setFilterStatus("Cotizado"); }}
                       className={`h-7 px-2.5 rounded-md text-xs font-medium transition-all ${
-                        !showSubmittedQuotesView && filterStatus === "Cotizado"
+                        !showSubmittedQuotesView && !showTowerLogView && filterStatus === "Cotizado"
                           ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 font-semibold"
                           : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
                       }`}
@@ -5678,9 +5777,9 @@ function ConversionPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => { setShowSubmittedQuotesView(false); setRfqFilter("all"); setFilterStatus("Adjudicado"); }}
+                      onClick={() => { setShowSubmittedQuotesView(false); setShowTowerLogView(false); setRfqFilter("all"); setFilterStatus("Adjudicado"); }}
                       className={`h-7 px-2.5 rounded-md text-xs font-medium transition-all ${
-                        !showSubmittedQuotesView && filterStatus === "Adjudicado"
+                        !showSubmittedQuotesView && !showTowerLogView && filterStatus === "Adjudicado"
                           ? "bg-primary/20 text-primary border border-primary/30 font-semibold"
                           : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
                       }`}
@@ -5689,9 +5788,9 @@ function ConversionPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => { setShowSubmittedQuotesView(false); setRfqFilter("all"); setFilterStatus("Borrador"); }}
+                      onClick={() => { setShowSubmittedQuotesView(false); setShowTowerLogView(false); setRfqFilter("all"); setFilterStatus("Borrador"); }}
                       className={`h-7 px-2.5 rounded-md text-xs font-medium transition-all ${
-                        !showSubmittedQuotesView && filterStatus === "Borrador"
+                        !showSubmittedQuotesView && !showTowerLogView && filterStatus === "Borrador"
                           ? "bg-purple-500/20 text-purple-600 dark:text-purple-400 border border-purple-500/30 font-semibold"
                           : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
                       }`}
@@ -5700,7 +5799,7 @@ function ConversionPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setShowSubmittedQuotesView(true)}
+                      onClick={() => { setShowTowerLogView(false); setShowSubmittedQuotesView(true); }}
                       className={`h-7 px-2.5 rounded-md text-xs font-medium transition-all flex items-center gap-1.5 ${
                         showSubmittedQuotesView
                           ? "bg-[#0D3A6B] text-white shadow-xs font-semibold"
@@ -5710,6 +5809,19 @@ function ConversionPage() {
                     >
                       <History className="h-3.5 w-3.5" />
                       <span>Submitted Quotes ({submittedQuotesRfqCount})</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setShowSubmittedQuotesView(false); setShowTowerLogView(true); }}
+                      className={`h-7 px-2.5 rounded-md text-xs font-medium transition-all flex items-center gap-1.5 ${
+                        showTowerLogView
+                          ? "bg-[#0D3A6B] text-white shadow-xs font-semibold"
+                          : "text-[#0D3A6B] dark:text-blue-300 border border-[#0D3A6B]/30 hover:bg-[#0D3A6B]/10"
+                      }`}
+                      title="Standalone and RFQ-linked TOWER LOG transport cost requests sent to the Logistics team"
+                    >
+                      <Truck className="h-3.5 w-3.5" />
+                      <span>Tower Log ({towerLogisticsRequests.length})</span>
                     </button>
                   </div>
 
@@ -5787,8 +5899,19 @@ function ConversionPage() {
                   </div>
                 </div>
 
-                {/* 2. MAIN TABLE CARD OR SUBMITTED QUOTATIONS OVERVIEW */}
-                {showSubmittedQuotesView ? (
+                {/* 2. MAIN TABLE CARD, SUBMITTED QUOTATIONS OVERVIEW, OR TOWER LOG VIEW */}
+                {showTowerLogView ? (
+                  <Card className="flex-1 min-h-0 flex flex-col bg-card/60 border border-border/80 shadow-sm rounded-lg overflow-hidden">
+                    <TowerLogisticsRequestsPanel
+                      requests={towerLogisticsRequests}
+                      loading={isLoadingTowerLogistics}
+                      searchQuery={filterProject}
+                      onRefresh={refreshTowerLogisticsRequests}
+                      onNewLogisticsRequest={() => handleOpenNewRfq(undefined, "logistics_only")}
+                      onCreateTmRfqForProject={(projectName) => handleOpenNewRfq(projectName, "tm_only")}
+                    />
+                  </Card>
+                ) : showSubmittedQuotesView ? (
                   <SubmittedQuotationsOverviewTable
                     versions={submittedQuotations}
                     loading={isLoadingSubmittedQuotes}
@@ -8347,6 +8470,22 @@ function ConversionPage() {
                 </div>
 
                 {/* 2. Logistics */}
+                {dispatchResult.logisticsSkipped ? (
+                  <div className="p-3 bg-muted/30 rounded-lg border border-border space-y-1">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-1.5 font-bold text-foreground">
+                        <Truck className="w-4 h-4 text-muted-foreground" />
+                        <span>2. Logistics Team (TOWER LOG)</span>
+                      </div>
+                      <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                        Skipped (TM Only)
+                      </Badge>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      This RFQ was configured as <strong>Tower Manufacturer Only</strong>. No email was sent to the Logistics team.
+                    </p>
+                  </div>
+                ) : (
                 <div className="p-3 bg-primary/5 rounded-lg border border-primary/20 space-y-2">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5 font-bold text-foreground">
@@ -8416,6 +8555,7 @@ function ConversionPage() {
                     )}
                   </div>
                 </div>
+                )}
               </div>
 
               <DialogFooter>
@@ -8434,9 +8574,21 @@ function ConversionPage() {
           ) : (
             <>
               <DialogHeader>
-                <DialogTitle>Dispatch RFQ &amp; Logistics Links — {selectedRfq?.manufacturer}</DialogTitle>
+                <DialogTitle>
+                  {selectedRfq?.includeLogistics === false
+                    ? `Dispatch RFQ Link (TM Only) — ${selectedRfq?.manufacturer}`
+                    : `Dispatch RFQ & Logistics Links — ${selectedRfq?.manufacturer}`}
+                </DialogTitle>
                 <DialogDescription>
-                  Secure portal links will be generated and dispatched for RFQ <strong>{selectedRfq?.id}</strong> (both for the Tower Manufacturer and Logistics). You will get an instant preview of both links.
+                  {selectedRfq?.includeLogistics === false ? (
+                    <>
+                      A secure supplier portal link will be generated and dispatched for RFQ <strong>{selectedRfq?.id}</strong> strictly to the Tower Manufacturer (Logistics notification is disabled for this RFQ).
+                    </>
+                  ) : (
+                    <>
+                      Secure portal links will be generated and dispatched for RFQ <strong>{selectedRfq?.id}</strong> (both for the Tower Manufacturer and Logistics). You will get an instant preview of both links.
+                    </>
+                  )}
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-4 py-4">
@@ -8557,9 +8709,13 @@ function ConversionPage() {
                           email: emailSupplier,
                           deadlineDays: Number(emailDeadline) || 14,
                           origin: window.location.origin,
+                          includeLogistics: selectedRfq.includeLogistics !== false,
                         },
                       });
                       setDispatchResult(res);
+                      if (!res.logisticsSkipped) {
+                        refreshTowerLogisticsRequests();
+                      }
                     } catch (e: any) {
                       alert("Error sending email: " + e.message);
                     } finally {
@@ -8568,7 +8724,11 @@ function ConversionPage() {
                   }}
                   disabled={!emailSupplier || isEmailing}
                 >
-                  {isEmailing ? "Dispatching..." : "Dispatch RFQ & Logistics Links"}
+                  {isEmailing
+                    ? "Dispatching..."
+                    : selectedRfq?.includeLogistics === false
+                    ? "Dispatch RFQ Link (TM Only)"
+                    : "Dispatch RFQ & Logistics Links"}
                 </Button>
               </DialogFooter>
             </>
@@ -10088,6 +10248,21 @@ function ConversionPage() {
             )}
           </SheetHeader>
 
+          <RfqDispatchModeSelector
+            value={rfqDispatchMode}
+            disabled={Boolean(editingPendingRfqId)}
+            onChange={(nextMode) => {
+              setRfqDispatchMode(nextMode);
+              if (
+                isLogisticsOnlyMode(nextMode) &&
+                rfqModalTab !== "scope" &&
+                rfqModalTab !== "manufacturers"
+              ) {
+                setRfqModalTab("manufacturers");
+              }
+            }}
+          />
+
           <form onSubmit={handleCreateRfq} className="flex-1 min-h-0 flex flex-col overflow-hidden">
             <Tabs
               value={rfqModalTab}
@@ -10107,8 +10282,16 @@ function ConversionPage() {
                     )}
                   </TabsTrigger>
                   <TabsTrigger value="manufacturers" className="text-xs h-7 px-3.5 flex items-center gap-2">
-                    <Factory className="h-3.5 w-3.5 text-emerald-400" />
-                    <span>2. Manufacturer Dispatch</span>
+                    {isLogisticsOnlyMode(rfqDispatchMode) ? (
+                      <Truck className="h-3.5 w-3.5 text-[#0D3A6B] dark:text-blue-400" />
+                    ) : (
+                      <Factory className="h-3.5 w-3.5 text-emerald-400" />
+                    )}
+                    <span>
+                      {isLogisticsOnlyMode(rfqDispatchMode)
+                        ? "2. Origin Factories & Logistics Notes"
+                        : "2. Manufacturer Dispatch"}
+                    </span>
                     <Badge
                       variant="secondary"
                       className={`text-[10px] h-4 px-1.5 font-mono ${
@@ -10117,9 +10300,13 @@ function ConversionPage() {
                           : "bg-background text-muted-foreground"
                       }`}
                     >
-                      {newRfqManufacturers.length} selected
+                      {isLogisticsOnlyMode(rfqDispatchMode)
+                        ? normalizeBaseManufacturerNames(newRfqManufacturers).length
+                        : newRfqManufacturers.length}{" "}
+                      selected
                     </Badge>
                   </TabsTrigger>
+                  {!isLogisticsOnlyMode(rfqDispatchMode) && (
                   <TabsTrigger value="contracts" className="text-xs h-7 px-3.5 flex items-center gap-2">
                     <ClipboardList className="h-3.5 w-3.5 text-blue-400" />
                     <span>3. Direct Buy & Contracts</span>
@@ -10136,10 +10323,14 @@ function ConversionPage() {
                       </Badge>
                     )}
                   </TabsTrigger>
+                  )}
+                  {!isLogisticsOnlyMode(rfqDispatchMode) && (
                   <TabsTrigger value="schedule" className="text-xs h-7 px-3.5 flex items-center gap-2">
                     <Calendar className="h-3.5 w-3.5 text-indigo-400" />
                     <span>4. Capacity Planning</span>
                   </TabsTrigger>
+                  )}
+                  {!isLogisticsOnlyMode(rfqDispatchMode) && (
                   <TabsTrigger value="tco" className="text-xs h-7 px-3.5 flex items-center gap-2">
                     <FileText className="h-3.5 w-3.5 text-amber-400" />
                     <span>5. TCO</span>
@@ -10153,6 +10344,7 @@ function ConversionPage() {
                       </Badge>
                     )}
                   </TabsTrigger>
+                  )}
                 </TabsList>
 
                 {incompleteProjectWarning && (
@@ -10750,8 +10942,34 @@ function ConversionPage() {
                   </div>
               </TabsContent>
 
-              {/* TAB 2: TOWER MANUFACTURER DISPATCH */}
+              {/* TAB 2: TOWER MANUFACTURER DISPATCH / ORIGIN FACTORIES FOR TOWER LOG */}
               <TabsContent value="manufacturers" className="flex-1 min-h-0 overflow-y-auto p-6 m-0 space-y-4">
+                {isLogisticsOnlyMode(rfqDispatchMode) && (
+                  <div className="rounded-xl border border-[#0D3A6B]/30 bg-[#0D3A6B]/5 p-4 space-y-3">
+                    <div className="flex items-start gap-2.5">
+                      <Truck className="h-4.5 w-4.5 text-[#0D3A6B] dark:text-blue-400 shrink-0 mt-0.5" />
+                      <div className="space-y-0.5">
+                        <div className="text-xs font-bold text-foreground">
+                          TOWER LOG Mode — Select Origin Factories for Transport Quoting Only
+                        </div>
+                        <p className="text-[11px] text-muted-foreground">
+                          Select the Tower Manufacturers whose factory locations you want the Logistics team to price. <strong>No RFQ or email will be sent to these Tower Manufacturers.</strong>
+                        </p>
+                      </div>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-foreground block">
+                        Notes for Logistics Team (optional)
+                      </label>
+                      <textarea
+                        value={logisticsRequestNotes}
+                        onChange={(e) => setLogisticsRequestNotes(e.target.value)}
+                        placeholder="e.g. Target POD, urgency, special vessel/road constraints, or Incoterm assumption..."
+                        className="w-full min-h-[64px] rounded-md border border-input bg-background px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                      />
+                    </div>
+                  </div>
+                )}
                 {(() => {
                   const projectCountry = selectedProject?.installationCountry || selectedProject?.country || (selectedProject as any)?.location || "Spain";
                   const projectRegion = getProjectRegion(projectCountry);
@@ -15191,15 +15409,15 @@ function ConversionPage() {
                   </Button>
                 )}
 
-                {rfqModalTab !== "tco" && (
+                {(!isLogisticsOnlyMode(rfqDispatchMode) ? rfqModalTab !== "tco" : rfqModalTab !== "manufacturers") && (
                   <Button
                     type="button"
                     size="sm"
                     onClick={() => {
                       if (rfqModalTab === "scope") setRfqModalTab("manufacturers");
-                      else if (rfqModalTab === "manufacturers") setRfqModalTab("contracts");
-                      else if (rfqModalTab === "contracts") setRfqModalTab("schedule");
-                      else if (rfqModalTab === "schedule") setRfqModalTab("tco");
+                      else if (!isLogisticsOnlyMode(rfqDispatchMode) && rfqModalTab === "manufacturers") setRfqModalTab("contracts");
+                      else if (!isLogisticsOnlyMode(rfqDispatchMode) && rfqModalTab === "contracts") setRfqModalTab("schedule");
+                      else if (!isLogisticsOnlyMode(rfqDispatchMode) && rfqModalTab === "schedule") setRfqModalTab("tco");
                     }}
                     className="h-8 text-xs bg-muted hover:bg-muted/80 text-foreground border border-border"
                   >
@@ -15217,6 +15435,7 @@ function ConversionPage() {
                   Cancel
                 </Button>
 
+                {!isLogisticsOnlyMode(rfqDispatchMode) && (
                 <Button
                   type="button"
                   variant="outline"
@@ -15228,28 +15447,44 @@ function ConversionPage() {
                   <Bookmark className="h-3.5 w-3.5 mr-1 text-purple-500" />
                   {activeDraftId ? "Update Draft" : "Save Draft"}
                 </Button>
+                )}
 
                 <Button
                   type="submit"
                   size="sm"
                   disabled={
                     isSubmitting ||
+                    isDispatchingLogistics ||
                     !newRfqProjectName ||
                     newRfqManufacturers.length === 0 ||
-                    currentModelMaxQty === 0 ||
+                    (!isLogisticsOnlyMode(rfqDispatchMode) && currentModelMaxQty === 0) ||
                     newRfqQty <= 0
                   }
-                  className="h-8 text-xs bg-primary hover:bg-primary/90 text-primary-foreground font-medium shadow-sm"
+                  className={`h-8 text-xs font-medium shadow-sm ${
+                    isLogisticsOnlyMode(rfqDispatchMode)
+                      ? "bg-[#0D3A6B] hover:bg-[#0D3A6B]/90 text-white"
+                      : "bg-primary hover:bg-primary/90 text-primary-foreground"
+                  }`}
                 >
-                  {isSubmitting ? (
+                  {isSubmitting || isDispatchingLogistics ? (
                     <span className="flex items-center gap-1.5">
                       <Clock className="h-3.5 w-3.5 animate-spin" />
                       Dispatching...
                     </span>
+                  ) : isLogisticsOnlyMode(rfqDispatchMode) ? (
+                    <span className="flex items-center gap-1.5">
+                      <Truck className="h-3.5 w-3.5" />
+                      Review &amp; Request TOWER LOG ({normalizeBaseManufacturerNames(newRfqManufacturers).length})
+                    </span>
+                  ) : rfqDispatchMode === "tm_only" ? (
+                    <span className="flex items-center gap-1.5">
+                      <Send className="h-3.5 w-3.5" />
+                      Review &amp; Dispatch TM RFQs ({newRfqManufacturers.length})
+                    </span>
                   ) : (
                     <span className="flex items-center gap-1.5">
                       <Send className="h-3.5 w-3.5" />
-                      Review & Dispatch RFQs ({newRfqManufacturers.length})
+                      Review &amp; Dispatch RFQs ({newRfqManufacturers.length})
                     </span>
                   )}
                 </Button>
@@ -15333,6 +15568,16 @@ function ConversionPage() {
                   Confirm Official RFQ Dispatch
                   <Badge variant="outline" className="text-xs bg-primary/10 text-primary border-primary/30">
                     {newRfqManufacturers.length} {newRfqManufacturers.length === 1 ? "Manufacturer" : "Manufacturers"}
+                  </Badge>
+                  <Badge
+                    variant="outline"
+                    className={`text-xs ${
+                      rfqDispatchMode === "tm_only"
+                        ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                        : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                    }`}
+                  >
+                    {rfqDispatchMode === "tm_only" ? "TM Only (No Logistics Email)" : "TM + Logistics"}
                   </Badge>
                 </DialogTitle>
                 <DialogDescription className="text-xs text-muted-foreground mt-0.5">
@@ -15652,6 +15897,38 @@ function ConversionPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* DIALOG: STANDALONE TOWER LOG REQUEST CONFIRMATION */}
+      <TowerLogisticsConfirmDialog
+        open={isConfirmLogisticsOpen}
+        onOpenChange={(open) => {
+          setIsConfirmLogisticsOpen(open);
+          if (!open && logisticsDispatchResult) {
+            setLogisticsDispatchResult(null);
+            setIsCreatingRfq(false);
+            setShowSubmittedQuotesView(false);
+            setShowTowerLogView(true);
+          }
+        }}
+        projectName={newRfqProjectName}
+        projectCode={selectedProject?.id || ""}
+        country={selectedProject?.installationCountry || selectedProject?.country || ""}
+        towerModel={newRfqModel || selectedProject?.model || ""}
+        wtgQty={newRfqQty}
+        originManufacturers={normalizeBaseManufacturerNames(newRfqManufacturers)}
+        notes={logisticsRequestNotes}
+        isSubmitting={isDispatchingLogistics}
+        result={logisticsDispatchResult}
+        onConfirm={executeDispatchLogisticsOnly}
+        onCloseAfterSuccess={() => {
+          setIsConfirmLogisticsOpen(false);
+          setLogisticsDispatchResult(null);
+          setLogisticsRequestNotes("");
+          setIsCreatingRfq(false);
+          setShowSubmittedQuotesView(false);
+          setShowTowerLogView(true);
+        }}
+      />
 
       {/* DIALOG SHEET 4: REGISTRATION FORM FOR TECHNICAL CAPABILITIES */}
       <Sheet open={isRegisteringCap} onOpenChange={setIsRegisteringCap}>

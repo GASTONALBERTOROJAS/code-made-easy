@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
 import { db } from "@/db";
 import { 
   dbProjectLogisticsEvaluations, 
@@ -10,6 +11,24 @@ import {
 } from "@/db/migrations/schema";
 import { eq, desc, or, sql } from "drizzle-orm";
 import { sendMailWithFallback } from "@/server/mailer";
+import {
+  mergeLogisticsSupplierNames,
+  OFFICIAL_LOGISTICS_TEAM_RECIPIENTS,
+} from "@/lib/rfq-dispatch-mode";
+import {
+  dispatchTowerLogisticsRequestServer,
+  ensureLogisticsRfqRoutingSchema,
+  listTowerLogisticsRequestsServer,
+  type DispatchTowerLogisticsResult,
+  type TowerLogisticsItemSummary,
+  type TowerLogisticsRequestSummary,
+} from "@/server/tower-logistics-service";
+
+export type {
+  DispatchTowerLogisticsResult,
+  TowerLogisticsItemSummary,
+  TowerLogisticsRequestSummary,
+};
 
 export interface LogisticsItemData {
   id?: string;
@@ -85,6 +104,7 @@ export function calculateLogisticsItemTotals(item: LogisticsItemData, projectSiz
 
 // 1. Get all logistics evaluations and projects available
 export const getLogisticsProjects = createServerFn({ method: "GET" }).handler(async () => {
+  await ensureLogisticsRfqRoutingSchema();
   const [evaluations, convProjects, masterSchedules] = await Promise.all([
     db.select().from(dbProjectLogisticsEvaluations).orderBy(desc(dbProjectLogisticsEvaluations.updatedAt)),
     db.select().from(dbConversionProjects),
@@ -147,6 +167,7 @@ export const getLogisticsProjects = createServerFn({ method: "GET" }).handler(as
 export const getLogisticsEvaluationByProject = createServerFn({ method: "POST" })
   .inputValidator((d: { projectCode: string; projectName?: string }) => d)
   .handler(async ({ data }) => {
+    await ensureLogisticsRfqRoutingSchema();
     const { projectCode, projectName } = data;
 
     // Look up exact SAP Project ID (Project_ID) from Master Schedule
@@ -288,9 +309,8 @@ export const getLogisticsEvaluationByProject = createServerFn({ method: "POST" }
 
       await db.insert(dbProjectLogisticsEvaluations).values(newEval);
 
-      // Create supplier rows based on project's assigned tower manufacturers (or fallback if empty)
-      const suppliersToInit = projectSuppliers.length > 0 ? projectSuppliers : DEFAULT_SUPPLIERS;
-      const defaultItems = suppliersToInit.map((s, idx) => ({
+      // Fail-closed: only create rows for actual project manufacturers (no invented defaults)
+      const defaultItems = projectSuppliers.map((s, idx) => ({
         id: crypto.randomUUID(),
         evaluationId: newId,
         supplierName: s,
@@ -312,7 +332,9 @@ export const getLogisticsEvaluationByProject = createServerFn({ method: "POST" }
         sortOrder: idx,
       }));
 
-      await db.insert(dbProjectLogisticsItems).values(defaultItems);
+      if (defaultItems.length > 0) {
+        await db.insert(dbProjectLogisticsItems).values(defaultItems);
+      }
 
       const items = await db
         .select()
@@ -354,15 +376,21 @@ export const getLogisticsEvaluationByProject = createServerFn({ method: "POST" }
       .from(dbProjectLogisticsItems)
       .where(eq(dbProjectLogisticsItems.evaluationId, evaluation.id));
 
-    // Reconcile suppliers if project has specific tower manufacturers assigned via RFQ
+    // Reconcile suppliers without dropping explicitly requested TOWER LOG origins or already-quoted rows
     if (projectSuppliers.length > 0) {
+      const preserveExistingOrigins = Boolean(evaluation.requestSource || evaluation.notifiedAt);
+      const targetSuppliers = mergeLogisticsSupplierNames(
+        items,
+        preserveExistingOrigins ? items.map((it) => it.supplierName) : [],
+        projectSuppliers
+      );
       const existingSuppliers = items.map((it) => it.supplierName.trim().toLowerCase());
       const needsSync =
-        items.length !== projectSuppliers.length ||
-        !projectSuppliers.every((s) => existingSuppliers.includes(s.toLowerCase()));
+        items.length !== targetSuppliers.length ||
+        !targetSuppliers.every((s) => existingSuppliers.includes(s.toLowerCase()));
 
       if (needsSync) {
-        const reconciledRows = projectSuppliers.map((supplierName, idx) => {
+        const reconciledRows = targetSuppliers.map((supplierName, idx) => {
           const match = items.find(
             (it) => it.supplierName.trim().toLowerCase() === supplierName.toLowerCase()
           );
@@ -398,7 +426,9 @@ export const getLogisticsEvaluationByProject = createServerFn({ method: "POST" }
         await db
           .delete(dbProjectLogisticsItems)
           .where(eq(dbProjectLogisticsItems.evaluationId, evaluation.id));
-        await db.insert(dbProjectLogisticsItems).values(reconciledRows);
+        if (reconciledRows.length > 0) {
+          await db.insert(dbProjectLogisticsItems).values(reconciledRows);
+        }
         items = reconciledRows;
       }
     }
@@ -513,15 +543,9 @@ export const saveLogisticsEvaluation = createServerFn({ method: "POST" })
   });
 
 // Official Logistics team distribution list
-export const LOGISTICS_TEAM_RECIPIENTS = [
-  "MTameeris@nordex-online.com",
-  "MMohamed2@nordex-online.com",
-  "FMarasakin@nordex-online.com",
-  "HAretaRodriguez@nordex-online.com",
-  "MNavarcorena@nordex-online.com",
-];
+export const LOGISTICS_TEAM_RECIPIENTS = [...OFFICIAL_LOGISTICS_TEAM_RECIPIENTS];
 
-// 4. Send email notification to logistics team (provisional: GRojas2@nordex-online.com)
+// 4. Send email notification to logistics team
 export const notifyLogisticsTeam = createServerFn({ method: "POST" })
   .inputValidator((d: { 
     projectCode: string; 
@@ -531,6 +555,7 @@ export const notifyLogisticsTeam = createServerFn({ method: "POST" })
     origin?: string;
   }) => d)
   .handler(async ({ data }) => {
+    await ensureLogisticsRfqRoutingSchema();
     // Resolve SAP Project Code (Project_ID) from Master Schedule
     let resolvedProjectCode = data.projectCode;
     let resolvedProjectName = data.projectName;
@@ -624,6 +649,19 @@ export const notifyLogisticsTeam = createServerFn({ method: "POST" })
       if (previewUrl) {
         console.log(`[Logistics Notification] Preview URL: %s`, previewUrl);
       }
+      await db
+        .update(dbProjectLogisticsEvaluations)
+        .set({
+          notifiedAt: new Date().toISOString(),
+          requestSource: "tm_and_logistics",
+          updatedAt: new Date().toISOString(),
+        })
+        .where(
+          or(
+            eq(dbProjectLogisticsEvaluations.projectName, resolvedProjectName),
+            eq(dbProjectLogisticsEvaluations.projectCode, resolvedProjectCode)
+          )
+        );
       return { success: true, previewUrl, targetEmails, targetEmail: targetEmailString };
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
@@ -631,3 +669,31 @@ export const notifyLogisticsTeam = createServerFn({ method: "POST" })
       return { success: false, error: message };
     }
   });
+
+const DispatchTowerLogisticsSchema = z.object({
+  projectCode: z.string().optional(),
+  projectName: z.string().min(1, "Project name is required"),
+  towerModel: z.string().optional(),
+  wtgQty: z.number().positive("WTG quantity must be greater than 0"),
+  originManufacturers: z.array(z.string().min(1)).min(1, "At least one origin manufacturer is required"),
+  requestedBy: z.string().optional(),
+  requestNotes: z.string().max(1000).optional(),
+  requestSource: z.enum(["logistics_only", "tm_and_logistics"]).optional(),
+  origin: z.string().optional(),
+});
+
+// 5. Dispatch standalone TOWER LOG request (without creating or sending TM RFQs)
+export const dispatchTowerLogisticsRequest = createServerFn({ method: "POST" })
+  .inputValidator((d: z.infer<typeof DispatchTowerLogisticsSchema>) =>
+    DispatchTowerLogisticsSchema.parse(d)
+  )
+  .handler(async ({ data }): Promise<DispatchTowerLogisticsResult> => {
+    return await dispatchTowerLogisticsRequestServer(data);
+  });
+
+// 6. List all TOWER LOG evaluations & requests for Conversion visibility
+export const getTowerLogisticsRequests = createServerFn({ method: "GET" }).handler(
+  async (): Promise<TowerLogisticsRequestSummary[]> => {
+    return await listTowerLogisticsRequestsServer();
+  }
+);
