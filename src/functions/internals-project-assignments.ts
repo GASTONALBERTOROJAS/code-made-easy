@@ -158,6 +158,10 @@ export const getInternalsAssignmentCatalog = createServerFn({ method: "GET" }).h
       awardedSow: Number(pl.awardedSow) || 0,
       incoterm: pl.incoterm || null,
       manufacturingSite: pl.manufacturingSite || null,
+      productionTimeWeeks:
+        pl.productionTimeWeeks !== null && pl.productionTimeWeeks !== undefined
+          ? Number(pl.productionTimeWeeks)
+          : null,
       items: itemsByPricelist.get(pl.id) || [],
     }));
 

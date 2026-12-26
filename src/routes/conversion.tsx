@@ -42,7 +42,7 @@ import { getConversionProjects } from "@/functions/conversion-projects";
 import { getSteelContracts, getAllocationRules as getSteelAllocationRules } from "@/functions/steel-contracts";
 import { getFlangesContracts } from "@/functions/flanges-contracts";
 import { getInternalsContracts, getInternalsAllocationRules } from "@/functions/internals-contracts";
-import { getInternalsPricelists } from "@/functions/internals-pricelists";
+import { getInternalsAssignmentCatalog } from "@/functions/internals-project-assignments";
 import { getInternalsLogisticsContracts } from "@/functions/internals-logistics";
 import { getComponentCatalog } from "@/functions/internals-catalog";
 import { Tier2LeadTimePanel } from "@/components/conversion/Tier2LeadTimePanel";
@@ -530,8 +530,8 @@ export const Route = createFileRoute("/conversion")({
       internalsAllocationRulesDB,
       dbCapacities,
       catalogRes,
-      internalsPricelistsRes,
-      internalsLogisticsDB,
+      internalsAssignmentCatalogRes,
+      internalsLogisticsFallbackDB,
     ] = await Promise.all([
       getConversionManufacturers().catch(() => []),
       getConversionProjects().catch(() => []),
@@ -544,13 +544,17 @@ export const Route = createFileRoute("/conversion")({
       getInternalsAllocationRules().catch(() => []),
       getConversionCapacities().catch(() => []),
       getComponentCatalog().catch(() => ({ success: false, catalog: [] })),
-      getInternalsPricelists().catch(() => ({ pricelists: [], categories: [] })),
+      getInternalsAssignmentCatalog().catch(() => null),
       getInternalsLogisticsContracts().catch(() => []),
     ]);
     const flangesContractsDB = (allFlangesContracts || []).filter((c: any) => c.componentType !== "door_frames" && c.componentType !== "doorframes");
     const doorFramesContractsDB = (allFlangesContracts || []).filter((c: any) => c.componentType === "door_frames" || c.componentType === "doorframes");
     const internalsCatalog = (catalogRes && catalogRes.success && catalogRes.catalog) ? catalogRes.catalog : [];
-    const internalsPricelistsDB = internalsPricelistsRes?.pricelists || [];
+    const internalsPricelistsDB = internalsAssignmentCatalogRes?.pricelists || [];
+    const internalsLogisticsDB =
+      internalsAssignmentCatalogRes?.logisticsAgreements && internalsAssignmentCatalogRes.logisticsAgreements.length > 0
+        ? internalsAssignmentCatalogRes.logisticsAgreements
+        : internalsLogisticsFallbackDB;
     return {
       dbManufacturers,
       allProjects,

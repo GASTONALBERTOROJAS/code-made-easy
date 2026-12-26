@@ -86,6 +86,7 @@ export interface CatalogPricelistOption {
   awardedSow: number;
   incoterm: string | null;
   manufacturingSite: string | null;
+  productionTimeWeeks?: number | null;
   items: CatalogPricelistItemSummary[];
 }
 
@@ -1202,7 +1203,7 @@ export function resolveFireSystemMaterialCostForTower(
   if (selection === "none") {
     return { found: true, materialCostPerSet: 0, breakdown: [] };
   }
-  if (!pricelist || !towerModel) {
+  if (!pricelist || !Array.isArray(pricelist.items) || !towerModel) {
     return {
       found: false,
       materialCostPerSet: 0,
@@ -1265,7 +1266,7 @@ export function resolveTowerLightingMaterialCostForTower(
   missingReason?: string;
 } {
   const tier = resolveLightingVolumeTier(options.towerQty);
-  if (!pricelist || !towerModel) {
+  if (!pricelist || !Array.isArray(pricelist.items) || !towerModel) {
     return {
       found: false,
       materialCostPerSet: 0,

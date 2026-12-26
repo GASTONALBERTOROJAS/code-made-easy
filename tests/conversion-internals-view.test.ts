@@ -358,4 +358,44 @@ describe("Conversion RFQ Tower Internals Breakdown", () => {
     assert.equal(cifPortOnly.nordexLogisticsCostEur, 1200);
     assert.equal(cifPortOnly.nordexLogisticsIncoterm, "CIF");
   });
+
+  it("handles header-only pricelists missing .items without throwing when resolving Tower Lighting or Fire Detection", () => {
+    const headerOnlyLighting = {
+      id: "pl-lighting-header-only",
+      supplierId: "sup-w",
+      supplierName: "Wieland",
+      supplierCountry: "Germany",
+      category: "Tower Lighting",
+      year: 2027,
+      round: "Round 1",
+      currency: "EUR",
+      status: "active",
+      isAwarded: true,
+      awardedSow: 100,
+      incoterm: "DAP",
+      manufacturingSite: "Germany",
+    } as unknown as CatalogPricelistOption;
+
+    const headerOnlyFire = {
+      ...headerOnlyLighting,
+      id: "pl-fire-header-only",
+      supplierName: "Lapp",
+      category: "Fire Detection System",
+    } as unknown as CatalogPricelistOption;
+
+    const rows = resolveTowerInternalsForRfq({
+      towerModel: "Tower N175/6.X IECS TCS179B-01 TiN 50HZ NCV",
+      towerQty: 2,
+      towerManufacturer: "KGW",
+      towerManufacturerCountry: "Germany",
+      projectCountry: "Germany",
+      pricelists: [headerOnlyLighting, headerOnlyFire],
+      logisticsAgreements: [],
+    });
+
+    assert.equal(rows.length, 12);
+    const lightingRow = rows.find((r) => r.component === "Tower Lighting");
+    assert.ok(lightingRow);
+    assert.equal(lightingRow.baselinePrice, 0);
+  });
 });
