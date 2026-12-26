@@ -421,7 +421,8 @@ export async function generateQuotationPdf(
       logisticUnit: string,
       rows: QuotationPdfContractRow[],
       zeroLogisticOnDap: boolean,
-      extraBanner?: () => void
+      extraBanner?: () => void,
+      hideQuantityColumn: boolean = false
     ): number => {
       const spotCount = rows.filter((r) => r.isSpot).length;
       drawSectionHeader(
@@ -437,23 +438,40 @@ export async function generateQuotationPdf(
         return 0;
       }
 
-      const columns = [
-        { label: "Component", w: 88, align: "left" as const },
-        { label: "Contract", w: 72, align: "center" as const },
-        { label: "Baseline", w: 62, align: "right" as const },
-        { label: "Surch.", w: 46, align: "right" as const },
-        { label: "Inc.", w: 34, align: "center" as const },
-        { label: "Port of Entry", w: 68, align: "left" as const },
-        { label: "FX", w: 36, align: "right" as const },
-        { label: `Log. ${logisticUnit}`, w: 54, align: "right" as const },
-        { label: "Deliv.", w: 36, align: "center" as const },
-        { label: "Hdl%", w: 34, align: "right" as const },
-        { label: "AD%", w: 34, align: "right" as const },
-        { label: "Tar%", w: 34, align: "right" as const },
-        { label: `Qty (${unitLabel})`, w: 50, align: "right" as const },
-        { label: "Total Each", w: 62, align: "right" as const },
-        { label: "Row Total €", w: 67.89, align: "right" as const },
-      ];
+      const columns = hideQuantityColumn
+        ? [
+            { label: "Component", w: 108, align: "left" as const },
+            { label: "Contract", w: 87, align: "center" as const },
+            { label: "Baseline", w: 62, align: "right" as const },
+            { label: "Surch.", w: 46, align: "right" as const },
+            { label: "Inc.", w: 34, align: "center" as const },
+            { label: "Port of Entry", w: 83, align: "left" as const },
+            { label: "FX", w: 36, align: "right" as const },
+            { label: `Log. ${logisticUnit}`, w: 54, align: "right" as const },
+            { label: "Deliv.", w: 36, align: "center" as const },
+            { label: "Hdl%", w: 34, align: "right" as const },
+            { label: "AD%", w: 34, align: "right" as const },
+            { label: "Tar%", w: 34, align: "right" as const },
+            { label: "Total Each", w: 62, align: "right" as const },
+            { label: "Row Total €", w: 67.89, align: "right" as const },
+          ]
+        : [
+            { label: "Component", w: 88, align: "left" as const },
+            { label: "Contract", w: 72, align: "center" as const },
+            { label: "Baseline", w: 62, align: "right" as const },
+            { label: "Surch.", w: 46, align: "right" as const },
+            { label: "Inc.", w: 34, align: "center" as const },
+            { label: "Port of Entry", w: 68, align: "left" as const },
+            { label: "FX", w: 36, align: "right" as const },
+            { label: `Log. ${logisticUnit}`, w: 54, align: "right" as const },
+            { label: "Deliv.", w: 36, align: "center" as const },
+            { label: "Hdl%", w: 34, align: "right" as const },
+            { label: "AD%", w: 34, align: "right" as const },
+            { label: "Tar%", w: 34, align: "right" as const },
+            { label: `Qty (${unitLabel})`, w: 50, align: "right" as const },
+            { label: "Total Each", w: 62, align: "right" as const },
+            { label: "Row Total €", w: 67.89, align: "right" as const },
+          ];
 
         const drawHeaderRow = () => {
         const y = doc.y;
@@ -505,18 +523,19 @@ export async function generateQuotationPdf(
           row.handlingFeePct !== null ? `${fmtNum(row.handlingFeePct, 1)}%` : "—",
           row.antiDumpingPct !== null ? `${fmtNum(row.antiDumpingPct, 1)}%` : "—",
           row.tariffPct !== null ? `${fmtNum(row.tariffPct, 1)}%` : "—",
-          fmtNum(row.quantity, unitLabel === "Tn" ? 0 : 1),
+          ...(hideQuantityColumn ? [] : [fmtNum(row.quantity, unitLabel === "Tn" ? 0 : 1)]),
           fmtMoney(totalEachEur, "EUR"),
           fmtMoney(totalRowEur, "EUR"),
         ];
 
         let x = margin;
+        const totalColStartIdx = columns.length - 2;
         cells.forEach((val, ci) => {
           const col = columns[ci];
           const isSpotCell = isSpot && ci === 1;
           doc
-            .fillColor(isSpotCell ? AMBER_TEXT : ci >= 13 ? NORDEX_BLUE : TEXT_DARK)
-            .font(isSpotCell || ci >= 13 ? "Helvetica-Bold" : "Helvetica")
+            .fillColor(isSpotCell ? AMBER_TEXT : ci >= totalColStartIdx ? NORDEX_BLUE : TEXT_DARK)
+            .font(isSpotCell || ci >= totalColStartIdx ? "Helvetica-Bold" : "Helvetica")
             .fontSize(7.1);
           drawSingleLine(val, x + 3, y + 5, { width: col.w - 6, align: col.align });
           x += col.w;
@@ -539,7 +558,9 @@ export async function generateQuotationPdf(
       doc.fillColor(NORDEX_BLUE).font("Helvetica-Bold").fontSize(7.5);
       drawSingleLine("TOTAL / WEIGHTED DAP", margin + 4, fy + 6, { width: 200 });
       drawSingleLine(
-        `Total Qty: ${fmtNum(totalQty, unitLabel === "Tn" ? 0 : 1)} ${unitLabel}   |   Weighted DAP: ${fmtMoney(weightedDap, "EUR")}   |   Total Section: ${fmtMoney(totalLanded, "EUR")}`,
+        hideQuantityColumn
+          ? `Weighted DAP: ${fmtMoney(weightedDap, "EUR")}   |   Total Section: ${fmtMoney(totalLanded, "EUR")}`
+          : `Total Qty: ${fmtNum(totalQty, unitLabel === "Tn" ? 0 : 1)} ${unitLabel}   |   Weighted DAP: ${fmtMoney(weightedDap, "EUR")}   |   Total Section: ${fmtMoney(totalLanded, "EUR")}`,
         margin + 210,
         fy + 6,
         { width: contentW - 216, align: "right" }
@@ -586,6 +607,8 @@ export async function generateQuotationPdf(
       "Sets",
       "€/Set",
       input.flangesContracts,
+      true,
+      undefined,
       true
     );
 
@@ -595,7 +618,9 @@ export async function generateQuotationPdf(
       "Units",
       "€/Unit",
       input.doorFramesContracts,
-      false
+      false,
+      undefined,
+      true
     );
 
     if (input.doorFrameDirectives) {
@@ -629,7 +654,7 @@ export async function generateQuotationPdf(
     if (input.internalsContracts && input.internalsContracts.length > 0) {
       drawSectionHeader("4. TOWER INTERNALS", `(${input.internalsContracts.length} components)`);
       const intCols = [
-        { label: "Component & Sub-Specifications", w: 196, align: "left" as const },
+        { label: "Component & Sub-Specifications", w: 214, align: "left" as const },
         { label: "Contract", w: 96, align: "left" as const },
         { label: "Baseline", w: 68, align: "right" as const },
         { label: "Inc.", w: 38, align: "center" as const },
@@ -639,9 +664,8 @@ export async function generateQuotationPdf(
         { label: "Hdl%", w: 38, align: "right" as const },
         { label: "AD%", w: 36, align: "right" as const },
         { label: "Tar%", w: 36, align: "right" as const },
-        { label: "Qty", w: 36, align: "right" as const },
-        { label: "Total Each", w: 47, align: "right" as const },
-        { label: "Row Total €", w: 48.89, align: "right" as const },
+        { label: "Total Each", w: 56, align: "right" as const },
+        { label: "Row Total €", w: 57.89, align: "right" as const },
       ];
 
       const drawIntHeader = () => {
@@ -698,27 +722,26 @@ export async function generateQuotationPdf(
         }
 
         const otherCells = row.notRequired
-          ? ["Not required", "—", "—", "—", "—", "—", "—", "—", "—", "0", "—", "—"]
+          ? ["Not required", "—", "—", "—", "—", "—", "—", "—", "—", "—", "—"]
           : [
               row.contract || "—",
               fmtMoney(row.baselinePrice, row.currency),
               row.contractIncoterm || "—",
-          fmtNum(row.exchangeRate, 3),
-          fmtMoney(row.logisticCost, "EUR"),
-          row.deliveryIncoterm || "—",
-          `${fmtNum(row.handlingFeePct, 1)}%`,
-          `${fmtNum(row.antiDumpingPct, 1)}%`,
-          `${fmtNum(row.tariffPct, 1)}%`,
-          fmtNum(row.quantity, 0),
-          fmtMoney(totalEachEur, "EUR"),
-          fmtMoney(totalRowEur, "EUR"),
-        ];
+              fmtNum(row.exchangeRate, 3),
+              fmtMoney(row.logisticCost, "EUR"),
+              row.deliveryIncoterm || "—",
+              `${fmtNum(row.handlingFeePct, 1)}%`,
+              `${fmtNum(row.antiDumpingPct, 1)}%`,
+              `${fmtNum(row.tariffPct, 1)}%`,
+              fmtMoney(totalEachEur, "EUR"),
+              fmtMoney(totalRowEur, "EUR"),
+            ];
 
         let x = margin + intCols[0].w;
         const textY = subText ? y + 9 : y + 5;
         otherCells.forEach((val, ci) => {
           const col = intCols[ci + 1];
-          const isTotalCol = ci >= 10;
+          const isTotalCol = ci >= 9;
           doc
             .fillColor(isTotalCol ? NORDEX_BLUE : TEXT_DARK)
             .font(isTotalCol ? "Helvetica-Bold" : "Helvetica")

@@ -420,6 +420,7 @@ interface CommodityProcurementMatrixProps {
   allowCpt?: boolean;
   editableExchangeRate?: boolean;
   zeroLogisticOnDap?: boolean;
+  hideQuantityColumn?: boolean;
   surchargeBreakdownByContract?: Record<string, SurchargeBreakdownItem[]>;
   rows: MatrixRowData[];
   onUpdateRow: (id: string, field: keyof MatrixRowData, value: string | number) => void;
@@ -436,6 +437,7 @@ function CommodityProcurementMatrix({
   allowCpt = false,
   editableExchangeRate = false,
   zeroLogisticOnDap = false,
+  hideQuantityColumn = false,
   surchargeBreakdownByContract,
   rows,
   onUpdateRow,
@@ -527,12 +529,18 @@ function CommodityProcurementMatrix({
               <th className="py-3 px-2 text-right whitespace-nowrap !text-white border-r border-white/20">
                 Anti Dumping %
               </th>
-              <th className="py-3 px-2 text-right whitespace-nowrap !text-white border-r border-white/20">
+              <th
+                className={`py-3 px-2 text-right whitespace-nowrap !text-white ${
+                  hideQuantityColumn ? "border-r-2 border-white/40" : "border-r border-white/20"
+                }`}
+              >
                 Tariff %
               </th>
-              <th className="py-3 px-2.5 text-center whitespace-nowrap !text-white border-r-2 border-white/40">
-                Quantity {unitLabel}
-              </th>
+              {!hideQuantityColumn && (
+                <th className="py-3 px-2.5 text-center whitespace-nowrap !text-white border-r-2 border-white/40">
+                  Quantity {unitLabel}
+                </th>
+              )}
 
               {/* Results 2 columns */}
               <th className="py-3 px-3 text-right font-bold !text-white whitespace-nowrap border-r border-white/20">
@@ -548,7 +556,7 @@ function CommodityProcurementMatrix({
             {totals.calculatedRows.length === 0 && (
               <tr>
                 <td
-                  colSpan={onDeleteRow ? 16 : 15}
+                  colSpan={(hideQuantityColumn ? 14 : 15) + (onDeleteRow ? 1 : 0)}
                   className="py-6 px-4 text-center text-xs text-muted-foreground bg-slate-50/40 dark:bg-slate-900/30 border-b border-slate-300 dark:border-slate-700"
                 >
                   No active Nordex contract assigned. Use <strong className="text-foreground">+ Add SPOT Contract</strong> above if applicable.
@@ -853,7 +861,13 @@ function CommodityProcurementMatrix({
                     </td>
 
                     {/* 12. Tariff % (Editable) */}
-                    <td className="py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
+                    <td
+                      className={`py-2 px-2 border-b bg-white dark:bg-slate-950 ${
+                        hideQuantityColumn
+                          ? "border-r-2 border-slate-400 dark:border-slate-600"
+                          : "border-r border-slate-300 dark:border-slate-700"
+                      }`}
+                    >
                       <div className="relative flex items-center justify-end">
                         <Input
                           type="number"
@@ -871,20 +885,22 @@ function CommodityProcurementMatrix({
                       </div>
                     </td>
 
-                    {/* 13. Quantity (Editable) */}
-                    <td className="py-2 px-2 text-center border-r-2 border-b border-slate-400 dark:border-slate-600 bg-white dark:bg-slate-950">
-                      <Input
-                        type="number"
-                        step={unitLabel === "Tn" ? "1" : "0.1"}
-                        min={0}
-                        value={row.quantity !== undefined && row.quantity !== null ? row.quantity : ""}
-                        onKeyDown={(e) => {
-                          if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
-                        }}
-                        onChange={(e) => handleNumericChange("quantity", e.target.value)}
-                        className="h-8 px-2 text-xs font-mono font-bold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-center w-20 mx-auto rounded shadow-2xs"
-                      />
-                    </td>
+                    {/* 13. Quantity (Editable — shown for Steel Tn, hidden for fixed 1-set/1-unit sections) */}
+                    {!hideQuantityColumn && (
+                      <td className="py-2 px-2 text-center border-r-2 border-b border-slate-400 dark:border-slate-600 bg-white dark:bg-slate-950">
+                        <Input
+                          type="number"
+                          step={unitLabel === "Tn" ? "1" : "0.1"}
+                          min={0}
+                          value={row.quantity !== undefined && row.quantity !== null ? row.quantity : ""}
+                          onKeyDown={(e) => {
+                            if (e.key === "-" || e.key === "e" || e.key === "E") e.preventDefault();
+                          }}
+                          onChange={(e) => handleNumericChange("quantity", e.target.value)}
+                          className="h-8 px-2 text-xs font-mono font-bold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-center w-20 mx-auto rounded shadow-2xs"
+                        />
+                      </td>
+                    )}
 
                     {/* 14. Total Each */}
                     <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums text-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/40 dark:bg-slate-900/40">
@@ -921,7 +937,7 @@ function CommodityProcurementMatrix({
                   {isSurchargeExpanded && !isSpotRow && (
                     <tr className="bg-blue-50/35 dark:bg-slate-900/70">
                       <td
-                        colSpan={onDeleteRow ? 16 : 15}
+                        colSpan={(hideQuantityColumn ? 14 : 15) + (onDeleteRow ? 1 : 0)}
                         className="py-3 px-4 border-b border-slate-300 dark:border-slate-700"
                       >
                         <div className="max-w-xl rounded-lg border border-[#0D3A6B]/20 bg-card p-3 shadow-2xs space-y-2">
@@ -999,13 +1015,21 @@ function CommodityProcurementMatrix({
               <td className="py-2.5 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
               <td className="py-2.5 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
               <td className="py-2.5 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
-              <td className="py-2.5 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
+              <td
+                className={`py-2.5 px-2 border-b bg-white dark:bg-slate-950 ${
+                  hideQuantityColumn
+                    ? "border-r-2 border-slate-400 dark:border-slate-600"
+                    : "border-r border-slate-300 dark:border-slate-700"
+                }`}
+              />
 
-              {/* Column 13: Quantity Total (per 1 Tower) */}
-              <td className="py-2.5 px-2 text-center font-mono font-bold text-xs tabular-nums border-r-2 border-b border-slate-400 dark:border-slate-600 bg-white dark:bg-slate-950 text-foreground">
-                <div>{totals.totalQty.toLocaleString()} {unitLabel}</div>
-                <div className="text-[9.5px] font-normal text-muted-foreground">/ 1 tower</div>
-              </td>
+              {/* Column 13: Quantity Total (per 1 Tower — Steel Tn only) */}
+              {!hideQuantityColumn && (
+                <td className="py-2.5 px-2 text-center font-mono font-bold text-xs tabular-nums border-r-2 border-b border-slate-400 dark:border-slate-600 bg-white dark:bg-slate-950 text-foreground">
+                  <div>{totals.totalQty.toLocaleString()} {unitLabel}</div>
+                  <div className="text-[9.5px] font-normal text-muted-foreground">/ 1 tower</div>
+                </td>
+              )}
 
               {/* Column 14: Total / 1 Tower */}
               <td className="py-2.5 px-3 text-right font-mono font-bold text-xs tabular-nums border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/40 dark:bg-slate-900/40 text-foreground whitespace-nowrap">
@@ -2069,7 +2093,8 @@ function PortalQuotePage() {
 
   const addMatrixRow = (
     setter: React.Dispatch<React.SetStateAction<MatrixRowData[]>>,
-    defaultCurrency: string = "EUR"
+    defaultCurrency: string = "EUR",
+    defaultQuantity: EditableNum = ""
   ) => {
     setIsDirty(true);
     setter((prev) => [
@@ -2090,7 +2115,7 @@ function PortalQuotePage() {
         handlingFeePct: "",
         antiDumpingPct: "",
         tariffPct: "",
-        quantity: "",
+        quantity: defaultQuantity,
       },
     ]);
   };
@@ -4038,6 +4063,7 @@ function PortalQuotePage() {
                   totalTowers={activeModelQty}
                   zeroLogisticOnDap
                   editableExchangeRate
+                  hideQuantityColumn
                   rows={flangesMatrix}
                   onUpdateRow={(id, field, val) => {
                     if (
@@ -4060,7 +4086,7 @@ function PortalQuotePage() {
                     }
                     updateMatrixRow(setFlangesMatrix, id, field, val);
                   }}
-                  onAddRow={() => addMatrixRow(setFlangesMatrix, "EUR")}
+                  onAddRow={() => addMatrixRow(setFlangesMatrix, "EUR", 1)}
                   onDeleteRow={(id) => deleteMatrixRow(setFlangesMatrix, id)}
                 />
               </div>
@@ -4093,9 +4119,10 @@ function PortalQuotePage() {
                   logisticUnitLabel="€/Unit"
                   targetQuantity={1}
                   totalTowers={activeModelQty}
+                  hideQuantityColumn
                   rows={doorFramesMatrix}
                   onUpdateRow={(id, field, val) => updateMatrixRow(setDoorFramesMatrix, id, field, val)}
-                  onAddRow={() => addMatrixRow(setDoorFramesMatrix, "EUR")}
+                  onAddRow={() => addMatrixRow(setDoorFramesMatrix, "EUR", 1)}
                   onDeleteRow={(id) => deleteMatrixRow(setDoorFramesMatrix, id)}
                 />
               </div>
@@ -4162,11 +4189,8 @@ function PortalQuotePage() {
                           <th className="py-3 px-2 text-right whitespace-nowrap !text-white border-r border-white/20">
                             Anti Dumping %
                           </th>
-                          <th className="py-3 px-2 text-right whitespace-nowrap !text-white border-r border-white/20">
+                          <th className="py-3 px-2 text-right whitespace-nowrap !text-white border-r-2 border-white/40">
                             Tariff %
-                          </th>
-                          <th className="py-3 px-2.5 text-center whitespace-nowrap !text-white border-r-2 border-white/40">
-                            Qty / Tower
                           </th>
 
                           {/* Results 2 columns */}
@@ -4215,7 +4239,7 @@ function PortalQuotePage() {
                                   —
                                 </td>
                                 <td
-                                  colSpan={12}
+                                  colSpan={11}
                                   className="py-2.5 px-3 text-xs italic text-muted-foreground border-r border-b border-slate-300 dark:border-slate-700"
                                 >
                                   Not required for TCS hybrid tower (RFQ covers steel upper section only)
@@ -4501,7 +4525,7 @@ function PortalQuotePage() {
                                 </td>
 
                                 {/* 10. Tariff % (Editable) */}
-                                <td className="py-2 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 align-top">
+                                <td className="py-2 px-2 border-r-2 border-b border-slate-400 dark:border-slate-600 bg-white dark:bg-slate-950 align-top">
                                   <div className="relative flex items-center justify-end">
                                     <Input
                                       type="number"
@@ -4519,23 +4543,7 @@ function PortalQuotePage() {
                                   </div>
                                 </td>
 
-                                {/* 11. Quantity per Tower (Locked at 1 WTG) */}
-                                <td
-                                  className="py-2 px-2 text-center border-r-2 border-b border-slate-400 dark:border-slate-600 bg-slate-50/70 dark:bg-slate-900/50 align-top"
-                                  title="Single-tower scope (1 set per WTG — automatically multiplied by project tower quantity)"
-                                >
-                                  <Input
-                                    type="number"
-                                    step="1"
-                                    min={0}
-                                    disabled
-                                    readOnly
-                                    value={row.quantity !== undefined && row.quantity !== null ? row.quantity : 1}
-                                    className="h-8 px-2 text-xs font-mono font-bold bg-slate-100 dark:bg-slate-800/70 text-muted-foreground border-slate-300 dark:border-slate-700 text-center w-16 mx-auto rounded shadow-2xs cursor-not-allowed opacity-80"
-                                  />
-                                </td>
-
-                                {/* 12. Total Each */}
+                                {/* 11. Total Each */}
                                 <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums text-foreground whitespace-nowrap border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/40 dark:bg-slate-900/40 align-top">
                                   € {row.calc.totalEachEur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </td>
@@ -4587,10 +4595,7 @@ function PortalQuotePage() {
                           <td className="py-2.5 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
                           <td className="py-2.5 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
                           <td className="py-2.5 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
-                          <td className="py-2.5 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
-                          <td className="py-2.5 px-2 text-center font-mono font-bold text-xs tabular-nums border-r-2 border-b border-slate-400 dark:border-slate-600 bg-white dark:bg-slate-950 text-foreground">
-                            {internalsMatrixSummary.totalQty.toLocaleString()} items / WTG
-                          </td>
+                          <td className="py-2.5 px-2 border-r-2 border-b border-slate-400 dark:border-slate-600 bg-white dark:bg-slate-950" />
                           <td className="py-2.5 px-3 text-center font-mono font-normal text-xs tabular-nums border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/40 dark:bg-slate-900/40 text-muted-foreground">
                             —
                           </td>
@@ -4606,11 +4611,8 @@ function PortalQuotePage() {
                         {/* Row 2: Auto-Scaled Model / Project Total */}
                         {activeModelQty > 1 && (
                           <tr className="bg-blue-50/40 dark:bg-blue-950/30">
-                            <td colSpan={11} className="py-2 px-3 text-right text-[11px] font-bold uppercase tracking-wider text-[#0D3A6B] dark:text-blue-300 border-r border-slate-300 dark:border-slate-700">
+                            <td colSpan={11} className="py-2 px-3 text-right text-[11px] font-bold uppercase tracking-wider text-[#0D3A6B] dark:text-blue-300 border-r-2 border-slate-400 dark:border-slate-600">
                               Auto-Scaled {isMultiModel ? `${activeModelSpec.shortLabel} ` : "Project "}Total ({activeModelQty} Towers)
-                            </td>
-                            <td className="py-2 px-2 text-center font-mono font-bold text-xs tabular-nums border-r-2 border-slate-400 dark:border-slate-600 text-[#0D3A6B] dark:text-blue-300">
-                              {(internalsMatrixSummary.totalQty * activeModelQty).toLocaleString()} total
                             </td>
                             <td className="py-2 px-3 text-center font-mono text-xs text-muted-foreground border-r border-slate-300 dark:border-slate-700">
                               × {activeModelQty}
