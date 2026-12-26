@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { Search, MapPin, Building2, Wrench, CircleOff, GitMerge, Clock, FileText, Compass, ShieldCheck, PaintBucket, Lock, Layers, CheckCircle2, AlertTriangle, Snowflake, Info, Zap, User, ChevronDown, Check, RotateCcw, Filter, Globe, Hash, Calendar, ChevronsUpDown, X, ArrowUpDown, Truck, ExternalLink } from "lucide-react";
+import { Search, MapPin, Building2, Wrench, CircleOff, GitMerge, Clock, FileText, Compass, ShieldCheck, PaintBucket, Lock, Layers, CheckCircle2, AlertTriangle, Snowflake, Info, Zap, User, ChevronDown, Check, RotateCcw, Filter, Globe, Hash, Calendar, ChevronsUpDown, X, ArrowUpDown, Truck, ExternalLink, Bell } from "lucide-react";
 import { getConversionProjects, overrideProjectGsm, resetProjectGsmOverride } from "@/functions/conversion-projects";
 import {
   CAPA_OI_LEAD_TIME_DAYS,
@@ -27,7 +27,8 @@ import {
   formatDrawingEntryLabel,
   type RfqDrawingModelSnapshot,
 } from "@/lib/rfq-snapshots";
-import { REAL_USERS, type UserProfile } from "@/lib/role";
+import { REAL_USERS, useRole, type UserProfile } from "@/lib/role";
+import { WeeklyEscalationDialog } from "@/components/conversion/weekly-escalation-dialog";
 import { toast } from "sonner";
 import {
   DropdownMenu,
@@ -252,6 +253,8 @@ function SearchableFilterSelect({
 
 function ConversionProjectsPage() {
   const { t } = useI18n();
+  const { currentUser } = useRole();
+  const [isWeeklyEscalationOpen, setIsWeeklyEscalationOpen] = useState(false);
   const loaderData = Route.useLoaderData() as any;
   const { projects, manufacturers, capacities, rules, rfqs, logisticsRequests = [] } = loaderData;
   
@@ -543,7 +546,21 @@ function ConversionProjectsPage() {
   }, [projectsWithUrgency, lifecycleFilter, projectNameFilter, pspFilter, countryFilter, towerModelFilter, gsmFilter, weeksLeftFilter, steelSupplierFilter, sortMode]);
 
   return (
-    <PageShell title={t("conversion.projects.title")}>
+    <PageShell
+      title={t("conversion.projects.title")}
+      actions={
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => setIsWeeklyEscalationOpen(true)}
+          className="h-8 px-3 text-xs border-[#0D3A6B]/40 text-[#0D3A6B] dark:text-blue-300 hover:bg-[#0D3A6B]/10 gap-1.5 font-medium"
+        >
+          <Bell className="h-3.5 w-3.5" />
+          <span>Weekly Escalation</span>
+        </Button>
+      }
+    >
       <div className="space-y-4">
         {/* Filters Toolbar */}
         <div className="p-3.5 bg-card border rounded-lg shadow-xs space-y-3">
@@ -2244,6 +2261,11 @@ function ConversionProjectsPage() {
             )}
           </SheetContent>
         </Sheet>
+        <WeeklyEscalationDialog
+          open={isWeeklyEscalationOpen}
+          onOpenChange={setIsWeeklyEscalationOpen}
+          triggeredByName={currentUser?.name || currentUser?.email || "Conversion User"}
+        />
       </div>
     </PageShell>
   );

@@ -1640,5 +1640,34 @@ export const dbSteelVolumeCras = schema03Entrega.table("db_steel_volume_cras", {
   notes: text("notes"),
 });
 
+// Weekly Direct Buy & TOWER LOG Assignment Escalations (100% in-app reminders + >2w GSM/Director escalation)
+export const dbAssignmentEscalationRuns = schema03Entrega.table("db_assignment_escalation_runs", {
+  id: text("id").primaryKey(),
+  weekKey: text("week_key").notNull(),
+  triggerMode: text("trigger_mode").notNull().default("automatic"), // 'automatic' | 'manual'
+  triggeredBy: text("triggered_by").notNull(),
+  projectsEvaluated: integer("projects_evaluated").notNull().default(0),
+  pendingProjectsCount: integer("pending_projects_count").notNull().default(0),
+  escalatedProjectsCount: integer("escalated_projects_count").notNull().default(0),
+  pendingByModule: jsonb("pending_by_module").$type<Record<string, number>>().notNull().default({}),
+  notifiedUsersCount: integer("notified_users_count").notNull().default(0),
+  escalatedUsersCount: integer("escalated_users_count").notNull().default(0),
+  summaryPayload: jsonb("summary_payload").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { mode: "string" }).defaultNow().notNull(),
+});
+
+export const dbAssignmentEscalationTracker = schema03Entrega.table("db_assignment_escalation_tracker", {
+  id: text("id").primaryKey(),
+  projectKey: text("project_key").notNull(),
+  projectName: text("project_name").notNull(),
+  moduleType: text("module_type").notNull(), // 'steel' | 'flanges' | 'internals' | 'logistics'
+  firstDetectedAt: timestamp("first_detected_at", { mode: "string" }).defaultNow().notNull(),
+  lastRemindedAt: timestamp("last_reminded_at", { mode: "string" }),
+  reminderCount: integer("reminder_count").notNull().default(0),
+  escalatedAt: timestamp("escalated_at", { mode: "string" }),
+  resolvedAt: timestamp("resolved_at", { mode: "string" }),
+  updatedAt: timestamp("updated_at", { mode: "string" }).defaultNow().notNull(),
+});
+
 
 

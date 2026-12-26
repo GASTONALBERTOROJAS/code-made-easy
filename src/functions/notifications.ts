@@ -3,6 +3,7 @@ import { db } from "../db";
 import { dbUserNotifications } from "../db/migrations/schema";
 import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
+import { triggerWeeklyEscalationCheckIfDue } from "@/server/assignment-escalation-service";
 
 export interface UserNotificationItem {
   id: string;
@@ -24,6 +25,7 @@ const getUserNotifsSchema = z.object({
 export const getUserNotifications = createServerFn({ method: "GET" })
   .inputValidator((d: { userId: string }) => getUserNotifsSchema.parse(d))
   .handler(async ({ data }): Promise<UserNotificationItem[]> => {
+    triggerWeeklyEscalationCheckIfDue();
     const rows = await db
       .select()
       .from(dbUserNotifications)

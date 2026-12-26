@@ -57,6 +57,11 @@ export function NotificationCenter({ isOpen, onClose }: { isOpen: boolean; onClo
       setActiveTab("price_requests");
       return;
     }
+    if ((type === "weekly_reminder" || type === "escalation_2w") && projectKey?.startsWith("/")) {
+      onClose();
+      void navigate({ to: projectKey as "/" });
+      return;
+    }
     onClose();
     if (projectKey) {
       void navigate({

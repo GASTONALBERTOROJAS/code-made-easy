@@ -29,6 +29,10 @@ import {
   isPriceRequestNotificationContent,
   stripPriceRequestNotificationPrefix,
 } from "@/lib/direct-buy-price-alerts";
+import {
+  ESCALATION_2W_PREFIX,
+  WEEKLY_REMINDER_PREFIX,
+} from "@/lib/assignment-escalation";
 
 interface NotificationsContextType {
   notifications: Notification[];
@@ -115,6 +119,37 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
             context: [
               `Project: ${r.projectName} · Ref: ${r.projectKey}`,
               `Requested by: ${r.authorName} (${r.authorRole})`,
+            ],
+            relatedProjectId: r.projectKey,
+            isRead: r.isRead,
+            timestamp: r.createdAt || new Date().toISOString(),
+          };
+        }
+        const trimmedContent = (r.commentContent || "").trim();
+        if (trimmedContent.startsWith(ESCALATION_2W_PREFIX)) {
+          return {
+            id: r.id,
+            type: "escalation_2w",
+            severity: "CRITICAL",
+            message: trimmedContent.slice(ESCALATION_2W_PREFIX.length).trim(),
+            context: [
+              `Scope: ${r.projectName}`,
+              `Triggered by: ${r.authorName}`,
+            ],
+            relatedProjectId: r.projectKey,
+            isRead: r.isRead,
+            timestamp: r.createdAt || new Date().toISOString(),
+          };
+        }
+        if (trimmedContent.startsWith(WEEKLY_REMINDER_PREFIX)) {
+          return {
+            id: r.id,
+            type: "weekly_reminder",
+            severity: "HIGH",
+            message: trimmedContent.slice(WEEKLY_REMINDER_PREFIX.length).trim(),
+            context: [
+              `Module: ${r.projectName}`,
+              `Triggered by: ${r.authorName}`,
             ],
             relatedProjectId: r.projectKey,
             isRead: r.isRead,
