@@ -23,6 +23,7 @@ import {
   MIN_QUOTE_VALIDITY_DAYS,
   parseQuoteValidityDays,
 } from "@/lib/quote-validity";
+import { normalizeTcoPaintingSystem } from "@/lib/tco-painting-system";
 import {
   MAX_ADDITIONAL_COST_LINES,
   sanitizeAdditionalCosts,
@@ -2561,8 +2562,23 @@ function PortalQuotePage() {
 
   const { rfq, bomItems, conversionItems, tcoData, steelContractsDB } = data;
   const tcoSpecs = tcoData?.specs;
-  const tcoPaintingSystemSpec =
-    tcoSpecs?.paintingSystem || rfq?.paintingSystem || "C3 / C4 (h) - standard";
+  const normalizedPaintingSystem =
+    tcoData?.paintingSystemNormalized ??
+    normalizeTcoPaintingSystem({
+      tcoFile: tcoData?.tcoFile,
+      towerBasicsCorrosion: tcoData?.towerBasics?.corrosionProtection,
+      towerBasicsComments: tcoData?.towerBasics?.comments,
+      specsPaintingSystem: tcoSpecs?.paintingSystem ?? rfq?.paintingSystem ?? null,
+      allowSpecsFallback: true,
+    });
+  const tcoPaintingSystemSpec = normalizedPaintingSystem.label;
+  const tcoPaintingSystemComment =
+    normalizedPaintingSystem.comment &&
+    (normalizedPaintingSystem.code === "OTHER" ||
+      normalizedPaintingSystem.code === "C3_C4_VH_SPECIAL" ||
+      normalizedPaintingSystem.code === "C4_C5_VH_SPECIAL")
+      ? normalizedPaintingSystem.comment
+      : null;
 
   const tcoRows = useMemo(() => {
     const specs = tcoData?.specs;
@@ -3202,7 +3218,7 @@ function PortalQuotePage() {
           doorFrameDirectives: {
             securityDoorLock: tcoSpecs?.doorLock || "Heavy-Duty Security 3-Point Lock",
             openDoorDetection: tcoSpecs?.openDoorDetection || "Microswitch wired to bottom cabinet SCADA",
-            corrosionProtection: tcoSpecs?.paintingSystem || rfq?.paintingSystem || "ISO 12944 C5-M High Durability",
+            corrosionProtection: normalizedPaintingSystem.displayLabel,
           },
           internalsContracts: internalsMatrix.map((row) => ({
             component: row.component,
@@ -4958,13 +4974,26 @@ function PortalQuotePage() {
                                       }`}
                                     >
                                       {isPaintingSystemSubRow ? (
-                                        <div className="flex items-center gap-1.5 pl-2 border-l-2 border-[#0D3A6B]/40 flex-wrap">
-                                          <span className="text-muted-foreground font-mono text-[11px]">
-                                            ↳ Painting System (TCO):
-                                          </span>
-                                          <span className="font-semibold text-[#0D3A6B] dark:text-blue-400">
-                                            {tcoPaintingSystemSpec}
-                                          </span>
+                                        <div className="pl-2 border-l-2 border-[#0D3A6B]/40 space-y-0.5">
+                                          <div className="flex items-center gap-1.5 flex-wrap">
+                                            <span className="text-muted-foreground font-mono text-[11px]">
+                                              ↳ Painting System (TCO):
+                                            </span>
+                                            <span
+                                              className={`font-semibold ${
+                                                normalizedPaintingSystem.code === "NOT_SPECIFIED"
+                                                  ? "text-muted-foreground italic"
+                                                  : "text-[#0D3A6B] dark:text-blue-400"
+                                              }`}
+                                            >
+                                              {tcoPaintingSystemSpec}
+                                            </span>
+                                          </div>
+                                          {tcoPaintingSystemComment && (
+                                            <div className="text-[10.5px] text-amber-700 dark:text-amber-300 font-normal">
+                                              TCO Note: {tcoPaintingSystemComment}
+                                            </div>
+                                          )}
                                         </div>
                                       ) : (
                                         <span className="font-semibold">{item.name}</span>

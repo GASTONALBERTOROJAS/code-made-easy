@@ -102,6 +102,7 @@ import {
   evaluateQuoteValidity,
   formatIsoDateDmy,
 } from "@/lib/quote-validity";
+import { normalizeTcoPaintingSystem } from "@/lib/tco-painting-system";
 import {
   COMPARE_STANDARD_CATEGORIES,
   computeCompareRfqMetrics,
@@ -3886,12 +3887,19 @@ function ConversionPage() {
         if (rec?.tcoFile) {
           setSelectedTcoRevision(rec.tcoFile);
         }
-        // Auto-synchronize coating system if specified in TCO
-        if (rec?.specs?.paintingSystem) {
-          if (rec.specs.paintingSystem.includes("C5-M") || rec.specs.paintingSystem.includes("C5M")) {
-            setNewRfqPaintingSystem("C5M");
-          } else if (rec.specs.paintingSystem.includes("C4")) {
-            setNewRfqPaintingSystem("C4");
+        // Auto-synchronize coating system if explicitly specified in TCO
+        if (rec) {
+          const normPaint =
+            rec.paintingSystemNormalized ??
+            normalizeTcoPaintingSystem({
+              tcoFile: rec.tcoFile,
+              towerBasicsCorrosion: rec.towerBasics?.corrosionProtection,
+              towerBasicsComments: rec.towerBasics?.comments,
+              specsPaintingSystem: rec.specs?.paintingSystem,
+              allowSpecsFallback: true,
+            });
+          if (normPaint.rfqCode) {
+            setNewRfqPaintingSystem(normPaint.rfqCode);
           }
         }
       })
@@ -14692,27 +14700,50 @@ function ConversionPage() {
 
                                     {/* Row 2: Paint Coating & Access Door */}
                                     <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-border/60">
-                                      <div className="p-3.5 flex items-center justify-between">
-                                        <div>
-                                          <span className="text-[10px] uppercase font-bold text-muted-foreground block">Surface Coating (ISO 12944)</span>
-                                          <span className="font-semibold text-foreground">{projectTco?.specs?.paintingSystem || "C4 (Standard Industrial)"}</span>
-                                        </div>
-                                        <Button
-                                          type="button"
-                                          variant="outline"
-                                          size="sm"
-                                          onClick={() => {
-                                            if (projectTco?.specs?.paintingSystem?.includes("C5-M") || projectTco?.specs?.paintingSystem?.includes("C5M")) {
-                                              setNewRfqPaintingSystem("C5M");
-                                            } else {
-                                              setNewRfqPaintingSystem("C4");
-                                            }
-                                          }}
-                                          className="h-6 px-2 text-[10px] text-primary hover:bg-primary/10 font-medium"
-                                        >
-                                          Sync to RFQ
-                                        </Button>
-                                      </div>
+                                      {(() => {
+                                        const normPaint =
+                                          projectTco?.paintingSystemNormalized ??
+                                          normalizeTcoPaintingSystem({
+                                            tcoFile: projectTco?.tcoFile ?? null,
+                                            towerBasicsCorrosion: projectTco?.towerBasics?.corrosionProtection,
+                                            towerBasicsComments: projectTco?.towerBasics?.comments,
+                                            specsPaintingSystem: projectTco?.specs?.paintingSystem,
+                                            allowSpecsFallback: Boolean(projectTco?.tcoFile),
+                                          });
+                                        const showPaintNote =
+                                          Boolean(normPaint.comment) &&
+                                          (normPaint.code === "OTHER" ||
+                                            normPaint.code === "C3_C4_VH_SPECIAL" ||
+                                            normPaint.code === "C4_C5_VH_SPECIAL");
+                                        return (
+                                          <div className="p-3.5 flex items-center justify-between gap-2">
+                                            <div>
+                                              <span className="text-[10px] uppercase font-bold text-muted-foreground block">Surface Coating (ISO 12944)</span>
+                                              <span className="font-semibold text-foreground">{normPaint.label}</span>
+                                              {showPaintNote && (
+                                                <span className="block text-[11px] text-amber-700 dark:text-amber-300 mt-0.5">
+                                                  {normPaint.comment}
+                                                </span>
+                                              )}
+                                            </div>
+                                            {normPaint.rfqCode && (
+                                              <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() => {
+                                                  if (normPaint.rfqCode) {
+                                                    setNewRfqPaintingSystem(normPaint.rfqCode);
+                                                  }
+                                                }}
+                                                className="h-6 px-2 text-[10px] text-primary hover:bg-primary/10 font-medium shrink-0"
+                                              >
+                                                Sync to RFQ
+                                              </Button>
+                                            )}
+                                          </div>
+                                        );
+                                      })()}
                                       <div className="p-3.5 flex items-center justify-between">
                                         <div>
                                           <span className="text-[10px] uppercase font-bold text-muted-foreground block">Tower Door & RC2 Security Lock</span>

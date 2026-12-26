@@ -6,6 +6,10 @@ import {
   type CanonicalServiceLiftOptionLabel,
   type CanonicalServiceLiftSupplier,
 } from "@/lib/service-lift-configs";
+import {
+  normalizeTcoPaintingSystem,
+  type NormalizedTcoPaintingSystem,
+} from "@/lib/tco-painting-system";
 
 export interface TcoSpecs {
   documentName: string;
@@ -84,6 +88,7 @@ export interface ProjectTcoRecord {
   towerBasics?: TcoTowerBasics;
   serviceLiftOptions?: CanonicalServiceLiftOptionLabel[];
   serviceLiftSupplier?: CanonicalServiceLiftSupplier;
+  paintingSystemNormalized?: NormalizedTcoPaintingSystem;
   fullTcoId?: string;
 }
 
@@ -122,10 +127,21 @@ const catalog: Record<string, ProjectTcoRecord> = Object.fromEntries(
     const activeNames = (record.activeOptions || [])
       .filter((opt) => String(opt?.status || "YES").trim().toUpperCase() === "YES")
       .map((opt) => opt.name);
+    const paintingSystemNormalized = normalizeTcoPaintingSystem({
+      tcoFile: record.tcoFile,
+      towerBasicsCorrosion: record.towerBasics?.corrosionProtection,
+      towerBasicsComments: record.towerBasics?.comments,
+      specsPaintingSystem: record.specs?.paintingSystem,
+    });
     return [
       key,
       {
         ...record,
+        specs: {
+          ...record.specs,
+          paintingSystem: paintingSystemNormalized.label,
+        },
+        paintingSystemNormalized,
         serviceLiftOptions: extractNormalizedTcoServiceLiftOptions(activeNames),
         serviceLiftSupplier: normalizeTcoServiceLiftSupplier(record.specs?.elevator),
       },
@@ -204,7 +220,7 @@ export function lookupTcoRecord(projectName?: string | null, projectKey?: string
       tcoRevision: "Gate 1 Draft",
       turbineModel: "Nordex Delta4000 Standard",
       towerVariant: "TC120 / TS145 (Expected)",
-      paintingSystem: "C4 (High Industrial Standard - ISO 12944)",
+      paintingSystem: "Not Specified in TCO",
       doorLock: "RC2 Security Cylinder & Panic Latch (DIN EN 1627)",
       openDoorDetection: "Standard SCADA Intrusion Switch",
       elevator: "Included (Service Lift / Hailo TP2 - ISO 21467 / EN 81-44)",
@@ -223,6 +239,7 @@ export function lookupTcoRecord(projectName?: string | null, projectKey?: string
     activeOptions: [],
     serviceLiftOptions: ["None"],
     serviceLiftSupplier: "Indifferent",
+    paintingSystemNormalized: normalizeTcoPaintingSystem({ tcoFile: null }),
     restrictions: [],
     scopeSplits: {
       anchorCage: "Standard Foundation Interface"
