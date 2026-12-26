@@ -7773,7 +7773,19 @@ function ConversionPage() {
                                     {item.itemNumber || idx + 1}
                                   </TableCell>
                                   <TableCell className="text-xs">
-                                    <div className="font-medium text-foreground">{item.description || "—"}</div>
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <span className="font-medium text-foreground">{item.description || "—"}</span>
+                                      <Badge
+                                        variant="outline"
+                                        className={`text-[9.5px] py-0 px-1.5 h-4 font-mono ${
+                                          item.category === "logistics"
+                                            ? "bg-[#0D3A6B]/10 text-[#0D3A6B] dark:text-blue-300 border-[#0D3A6B]/30 font-semibold"
+                                            : "text-muted-foreground"
+                                        }`}
+                                      >
+                                        {item.category === "logistics" ? "Logistics" : "Optional"}
+                                      </Badge>
+                                    </div>
                                     {item.notes && (
                                       <div className="text-[10.5px] italic text-muted-foreground mt-0.5">
                                         {item.notes}
@@ -7789,6 +7801,19 @@ function ConversionPage() {
                                 </TableRow>
                               );
                             })}
+                            {addSum.logisticsCount > 0 && (
+                              <TableRow className="bg-[#0D3A6B]/5 font-semibold border-t border-border">
+                                <TableCell colSpan={2} className="text-xs text-[#0D3A6B] dark:text-blue-300 uppercase tracking-wider">
+                                  Additional Logistics (Classified under Logistics · Included in Landed Cost)
+                                </TableCell>
+                                <TableCell className="text-right font-mono text-xs text-[#0D3A6B] dark:text-blue-300">
+                                  € {addSum.logisticsPerTower.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / WTG
+                                </TableCell>
+                                <TableCell className="text-right font-mono text-xs text-[#0D3A6B] dark:text-blue-300">
+                                  € {addSum.logisticsPerProject.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </TableCell>
+                              </TableRow>
+                            )}
                             <TableRow className="bg-muted/60 font-bold border-t border-border">
                               <TableCell colSpan={2} className="text-xs text-foreground uppercase tracking-wider">
                                 Total Additional / Optional Costs
@@ -9573,6 +9598,37 @@ function ConversionPage() {
                           ))}
                         </TableRow>
 
+                        {/* Additional Logistics entered by Tower Manufacturer (classified under Logistics, never Conversion) */}
+                        {rfqMetrics.some((m) => m.additionalLogisticsCost > 0) && (
+                          <TableRow className="border-b border-border/30 bg-[#0D3A6B]/5 hover:bg-transparent">
+                            <TableCell className="text-xs font-semibold text-[#0D3A6B] dark:text-blue-300 pl-8">
+                              <div>
+                                <span>Additional Logistics (Tower Manufacturer)</span>
+                                <span className="block text-[10px] font-normal text-muted-foreground">
+                                  Classified under Logistics (excluded from Conversion)
+                                </span>
+                              </div>
+                            </TableCell>
+                            {rfqMetrics.map((m, idx) => (
+                              <TableCell
+                                key={`add-log-${idx}`}
+                                className="text-xs font-mono font-semibold text-[#0D3A6B] dark:text-blue-300 text-right border-l border-border/30 align-middle"
+                              >
+                                {m.additionalLogisticsCost > 0 ? (
+                                  <>
+                                    € {m.additionalLogisticsCost.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    <span className="block text-[10px] font-sans font-normal text-muted-foreground">
+                                      Total Logistics: € {m.totalLogisticsCost.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </span>
+                                  </>
+                                ) : (
+                                  <span className="text-muted-foreground font-normal">€ 0.00</span>
+                                )}
+                              </TableCell>
+                            ))}
+                          </TableRow>
+                        )}
+
                         {/* CBAM Notice */}
                         <TableRow className="border-b border-border/30 hover:bg-transparent">
                           <TableCell className="text-xs font-medium text-muted-foreground pl-8">
@@ -9743,9 +9799,21 @@ function ConversionPage() {
                                         className="text-xs text-right border-l border-border/30 align-top py-2"
                                       >
                                         <div className="flex flex-col items-end gap-0.5">
-                                          <span className="text-[11.5px] font-semibold text-[#0D3A6B] dark:text-blue-300 text-right">
-                                            {item.description || `Item #${slotIdx + 1}`}
-                                          </span>
+                                          <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                                            <Badge
+                                              variant="outline"
+                                              className={`text-[9px] py-0 px-1 h-4 font-mono ${
+                                                item.category === "logistics"
+                                                  ? "bg-[#0D3A6B]/10 text-[#0D3A6B] dark:text-blue-300 border-[#0D3A6B]/30 font-semibold"
+                                                  : "text-muted-foreground"
+                                              }`}
+                                            >
+                                              {item.category === "logistics" ? "Logistics" : "Optional"}
+                                            </Badge>
+                                            <span className="text-[11.5px] font-semibold text-[#0D3A6B] dark:text-blue-300 text-right">
+                                              {item.description || `Item #${slotIdx + 1}`}
+                                            </span>
+                                          </div>
                                           <span className="font-mono font-bold text-foreground">
                                             € {item.costPerTower.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / tw
                                           </span>

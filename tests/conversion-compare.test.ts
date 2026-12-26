@@ -82,4 +82,45 @@ describe("Conversion Bid Comparison (Compare Offers)", () => {
     assert.deepEqual(formatCostDelta(1250, 1000), { diffEur: 250, pct: 25 });
     assert.deepEqual(formatCostDelta(500, 0), { diffEur: 500, pct: null });
   });
+
+  it("classifies TM Additional Logistics under Logistics & Landed Cost without inflating Conversion or Tower Cost", () => {
+    const metrics = computeCompareRfqMetrics({
+      id: "RFQ-2026-105",
+      project: "Libental",
+      manufacturer: "Gesbey",
+      status: "Cotizado",
+      qty: 10,
+      handlingFeeRate: 0.02,
+      towerTransportCost: 12000,
+      conversionItems: [
+        { name: "Material - Painting Area", cost: 10000 },
+        { name: "Mark-up, Profit, Overheads", cost: 5000 },
+      ],
+      additionalCosts: [
+        {
+          id: "log-1",
+          itemNumber: 1,
+          category: "logistics",
+          description: "Port crane & special loading",
+          costPerTower: 3200,
+        },
+        {
+          id: "opt-1",
+          itemNumber: 2,
+          category: "other",
+          description: "Optional extra warranty",
+          costPerTower: 1500,
+        },
+      ],
+    });
+
+    // Conversion stays strictly pure (10,000 + 5,000 = 15,000) — never includes logistics or optional items
+    assert.equal(metrics.quotedConversionTotal, 15000);
+    assert.equal(metrics.towerCost, 15000);
+    // Additional Logistics is classified under Logistics and included in Total Landed Cost
+    assert.equal(metrics.additionalLogisticsCost, 3200);
+    assert.equal(metrics.totalLogisticsCost, 15200); // 12,000 + 3,200
+    assert.equal(metrics.totalLandedCost, 30200); // 15,000 + 15,200 (excludes 1,500 optional)
+    assert.equal(metrics.additionalCostsSummary.otherPerTower, 1500);
+  });
 });

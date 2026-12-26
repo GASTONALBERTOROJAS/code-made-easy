@@ -27,6 +27,7 @@ import { computeQuoteValidUntil, parseQuoteValidityDays } from "@/lib/quote-vali
 import {
   MAX_ADDITIONAL_COST_LINES,
   sanitizeAdditionalCosts,
+  summarizeAdditionalCosts,
   type AdditionalCostItem,
 } from "@/lib/additional-costs";
 import {
@@ -2268,7 +2269,6 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
     const conversionTotal = data.conversionItems.reduce((sum, item) => sum + (Number(item.cost) || 0), 0);
     const towerCost = directBuyTotal + handlingFeeAmount + conversionTotal;
     const transportCost = Number(rfq.towerTransportCost) || 0;
-    const totalLandedCost = towerCost + transportCost;
 
     const validDays = parseQuoteValidityDays(data.quoteValidityDays);
     if (validDays === null) {
@@ -2283,6 +2283,12 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
       throw new Error(`Maximum ${MAX_ADDITIONAL_COST_LINES} additional cost lines allowed.`);
     }
     const sanitizedAdditionalCosts = sanitizeAdditionalCosts(data.additionalCosts);
+    const additionalCostsSummary = summarizeAdditionalCosts(
+      sanitizedAdditionalCosts,
+      Math.max(1, Number(rfq.qty) || 1)
+    );
+    // Additional Logistics entered by the TM is classified under Logistics (added to Landed Cost), never under Conversion
+    const totalLandedCost = towerCost + transportCost + additionalCostsSummary.logisticsPerTower;
 
     const submittedAtIso = new Date().toISOString();
     const quoteValidUntil = computeQuoteValidUntil(validDays, new Date(submittedAtIso));

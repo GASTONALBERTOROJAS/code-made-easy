@@ -49,5 +49,42 @@ describe("Supplier Additional / Optional Costs (Module 7)", () => {
     assert.equal(empty.count, 0);
     assert.equal(empty.totalPerTower, 0);
     assert.equal(empty.totalPerProject, 0);
+    assert.equal(empty.logisticsPerTower, 0);
+    assert.equal(empty.otherPerTower, 0);
+  });
+
+  it("classifies Additional Logistics separately from Other/Optional costs and defaults legacy items safely", () => {
+    const items = sanitizeAdditionalCosts([
+      {
+        category: "logistics",
+        description: "Port marshalling & barge loading",
+        costPerTower: 2400,
+        notes: "FAS port requirement",
+      },
+      {
+        category: "logistics",
+        description: "Extra yard storage (>3 months)",
+        costPerTower: 600,
+      },
+      {
+        // Legacy item without category defaults to "other"
+        description: "Optional spare paint kit",
+        costPerTower: 450,
+      },
+    ]);
+
+    assert.equal(items[0].category, "logistics");
+    assert.equal(items[1].category, "logistics");
+    assert.equal(items[2].category, "other");
+
+    const summary = summarizeAdditionalCosts(items, 10);
+    assert.equal(summary.logisticsCount, 2);
+    assert.equal(summary.logisticsPerTower, 3000);
+    assert.equal(summary.logisticsPerProject, 30000);
+    assert.equal(summary.otherCount, 1);
+    assert.equal(summary.otherPerTower, 450);
+    assert.equal(summary.otherPerProject, 4500);
+    assert.equal(summary.totalPerTower, 3450);
+    assert.equal(summary.totalPerProject, 34500);
   });
 });

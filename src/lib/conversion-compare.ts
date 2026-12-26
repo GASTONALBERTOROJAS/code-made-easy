@@ -162,6 +162,8 @@ export interface CompareRfqMetrics<T extends CompareRfqInput = CompareRfqInput> 
   handlingFeeRate: number;
   handlingFeeAmount: number;
   towerTransportCost: number;
+  additionalLogisticsCost: number;
+  totalLogisticsCost: number;
   towerCost: number;
   totalLandedCost: number;
   isVerified: boolean;
@@ -313,14 +315,19 @@ export function computeCompareRfqMetrics<T extends CompareRfqInput>(
   const others = extractCompareOthersLines(r.conversionItems);
   const quotedConversionTotal = round2(standardSum + others.subtotal);
 
+  const additionalCosts = sanitizeAdditionalCosts(r.additionalCosts);
+  const additionalCostsSummary = summarizeAdditionalCosts(additionalCosts, wtgQty);
+  const additionalLogisticsCost = additionalCostsSummary.logisticsPerTower;
+
   const handlingFeeRate = r.handlingFeeRate ?? 0.02;
   const handlingFeeAmount =
     r.handlingFeeAmount && r.handlingFeeAmount > 0
       ? round2(r.handlingFeeAmount)
       : round2(directBuyTotal * handlingFeeRate);
   const towerTransportCost = round2(Number(r.towerTransportCost) || 0);
+  const totalLogisticsCost = round2(towerTransportCost + additionalLogisticsCost);
   const towerCost = round2(directBuyTotal + handlingFeeAmount + quotedConversionTotal);
-  const calculatedLandedCost = round2(towerCost + towerTransportCost);
+  const calculatedLandedCost = round2(towerCost + totalLogisticsCost);
   const persistedLanded = Number(r.totalLandedCost) || 0;
   const totalLandedCost = calculatedLandedCost > 0 ? calculatedLandedCost : persistedLanded;
   const isVerified = persistedLanded <= 0 || Math.abs(calculatedLandedCost - persistedLanded) < 5;
@@ -339,9 +346,6 @@ export function computeCompareRfqMetrics<T extends CompareRfqInput>(
     };
   }
 
-  const additionalCosts = sanitizeAdditionalCosts(r.additionalCosts);
-  const additionalCostsSummary = summarizeAdditionalCosts(additionalCosts, wtgQty);
-
   return {
     r,
     steelCost,
@@ -358,6 +362,8 @@ export function computeCompareRfqMetrics<T extends CompareRfqInput>(
     handlingFeeRate,
     handlingFeeAmount,
     towerTransportCost,
+    additionalLogisticsCost,
+    totalLogisticsCost,
     towerCost,
     totalLandedCost,
     isVerified,

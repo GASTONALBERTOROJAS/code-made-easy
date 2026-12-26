@@ -749,7 +749,21 @@ export function RfqQuotationVersionsInspector({
               {activeVersion.snapshot.additionalCosts.map((c) => (
                 <tr key={c.id}>
                   <td className="py-1.5 px-3 font-mono text-muted-foreground">{c.itemNumber}</td>
-                  <td className="py-1.5 px-3 font-medium text-foreground">{c.description}</td>
+                  <td className="py-1.5 px-3 font-medium text-foreground">
+                    <span className="inline-flex items-center gap-1.5 flex-wrap">
+                      <span>{c.description}</span>
+                      <Badge
+                        variant="outline"
+                        className={`text-[9px] h-4 px-1.5 font-mono ${
+                          c.category === "logistics"
+                            ? "bg-[#0D3A6B]/10 text-[#0D3A6B] dark:text-blue-300 border-[#0D3A6B]/30 font-semibold"
+                            : "text-muted-foreground"
+                        }`}
+                      >
+                        {c.category === "logistics" ? "Logistics" : "Optional"}
+                      </Badge>
+                    </span>
+                  </td>
                   <td className="py-1.5 px-3 text-right font-mono font-semibold text-foreground">
                     {formatEur(c.costPerTower)}
                   </td>

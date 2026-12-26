@@ -31,8 +31,10 @@ import {
 } from "@/lib/tco-painting-system";
 import {
   MAX_ADDITIONAL_COST_LINES,
+  normalizeAdditionalCostCategory,
   sanitizeAdditionalCosts,
   summarizeAdditionalCosts,
+  type AdditionalCostCategory,
   type AdditionalCostItem,
 } from "@/lib/additional-costs";
 import {
@@ -1308,7 +1310,7 @@ function PortalQuotePage() {
     )
   );
 
-  const addAdditionalCostLine = () => {
+  const addAdditionalCostLine = (category: AdditionalCostCategory = "other") => {
     if (additionalCosts.length >= MAX_ADDITIONAL_COST_LINES) {
       toast.info(`Maximum ${MAX_ADDITIONAL_COST_LINES} additional cost lines allowed.`);
       return;
@@ -1322,6 +1324,7 @@ function PortalQuotePage() {
         {
           id: `add-cost-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           itemNumber: prev.length + 1,
+          category,
           description: "",
           costPerTower: 0,
           notes: "",
@@ -1332,7 +1335,7 @@ function PortalQuotePage() {
 
   const updateAdditionalCostLine = (
     id: string,
-    field: "description" | "costPerTower" | "notes",
+    field: "category" | "description" | "costPerTower" | "notes",
     value: string | number
   ) => {
     setIsDirty(true);
@@ -1342,7 +1345,12 @@ function PortalQuotePage() {
           ? {
               ...row,
               itemNumber: idx + 1,
-              [field]: field === "costPerTower" ? Math.max(0, Number(value) || 0) : String(value),
+              [field]:
+                field === "costPerTower"
+                  ? Math.max(0, Number(value) || 0)
+                  : field === "category"
+                    ? normalizeAdditionalCostCategory(String(value))
+                    : String(value),
             }
           : { ...row, itemNumber: idx + 1 }
       )
@@ -3552,9 +3560,19 @@ function PortalQuotePage() {
     data?.rfq?.modelQuotes,
   ]);
 
+  const additionalCostsSummary = useMemo(
+    () => summarizeAdditionalCosts(additionalCosts, totalWTG),
+    [additionalCosts, totalWTG]
+  );
+
   const consolidatedCurrencyTotals = useMemo(() => {
+    const additionalLogisticsPerTowerEur = additionalCostsSummary.logisticsPerTower;
+    const additionalLogisticsProjectEur = additionalCostsSummary.logisticsPerProject;
+
     if (isMultiModel && conversionTargetCurrency === "EUR") {
-      const grandTotalProject = multiModelBreakdown.reduce((s, row) => s + row.totalModelEur, 0);
+      const grandTotalProject =
+        multiModelBreakdown.reduce((s, row) => s + row.totalModelEur, 0) +
+        additionalLogisticsProjectEur;
       const grandTotalPerTower = totalWTG > 0 ? grandTotalProject / totalWTG : 0;
       return [
         {
@@ -3575,7 +3593,8 @@ function PortalQuotePage() {
     const directProcurementProjectEur = directProcurementPerTowerEur * activeModelQty;
 
     if (conversionTargetCurrency === "EUR") {
-      const grandTotalPerTower = directProcurementPerTowerEur + costPerTower;
+      const grandTotalPerTower =
+        directProcurementPerTowerEur + costPerTower + additionalLogisticsPerTowerEur;
       const grandTotalProject = grandTotalPerTower * activeModelQty;
       return [
         {
@@ -3591,8 +3610,8 @@ function PortalQuotePage() {
       {
         currency: "EUR",
         symbol: "€",
-        totalPerTower: directProcurementPerTowerEur,
-        totalProject: directProcurementProjectEur,
+        totalPerTower: directProcurementPerTowerEur + additionalLogisticsPerTowerEur,
+        totalProject: directProcurementProjectEur + additionalLogisticsPerTowerEur * activeModelQty,
       },
       {
         currency: conversionTargetCurrency,
@@ -5007,7 +5026,9 @@ function PortalQuotePage() {
                                   {targetSymbol} {categoryEurTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </td>
                                 <td className="py-2.5 px-3 text-[10.5px] text-muted-foreground font-normal">
-                                  {isOthersCategory ? "Up to 2 additional items" : ""}
+                                  {isOthersCategory
+                                    ? "Manufacturing only (max 2) — enter logistics in Section 7"
+                                    : ""}
                                 </td>
                               </tr>
 
@@ -5424,11 +5445,19 @@ function PortalQuotePage() {
                       <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
                     )}
                     <span className="font-bold text-foreground text-xs uppercase tracking-wider flex items-center gap-2">
-                      <Coins className="h-4 w-4 text-primary" /> 7. ADDITIONAL / OPTIONAL COSTS
+                      <Coins className="h-4 w-4 text-primary" /> 7. ADDITIONAL LOGISTICS &amp; OPTIONAL COSTS
                     </span>
                     <Badge variant="outline" className="text-[10px] font-mono bg-background">
                       {additionalCosts.length}/{MAX_ADDITIONAL_COST_LINES} items
                     </Badge>
+                    {addSummary.logisticsCount > 0 && (
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] font-mono bg-[#0D3A6B]/10 text-[#0D3A6B] dark:text-blue-300 border-[#0D3A6B]/30"
+                      >
+                        Logistics: € {addSummary.logisticsPerTower.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/tw
+                      </Badge>
+                    )}
                   </div>
                   <div className="flex items-center gap-3 flex-wrap">
                     {addSummary.totalPerTower > 0 && (
@@ -5450,7 +5479,7 @@ function PortalQuotePage() {
                     <div className="bg-card rounded-xl border border-border/70 p-5 shadow-xs space-y-3">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <p className="text-xs text-muted-foreground">
-                          Optional / additional costs (e.g. alternative Incoterm, corrosion protection upgrade, optional storage). Up to{" "}
+                          Enter additional <strong className="text-[#0D3A6B] dark:text-blue-300">Logistics</strong> costs (classified under Logistics &amp; included in Landed Cost — never under Conversion) or <strong className="text-foreground">Optional</strong> costs (separate optional scope). Up to{" "}
                           <strong className="text-foreground">{MAX_ADDITIONAL_COST_LINES} items</strong>, shown per tower and for the full project ({totalWTG} WTG).
                         </p>
                       </div>
@@ -5462,7 +5491,10 @@ function PortalQuotePage() {
                               <th className="py-3 px-3 text-center whitespace-nowrap !text-white border-r border-white/20 w-12">
                                 #
                               </th>
-                              <th className="py-3 px-4 text-left whitespace-nowrap !text-white border-r border-white/20 min-w-[260px]">
+                              <th className="py-3 px-3 text-left whitespace-nowrap !text-white border-r border-white/20 w-40">
+                                Category
+                              </th>
+                              <th className="py-3 px-4 text-left whitespace-nowrap !text-white border-r border-white/20 min-w-[240px]">
                                 Description
                               </th>
                               <th className="py-3 px-3 text-right whitespace-nowrap !text-white border-r border-white/20 w-44">
@@ -5480,17 +5512,19 @@ function PortalQuotePage() {
                             {additionalCosts.length === 0 ? (
                               <tr>
                                 <td
-                                  colSpan={5}
+                                  colSpan={6}
                                   className="py-6 px-4 text-center text-xs text-muted-foreground bg-slate-50/40 dark:bg-slate-900/30 border-b border-slate-300 dark:border-slate-700"
                                 >
-                                  No additional or optional costs added. Click{" "}
-                                  <strong className="text-foreground">+ Add Additional Cost</strong> if you need to quote optional items (up to {MAX_ADDITIONAL_COST_LINES}).
+                                  No additional logistics or optional costs added. Use{" "}
+                                  <strong className="text-[#0D3A6B] dark:text-blue-300">+ Add Logistics Cost</strong> (classified under Logistics) or{" "}
+                                  <strong className="text-foreground">+ Add Optional Cost</strong> below (up to {MAX_ADDITIONAL_COST_LINES}).
                                 </td>
                               </tr>
                             ) : (
                               additionalCosts.map((item, idx) => {
                                 const perTower = Number(item.costPerTower) || 0;
                                 const perProject = perTower * totalWTG;
+                                const itemCategory = normalizeAdditionalCostCategory(item.category);
                                 return (
                                   <tr
                                     key={item.id}
@@ -5499,6 +5533,22 @@ function PortalQuotePage() {
                                     <td className="py-2 px-2 text-center font-mono font-bold text-xs text-[#0D3A6B] dark:text-blue-400 border-r border-b border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50">
                                       {idx + 1}
                                     </td>
+                                    <td className="py-1.5 px-2 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
+                                      <select
+                                        value={itemCategory}
+                                        onChange={(e) =>
+                                          updateAdditionalCostLine(item.id, "category", e.target.value)
+                                        }
+                                        className={`h-8 w-full px-2 text-xs font-semibold rounded border focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] cursor-pointer ${
+                                          itemCategory === "logistics"
+                                            ? "bg-[#0D3A6B]/10 text-[#0D3A6B] dark:text-blue-300 border-[#0D3A6B]/40"
+                                            : "bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700"
+                                        }`}
+                                      >
+                                        <option value="logistics">Logistics</option>
+                                        <option value="other">Other / Optional</option>
+                                      </select>
+                                    </td>
                                     <td className="py-1.5 px-2.5 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
                                       <Input
                                         type="text"
@@ -5506,7 +5556,11 @@ function PortalQuotePage() {
                                         onChange={(e) =>
                                           updateAdditionalCostLine(item.id, "description", e.target.value)
                                         }
-                                        placeholder={`Additional item #${idx + 1} description (e.g. C4/C5 Painting, Optional storage)...`}
+                                        placeholder={
+                                          itemCategory === "logistics"
+                                            ? `Logistics cost #${idx + 1} (e.g. Port handling, FAS/FOB transport, extra storage)...`
+                                            : `Optional item #${idx + 1} description (e.g. Special coating, optional test)...`
+                                        }
                                         className="h-8 px-2.5 text-xs md:text-xs bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] rounded shadow-2xs"
                                       />
                                     </td>
@@ -5566,28 +5620,78 @@ function PortalQuotePage() {
                             )}
                             {additionalCosts.length < MAX_ADDITIONAL_COST_LINES && (
                               <tr className="bg-slate-50/60 dark:bg-slate-900/40">
-                                <td colSpan={5} className="py-2 px-3 border-b border-slate-300 dark:border-slate-700">
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={addAdditionalCostLine}
-                                    className="h-7 px-2.5 text-xs font-semibold border-[#0D3A6B]/40 text-[#0D3A6B] dark:text-blue-300 hover:bg-[#0D3A6B]/10"
-                                  >
-                                    <Plus className="w-3.5 h-3.5 mr-1.5" />
-                                    Add Additional Cost
-                                  </Button>
+                                <td colSpan={6} className="py-2 px-3 border-b border-slate-300 dark:border-slate-700">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => addAdditionalCostLine("logistics")}
+                                      className="h-7 px-2.5 text-xs font-semibold border-[#0D3A6B]/50 bg-[#0D3A6B]/5 text-[#0D3A6B] dark:text-blue-300 hover:bg-[#0D3A6B]/15"
+                                    >
+                                      <Truck className="w-3.5 h-3.5 mr-1.5" />
+                                      + Add Logistics Cost
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => addAdditionalCostLine("other")}
+                                      className="h-7 px-2.5 text-xs font-semibold border-slate-400/50 text-foreground hover:bg-muted/60"
+                                    >
+                                      <Plus className="w-3.5 h-3.5 mr-1.5" />
+                                      + Add Optional Cost
+                                    </Button>
+                                  </div>
                                 </td>
                               </tr>
                             )}
                           </tbody>
                           <tfoot className="border-t-2 border-slate-400 dark:border-slate-600 font-bold">
+                            {addSummary.logisticsCount > 0 && (
+                              <tr className="bg-[#0D3A6B]/5 dark:bg-blue-950/30 border-b border-slate-300 dark:border-slate-700">
+                                <td
+                                  colSpan={3}
+                                  className="py-2 px-4 text-right font-bold text-[#0D3A6B] dark:text-blue-300 uppercase tracking-wider text-[11px] whitespace-nowrap border-r border-slate-300 dark:border-slate-700"
+                                >
+                                  Additional Logistics Subtotal ({addSummary.logisticsCount})
+                                </td>
+                                <td className="py-2 px-3 text-right font-mono font-bold text-xs tabular-nums border-r border-slate-300 dark:border-slate-700 text-[#0D3A6B] dark:text-blue-300 whitespace-nowrap">
+                                  € {addSummary.logisticsPerTower.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / tower
+                                </td>
+                                <td className="py-2 px-4 text-right font-mono font-bold text-xs tabular-nums border-r border-slate-300 dark:border-slate-700 text-[#0D3A6B] dark:text-blue-300 whitespace-nowrap">
+                                  € {addSummary.logisticsPerProject.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </td>
+                                <td className="py-2 px-3 text-[11px] font-medium text-[#0D3A6B] dark:text-blue-300">
+                                  Classified under Logistics (included in Landed Cost)
+                                </td>
+                              </tr>
+                            )}
+                            {addSummary.otherCount > 0 && (
+                              <tr className="bg-slate-50/70 dark:bg-slate-900/40 border-b border-slate-300 dark:border-slate-700">
+                                <td
+                                  colSpan={3}
+                                  className="py-2 px-4 text-right font-semibold text-muted-foreground uppercase tracking-wider text-[11px] whitespace-nowrap border-r border-slate-300 dark:border-slate-700"
+                                >
+                                  Other / Optional Costs Subtotal ({addSummary.otherCount})
+                                </td>
+                                <td className="py-2 px-3 text-right font-mono font-semibold text-xs tabular-nums border-r border-slate-300 dark:border-slate-700 text-foreground whitespace-nowrap">
+                                  € {addSummary.otherPerTower.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / tower
+                                </td>
+                                <td className="py-2 px-4 text-right font-mono font-semibold text-xs tabular-nums border-r border-slate-300 dark:border-slate-700 text-foreground whitespace-nowrap">
+                                  € {addSummary.otherPerProject.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </td>
+                                <td className="py-2 px-3 text-[11px] font-normal text-muted-foreground">
+                                  Separate optional scope (not in Landed Cost)
+                                </td>
+                              </tr>
+                            )}
                             <tr>
                               <td
-                                colSpan={2}
+                                colSpan={3}
                                 className="py-2.5 px-4 text-center font-bold text-foreground uppercase tracking-wider text-xs whitespace-nowrap border-r border-slate-300 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-900/60"
                               >
-                                TOTAL ADDITIONAL / OPTIONAL COSTS
+                                TOTAL SECTION 7 (LOGISTICS + OPTIONAL)
                               </td>
                               <td className="py-2.5 px-3 text-right font-mono font-bold text-xs tabular-nums border-r border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-[#0D3A6B] dark:text-blue-400 whitespace-nowrap">
                                 € {addSummary.totalPerTower.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / tower
@@ -5596,7 +5700,7 @@ function PortalQuotePage() {
                                 € {addSummary.totalPerProject.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                               </td>
                               <td className="py-2.5 px-3 text-[11px] font-normal text-muted-foreground bg-slate-50/60 dark:bg-slate-900/40">
-                                {totalWTG} WTG · Separate optional scope
+                                {totalWTG} WTG · Never included in Conversion
                               </td>
                             </tr>
                           </tfoot>

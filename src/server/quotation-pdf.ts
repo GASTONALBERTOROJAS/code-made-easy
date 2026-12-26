@@ -995,16 +995,17 @@ export async function generateQuotationPdf(
 
     if (validAdditionalCosts.length > 0) {
       drawSectionHeader(
-        "7. ADDITIONAL / OPTIONAL COSTS",
-        `(${validAdditionalCosts.length} item${validAdditionalCosts.length === 1 ? "" : "s"} · separate optional scope)`
+        "7. ADDITIONAL LOGISTICS & OPTIONAL COSTS",
+        `(${validAdditionalCosts.length} item${validAdditionalCosts.length === 1 ? "" : "s"} · Logistics items classified under Logistics, never Conversion)`
       );
 
       const addCols = [
-        { label: "#", w: 30, align: "center" as const },
-        { label: "Description", w: 230, align: "left" as const },
-        { label: "Cost / Tower (EUR)", w: 115, align: "right" as const },
-        { label: `Total Project (${input.wtgCount} WTG)`, w: 125, align: "right" as const },
-        { label: "Notes / Details", w: contentW - 500, align: "left" as const },
+        { label: "#", w: 26, align: "center" as const },
+        { label: "Category", w: 68, align: "center" as const },
+        { label: "Description", w: 204, align: "left" as const },
+        { label: "Cost / Tower (EUR)", w: 110, align: "right" as const },
+        { label: `Total Project (${input.wtgCount} WTG)`, w: 120, align: "right" as const },
+        { label: "Notes / Details", w: contentW - 528, align: "left" as const },
       ];
 
       const drawAddHeader = () => {
@@ -1024,6 +1025,7 @@ export async function generateQuotationPdf(
       validAdditionalCosts.forEach((item, idx) => {
         const perTower = Number(item.costPerTower) || 0;
         const perProject = perTower * Math.max(1, input.wtgCount);
+        const categoryLabel = item.category === "logistics" ? "Logistics" : "Optional";
         const rowH = 20;
         if (doc.y + rowH > pageH - 42) {
           doc.addPage();
@@ -1041,6 +1043,7 @@ export async function generateQuotationPdf(
 
         const cells = [
           String(item.itemNumber || idx + 1),
+          categoryLabel,
           item.description || "—",
           fmtMoney(perTower, "EUR"),
           fmtMoney(perProject, "EUR"),
@@ -1050,8 +1053,16 @@ export async function generateQuotationPdf(
         cells.forEach((val, ci) => {
           const col = addCols[ci];
           doc
-            .fillColor(ci === 2 || ci === 3 ? NORDEX_BLUE : ci === 4 ? TEXT_MUTED : TEXT_DARK)
-            .font(ci === 1 || ci === 2 || ci === 3 ? "Helvetica-Bold" : "Helvetica")
+            .fillColor(
+              ci === 1 && item.category === "logistics"
+                ? NORDEX_BLUE
+                : ci === 3 || ci === 4
+                  ? NORDEX_BLUE
+                  : ci === 5
+                    ? TEXT_MUTED
+                    : TEXT_DARK
+            )
+            .font(ci === 1 || ci === 2 || ci === 3 || ci === 4 ? "Helvetica-Bold" : "Helvetica")
             .fontSize(7.3)
             .text(val, x + 5, y + 6, { width: col.w - 10, align: col.align, ellipsis: true, lineBreak: false });
           x += col.w;
