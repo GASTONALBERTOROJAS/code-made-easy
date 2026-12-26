@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { Search, MapPin, Building2, Wrench, CircleOff, GitMerge, Clock, FileText, Compass, ShieldCheck, PaintBucket, Lock, Layers, CheckCircle2, AlertTriangle, Snowflake, Info, Zap, User, ChevronDown, Check, RotateCcw, Filter, Globe, Hash, Calendar, ChevronsUpDown, X, ArrowUpDown } from "lucide-react";
+import { Search, MapPin, Building2, Wrench, CircleOff, GitMerge, Clock, FileText, Compass, ShieldCheck, PaintBucket, Lock, Layers, CheckCircle2, AlertTriangle, Snowflake, Info, Zap, User, ChevronDown, Check, RotateCcw, Filter, Globe, Hash, Calendar, ChevronsUpDown, X, ArrowUpDown, Truck, ExternalLink } from "lucide-react";
 import { getConversionProjects, overrideProjectGsm, resetProjectGsmOverride } from "@/functions/conversion-projects";
 import {
   CAPA_OI_LEAD_TIME_DAYS,
@@ -54,11 +54,16 @@ import { getTowerManufacturers } from "@/functions/projects";
 import { getConversionAllocationRules } from "@/functions/conversion-rules";
 import { getConversionCapacities } from "@/functions/conversion-capacity";
 import { getConversionRfqs } from "@/functions/conversion-rfqs";
+import { getTowerLogisticsRequests, type TowerLogisticsRequestSummary } from "@/functions/logistics";
+import {
+  convertLogisticsAmountToEur,
+  resolveProjectTowerLogCost,
+} from "@/lib/tower-log-cost";
 
 export const Route = createFileRoute("/conversion/projects/")({
   component: ConversionProjectsPage,
   loader: async () => {
-    const [projects, manufacturers, capacities, rules, rfqs] = await Promise.all([
+    const [projects, manufacturers, capacities, rules, rfqs, logisticsRequests] = await Promise.all([
       getConversionProjects().catch((err) => {
         console.error("Error loading conversion projects in loader:", err);
         return [];
@@ -66,9 +71,10 @@ export const Route = createFileRoute("/conversion/projects/")({
       getTowerManufacturers().catch(() => []),
       getConversionCapacities().catch(() => []),
       getConversionAllocationRules().catch(() => []),
-      getConversionRfqs().catch(() => [])
+      getConversionRfqs().catch(() => []),
+      getTowerLogisticsRequests().catch(() => [] as TowerLogisticsRequestSummary[]),
     ]);
-    return { projects: projects ?? [], manufacturers, capacities, rules, rfqs };
+    return { projects: projects ?? [], manufacturers, capacities, rules, rfqs, logisticsRequests };
   },
   errorComponent: ({ error }) => {
     return (
@@ -246,7 +252,7 @@ function SearchableFilterSelect({
 function ConversionProjectsPage() {
   const { t } = useI18n();
   const loaderData = Route.useLoaderData() as any;
-  const { projects, manufacturers, capacities, rules, rfqs } = loaderData;
+  const { projects, manufacturers, capacities, rules, rfqs, logisticsRequests = [] } = loaderData;
   
   const conversionMembers = REAL_USERS.filter((u) => u.roleId === "conversion");
   const [projectsList, setProjectsList] = useState<any[]>(projects);
@@ -853,12 +859,18 @@ function ConversionProjectsPage() {
                 <TableHead className="text-center border-l bg-blue-500/5">{t("conversion.projects.table.steel")}</TableHead>
                 <TableHead className="text-center border-l bg-emerald-500/5">{t("conversion.projects.table.flanges")}</TableHead>
                 <TableHead className="text-center border-l bg-amber-500/5">{t("conversion.projects.table.internals")}</TableHead>
+                <TableHead
+                  className="text-center border-l bg-[#0D3A6B]/5 min-w-[160px]"
+                  title="TOWER LOG transport cost (assigned manufacturer cost when awarded, or logistics quotation status)"
+                >
+                  Tower Log Cost
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filteredProjects.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
+                  <TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
                     No projects found.
                   </TableCell>
                 </TableRow>
@@ -1091,6 +1103,93 @@ function ConversionProjectsPage() {
                         <SupplyStatusBadge status={project.internalsStatus} />
                         <span className="text-[10px] text-muted-foreground">{project.internalsRequiredSets?.toLocaleString()} {t("conversion.projects.table.towers")}</span>
                       </div>
+                    </TableCell>
+
+                    {/* Tower Log Cost */}
+                    <TableCell className="text-center border-l bg-[#0D3A6B]/5">
+                      {(() => {
+                        const awardedRfqsForProject = (rfqs || []).filter(
+                          (r: any) => r.project === project.projectName && r.status === "Adjudicado"
+                        );
+                        const logSummary = resolveProjectTowerLogCost({
+                          projectName: project.projectName,
+                          projectCode: project.sapId || project.projectCode || project.psp,
+                          psp: project.psp,
+                          sapId: project.sapId,
+                          qtyTowers: Number(project.qtyTowers) || 1,
+                          awardedRfqs: awardedRfqsForProject,
+                          evaluations: logisticsRequests as TowerLogisticsRequestSummary[],
+                        });
+
+                        if (logSummary.state === "assigned" && logSummary.perTowerEur !== null) {
+                          return (
+                            <div className="flex flex-col items-center gap-1">
+                              <span className="text-xs font-mono font-bold text-[#0D3A6B] dark:text-blue-300">
+                                €{Math.round(logSummary.perTowerEur).toLocaleString()} / tw
+                              </span>
+                              <span className="text-[10px] text-muted-foreground font-mono">
+                                €{Math.round(logSummary.projectTotalEur ?? 0).toLocaleString()} · {logSummary.supplierLabel}
+                              </span>
+                            </div>
+                          );
+                        }
+
+                        if (logSummary.state === "single_quote" && logSummary.perTowerEur !== null) {
+                          return (
+                            <div className="flex flex-col items-center gap-1">
+                              <span className="text-xs font-mono font-semibold text-foreground">
+                                €{Math.round(logSummary.perTowerEur).toLocaleString()} / tw
+                              </span>
+                              <span className="text-[10px] text-muted-foreground truncate max-w-[145px]" title={logSummary.supplierLabel || undefined}>
+                                {logSummary.supplierLabel} (Quote)
+                              </span>
+                            </div>
+                          );
+                        }
+
+                        if (logSummary.state === "multi_quoted" && logSummary.minPerTowerEur !== null) {
+                          return (
+                            <div className="flex flex-col items-center gap-1">
+                              <Badge
+                                variant="outline"
+                                className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-[10px] font-semibold"
+                              >
+                                Quoted ({logSummary.quotedOriginCount} origins)
+                              </Badge>
+                              <span className="text-[10px] text-muted-foreground font-mono">
+                                From €{Math.round(logSummary.minPerTowerEur).toLocaleString()} / tw
+                              </span>
+                            </div>
+                          );
+                        }
+
+                        if (logSummary.state === "pending") {
+                          return (
+                            <div className="flex flex-col items-center gap-1">
+                              <Badge
+                                variant="outline"
+                                className="bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 text-[10px] font-semibold"
+                              >
+                                Pending
+                              </Badge>
+                              <span className="text-[10px] text-muted-foreground">
+                                {logSummary.supplierLabel
+                                  ? logSummary.supplierLabel
+                                  : `${logSummary.quotedOriginCount}/${logSummary.totalOriginCount} origins`}
+                              </span>
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <div className="flex flex-col items-center gap-1">
+                            <Badge variant="outline" className="text-muted-foreground border-dashed text-[10px]">
+                              Unassigned
+                            </Badge>
+                            <span className="text-[10px] text-muted-foreground">—</span>
+                          </div>
+                        );
+                      })()}
                     </TableCell>
                   </TableRow>
                   );
@@ -1978,6 +2077,117 @@ function ConversionProjectsPage() {
                       )}
                     </CardContent>
                   </Card>
+
+                  {/* Tower Log Cost Panel */}
+                  {(() => {
+                    const awardedRfqsForDetail = (rfqs || []).filter(
+                      (r: any) => r.project === selectedProject.projectName && r.status === "Adjudicado"
+                    );
+                    const detailLog = resolveProjectTowerLogCost({
+                      projectName: selectedProject.projectName,
+                      projectCode: selectedProject.sapId || selectedProject.projectCode || selectedProject.psp,
+                      psp: selectedProject.psp,
+                      sapId: selectedProject.sapId,
+                      qtyTowers: Number(selectedProject.qtyTowers) || 1,
+                      awardedRfqs: awardedRfqsForDetail,
+                      evaluations: logisticsRequests as TowerLogisticsRequestSummary[],
+                    });
+                    const portalHref = `/portal/logistics?project=${encodeURIComponent(selectedProject.projectName)}`;
+
+                    return (
+                      <Card className="border-t-4 border-t-[#0D3A6B]">
+                        <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2">
+                          <div>
+                            <CardTitle className="text-base flex items-center gap-2">
+                              <Truck className="h-4 w-4 text-[#0D3A6B] dark:text-blue-400" />
+                              <span>Tower Log Cost</span>
+                              {detailLog.state === "assigned" ? (
+                                <Badge variant="outline" className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-[10px]">
+                                  Assigned ({detailLog.supplierLabel})
+                                </Badge>
+                              ) : detailLog.state === "multi_quoted" || detailLog.state === "single_quote" ? (
+                                <Badge variant="outline" className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-[10px]">
+                                  Quoted ({detailLog.quotedOriginCount}/{detailLog.totalOriginCount} origins)
+                                </Badge>
+                              ) : detailLog.state === "pending" ? (
+                                <Badge variant="outline" className="bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 text-[10px]">
+                                  Pending
+                                </Badge>
+                              ) : (
+                                <Badge variant="outline" className="text-muted-foreground border-dashed text-[10px]">
+                                  Not requested
+                                </Badge>
+                              )}
+                            </CardTitle>
+                            <p className="text-xs text-muted-foreground mt-1">
+                              Heavy transport logistics costs quoted by Nordex Logistics per factory origin.
+                            </p>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 px-2.5 text-xs gap-1.5"
+                            onClick={() => window.open(portalHref, "_blank", "noopener,noreferrer")}
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            Logistics Portal
+                          </Button>
+                        </CardHeader>
+                        <CardContent>
+                          {detailLog.items.length === 0 ? (
+                            <div className="flex flex-col items-center justify-center p-5 text-muted-foreground gap-1.5 bg-muted/20 rounded-md border border-dashed">
+                              <Truck className="w-5 h-5 opacity-60" />
+                              <span className="text-xs">No TOWER LOG evaluation requested yet for this project.</span>
+                            </div>
+                          ) : (
+                            <div className="overflow-x-auto rounded-md border">
+                              <table className="w-full text-xs text-left border-collapse">
+                                <thead>
+                                  <tr className="bg-muted/50 border-b text-muted-foreground text-[11px]">
+                                    <th className="py-2 px-3 font-semibold">Origin Factory</th>
+                                    <th className="py-2 px-3 font-semibold">Route (POL → POD)</th>
+                                    <th className="py-2 px-3 font-semibold">Mode</th>
+                                    <th className="py-2 px-3 font-semibold text-right">Cost / Tower (EUR)</th>
+                                    <th className="py-2 px-3 font-semibold text-right">Project Total (EUR)</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y">
+                                  {detailLog.items.map((item) => {
+                                    const perTwEur = convertLogisticsAmountToEur(
+                                      item.pricePerTower,
+                                      detailLog.currency,
+                                      detailLog.exchangeRateToEur
+                                    );
+                                    const totalEur = convertLogisticsAmountToEur(
+                                      item.projectTotal,
+                                      detailLog.currency,
+                                      detailLog.exchangeRateToEur
+                                    );
+                                    return (
+                                      <tr key={item.id} className="hover:bg-muted/20">
+                                        <td className="py-2 px-3 font-semibold text-foreground">{item.supplierName}</td>
+                                        <td className="py-2 px-3 text-muted-foreground">
+                                          {item.pol || item.pod ? `${item.pol || "—"} → ${item.pod || "—"}` : "—"}
+                                        </td>
+                                        <td className="py-2 px-3 text-muted-foreground">{item.transportMode || "Single"}</td>
+                                        <td className="py-2 px-3 text-right font-mono font-semibold text-foreground">
+                                          {perTwEur > 0 ? `€${Math.round(perTwEur).toLocaleString()}` : "Pending"}
+                                        </td>
+                                        <td className="py-2 px-3 text-right font-mono text-muted-foreground">
+                                          {totalEur > 0 ? `€${Math.round(totalEur).toLocaleString()}` : "—"}
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+                        </CardContent>
+                      </Card>
+                    );
+                  })()}
 
                 </div>
               </div>

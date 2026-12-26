@@ -57,6 +57,7 @@ export interface TowerLogisticsRequestSummary {
   towerType: string;
   qtySections: number;
   currency: string;
+  exchangeRateToEur: number;
   quarter: string;
   status: string;
   requestSource: string | null;
@@ -517,6 +518,7 @@ export async function listTowerLogisticsRequestsServer(): Promise<
         towerType: ev.towerType || "—",
         qtySections: Number(ev.qtySections) || 1,
         currency: ev.currency || "EUR",
+        exchangeRateToEur: Number(ev.exchangeRateToEur) > 0 ? Number(ev.exchangeRateToEur) : 1,
         quarter: ev.quarter || "—",
         status: ev.status || "Pendiente",
         requestSource: ev.requestSource ?? null,
