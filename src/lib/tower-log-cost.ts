@@ -21,6 +21,7 @@ export interface TowerLogEvaluationLike {
   requestSource?: string | null;
   notifiedAt?: string | null;
   completedAt?: string | null;
+  updatedAt?: string | null;
   items: readonly TowerLogCostItemLike[];
 }
 
@@ -58,7 +59,29 @@ export interface ProjectTowerLogCostSummary {
   totalOriginCount: number;
   requestSource: string | null;
   evaluationStatus: string | null;
+  lastUpdatedAt: string | null;
+  evaluatedProjectSize: number | null;
+  isScopeChanged: boolean;
+  needsLogisticsUpdate: boolean;
+  updateStatusReason: string | null;
   items: readonly TowerLogCostItemLike[];
+}
+
+export function formatTowerLogDateDmy(isoOrSqlDate: string | null | undefined): string | null {
+  if (!isoOrSqlDate) return null;
+  const trimmed = isoOrSqlDate.trim();
+  if (!trimmed) return null;
+  const normalized = trimmed.includes("T") ? trimmed : trimmed.replace(" ", "T");
+  const parsed = new Date(normalized);
+  if (Number.isNaN(parsed.getTime())) {
+    const match = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (match) return `${match[3]}/${match[2]}/${match[1]}`;
+    return null;
+  }
+  const dd = String(parsed.getDate()).padStart(2, "0");
+  const mm = String(parsed.getMonth() + 1).padStart(2, "0");
+  const yyyy = parsed.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
 }
 
 function normalizeLookupKey(value: string | null | undefined): string {
@@ -156,6 +179,11 @@ export function resolveProjectTowerLogCost(params: {
       totalOriginCount: 0,
       requestSource: null,
       evaluationStatus: null,
+      lastUpdatedAt: null,
+      evaluatedProjectSize: null,
+      isScopeChanged: false,
+      needsLogisticsUpdate: true,
+      updateStatusReason: "No TOWER LOG cost evaluation has been requested or updated yet.",
       items: [],
     };
   }
@@ -164,6 +192,17 @@ export function resolveProjectTowerLogCost(params: {
   const fx = Number(evaluation.exchangeRateToEur) > 0 ? Number(evaluation.exchangeRateToEur) : 1;
   const items = evaluation.items || [];
   const quotedItems = items.filter((it) => (Number(it.pricePerTower) || 0) > 0);
+  const lastUpdatedAt =
+    quotedItems.length > 0 ? (evaluation.completedAt || evaluation.updatedAt || null) : null;
+  const evaluatedProjectSize =
+    Number(evaluation.projectSize) > 0 ? Number(evaluation.projectSize) : null;
+  const isScopeChanged =
+    quotedItems.length > 0 &&
+    evaluatedProjectSize !== null &&
+    evaluatedProjectSize !== qtyTowers;
+  const scopeChangedReason = isScopeChanged
+    ? `Project volume changed (${evaluatedProjectSize} WTG quoted vs ${qtyTowers} WTG current) — logistics cost re-confirmation recommended.`
+    : null;
 
   const awardedList = (params.awardedRfqs || [])
     .filter((r) => (r.status || "").trim() === "Adjudicado")
@@ -218,11 +257,17 @@ export function resolveProjectTowerLogCost(params: {
         totalOriginCount: items.length,
         requestSource: evaluation.requestSource ?? null,
         evaluationStatus: evaluation.status ?? null,
+        lastUpdatedAt,
+        evaluatedProjectSize,
+        isScopeChanged,
+        needsLogisticsUpdate: isScopeChanged,
+        updateStatusReason: scopeChangedReason,
         items,
       };
     }
 
     // Fail-closed: awarded manufacturer has no quoted logistics cost yet -> pending for that supplier
+    const pendingAwardedLabel = awardedList.map((a) => a.manufacturer).join(", ");
     return {
       state: "pending",
       evaluationId: evaluation.id,
@@ -232,12 +277,17 @@ export function resolveProjectTowerLogCost(params: {
       perTowerEur: null,
       projectTotalEur: null,
       minPerTowerEur: null,
-      supplierLabel: awardedList.map((a) => a.manufacturer).join(", "),
+      supplierLabel: pendingAwardedLabel,
       awardedManufacturerCount: awardedList.length,
       quotedOriginCount: quotedItems.length,
       totalOriginCount: items.length,
       requestSource: evaluation.requestSource ?? null,
       evaluationStatus: evaluation.status ?? null,
+      lastUpdatedAt: null,
+      evaluatedProjectSize,
+      isScopeChanged: false,
+      needsLogisticsUpdate: true,
+      updateStatusReason: `TOWER LOG cost pending for awarded manufacturer (${pendingAwardedLabel}).`,
       items,
     };
   }
@@ -265,6 +315,11 @@ export function resolveProjectTowerLogCost(params: {
       totalOriginCount: items.length,
       requestSource: evaluation.requestSource ?? null,
       evaluationStatus: evaluation.status ?? null,
+      lastUpdatedAt,
+      evaluatedProjectSize,
+      isScopeChanged,
+      needsLogisticsUpdate: isScopeChanged,
+      updateStatusReason: scopeChangedReason,
       items,
     };
   }
@@ -291,6 +346,11 @@ export function resolveProjectTowerLogCost(params: {
       totalOriginCount: items.length,
       requestSource: evaluation.requestSource ?? null,
       evaluationStatus: evaluation.status ?? null,
+      lastUpdatedAt,
+      evaluatedProjectSize,
+      isScopeChanged,
+      needsLogisticsUpdate: isScopeChanged,
+      updateStatusReason: scopeChangedReason,
       items,
     };
   }
@@ -311,6 +371,11 @@ export function resolveProjectTowerLogCost(params: {
     totalOriginCount: items.length,
     requestSource: evaluation.requestSource ?? null,
     evaluationStatus: evaluation.status ?? null,
+    lastUpdatedAt: null,
+    evaluatedProjectSize,
+    isScopeChanged: false,
+    needsLogisticsUpdate: true,
+    updateStatusReason: `TOWER LOG requested — awaiting Logistics team update (0/${items.length} origins quoted).`,
     items,
   };
 }

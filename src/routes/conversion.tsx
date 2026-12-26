@@ -152,6 +152,10 @@ import {
   TowerLogisticsRequestsPanel,
 } from "@/components/conversion/tower-logistics-panel";
 import {
+  formatTowerLogDateDmy,
+  resolveProjectTowerLogCost,
+} from "@/lib/tower-log-cost";
+import {
   hasScheduleDeviation,
   type SupplierScheduleProposal,
 } from "@/lib/schedule-proposal";
@@ -2427,6 +2431,20 @@ function ConversionPage() {
   ]);
 
   const directBuyAlertKey = `${newRfqProjectName}::${newRfqModel}`;
+
+  const selectedProjectTowerLogStatus = useMemo(() => {
+    if (!newRfqProjectName) return null;
+    const awardedForProject = rfqs.filter(
+      (r) => r.project === newRfqProjectName && r.status === "Adjudicado"
+    );
+    return resolveProjectTowerLogCost({
+      projectName: newRfqProjectName,
+      projectCode: selectedProject?.id || null,
+      qtyTowers: Number(newRfqQty || selectedProject?.qty || 1),
+      awardedRfqs: awardedForProject,
+      evaluations: towerLogisticsRequests,
+    });
+  }, [newRfqProjectName, newRfqQty, selectedProject?.id, selectedProject?.qty, rfqs, towerLogisticsRequests]);
 
   const triggerDirectBuyMissingPriceAlert = async (
     rfqId?: string | null,
@@ -11377,21 +11395,27 @@ function ConversionPage() {
                   </p>
                 </div>
 
-                {newRfqProjectName && missingDirectBuyGaps.length > 0 && (
+                {newRfqProjectName &&
+                  (missingDirectBuyGaps.length > 0 ||
+                    Boolean(selectedProjectTowerLogStatus?.needsLogisticsUpdate)) && (
                   <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-3 text-xs">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="flex items-start gap-2.5">
                         <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                         <div>
                           <div className="font-bold text-amber-950 dark:text-amber-200 flex items-center gap-2 flex-wrap">
-                            <span>Missing Direct Buy Price Lists Detected</span>
+                            <span>
+                              {missingDirectBuyGaps.length > 0
+                                ? "Missing Direct Buy / Logistics Updates Detected"
+                                : "TOWER LOG Cost Update Pending"}
+                            </span>
                             <Badge
                               variant="outline"
                               className="text-[10px] py-0 px-1.5 h-4.5 bg-background/80 text-amber-900 dark:text-amber-200 border-amber-500/40 font-mono"
                             >
                               Non-Blocking
                             </Badge>
-                            {directBuyNotifiedForKey === directBuyAlertKey && (
+                            {directBuyNotifiedForKey === directBuyAlertKey && missingDirectBuyGaps.length > 0 && (
                               <Badge
                                 variant="outline"
                                 className="text-[10px] py-0 px-1.5 h-4.5 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/40 font-semibold"
@@ -11401,14 +11425,22 @@ function ConversionPage() {
                             )}
                           </div>
                           <p className="text-[11px] text-amber-900/85 dark:text-amber-200/85 mt-0.5">
-                            Direct prices for Master Schedule tower{" "}
-                            <span className="font-mono font-semibold">{newRfqModel}</span> are incomplete.
-                            Urgent RFQs remain unblocked — saving or creating this RFQ will automatically
-                            notify the responsible Direct Buy stakeholders in-app.
+                            {missingDirectBuyGaps.length > 0 ? (
+                              <>
+                                Direct prices for Master Schedule tower{" "}
+                                <span className="font-mono font-semibold">{newRfqModel}</span> are incomplete.
+                                Urgent RFQs remain unblocked — saving or creating this RFQ will automatically
+                                notify the responsible Direct Buy stakeholders in-app.
+                              </>
+                            ) : (
+                              selectedProjectTowerLogStatus?.updateStatusReason ||
+                              "TOWER LOG transport costs have not been updated yet for this project."
+                            )}
                           </p>
                         </div>
                       </div>
 
+                      {missingDirectBuyGaps.length > 0 && (
                       <div className="flex items-center gap-2 flex-wrap">
                         <div className="inline-flex items-center rounded-md border border-amber-500/40 bg-background p-0.5 text-[11px]">
                           <button
@@ -11449,6 +11481,7 @@ function ConversionPage() {
                           {isNotifyingDirectBuy ? "Notifying..." : "Notify Direct Buy Now"}
                         </Button>
                       </div>
+                      )}
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
@@ -11468,6 +11501,81 @@ function ConversionPage() {
                           </div>
                         </div>
                       ))}
+
+                      {selectedProjectTowerLogStatus && (
+                        <div
+                          className={`rounded-lg border px-3 py-2 space-y-1.5 ${
+                            selectedProjectTowerLogStatus.needsLogisticsUpdate
+                              ? "border-amber-500/35 bg-background/85"
+                              : "border-emerald-500/30 bg-emerald-500/5"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-foreground flex items-center gap-1.5">
+                              <Truck className="h-3.5 w-3.5 text-[#0D3A6B] dark:text-blue-400" />
+                              Tower Logistics (TOWER LOG)
+                            </span>
+                            <Badge
+                              variant="outline"
+                              className={`text-[9.5px] font-mono uppercase ${
+                                selectedProjectTowerLogStatus.needsLogisticsUpdate
+                                  ? "border-amber-500/40 text-amber-800 dark:text-amber-300"
+                                  : "border-emerald-500/40 text-emerald-700 dark:text-emerald-300"
+                              }`}
+                            >
+                              {selectedProjectTowerLogStatus.isScopeChanged
+                                ? "WTG Changed"
+                                : selectedProjectTowerLogStatus.state === "not_requested"
+                                ? "Not Updated"
+                                : selectedProjectTowerLogStatus.state === "pending"
+                                ? "Pending"
+                                : "Updated"}
+                            </Badge>
+                          </div>
+                          <div className="text-[11px] text-muted-foreground">
+                            {selectedProjectTowerLogStatus.needsLogisticsUpdate
+                              ? selectedProjectTowerLogStatus.updateStatusReason
+                              : `Updated${
+                                  formatTowerLogDateDmy(selectedProjectTowerLogStatus.lastUpdatedAt)
+                                    ? ` on ${formatTowerLogDateDmy(selectedProjectTowerLogStatus.lastUpdatedAt)}`
+                                    : ""
+                                } (${selectedProjectTowerLogStatus.quotedOriginCount}/${selectedProjectTowerLogStatus.totalOriginCount} origins quoted).`}
+                          </div>
+                          {selectedProjectTowerLogStatus.needsLogisticsUpdate && (
+                            <div className="flex items-center gap-2 pt-0.5">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setRfqDispatchMode("logistics_only");
+                                  setRfqModalTab("manufacturers");
+                                }}
+                                className="h-6 px-2 text-[10.5px] border-[#0D3A6B]/40 text-[#0D3A6B] dark:text-blue-300 hover:bg-[#0D3A6B]/10 gap-1"
+                              >
+                                <Truck className="h-3 w-3" />
+                                Request TOWER LOG Now
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() =>
+                                  window.open(
+                                    `/portal/logistics?project=${encodeURIComponent(newRfqProjectName)}`,
+                                    "_blank",
+                                    "noopener,noreferrer"
+                                  )
+                                }
+                                className="h-6 px-2 text-[10.5px] text-muted-foreground hover:text-foreground gap-1"
+                              >
+                                <ExternalLink className="h-3 w-3" />
+                                Portal
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}

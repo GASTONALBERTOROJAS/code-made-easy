@@ -57,6 +57,7 @@ import { getConversionRfqs } from "@/functions/conversion-rfqs";
 import { getTowerLogisticsRequests, type TowerLogisticsRequestSummary } from "@/functions/logistics";
 import {
   convertLogisticsAmountToEur,
+  formatTowerLogDateDmy,
   resolveProjectTowerLogCost,
 } from "@/lib/tower-log-cost";
 
@@ -1121,35 +1122,63 @@ function ConversionProjectsPage() {
                           evaluations: logisticsRequests as TowerLogisticsRequestSummary[],
                         });
 
+                        const updatedDateLabel = formatTowerLogDateDmy(logSummary.lastUpdatedAt);
+
                         if (logSummary.state === "assigned" && logSummary.perTowerEur !== null) {
                           return (
-                            <div className="flex flex-col items-center gap-1">
+                            <div className="flex flex-col items-center gap-0.5">
                               <span className="text-xs font-mono font-bold text-[#0D3A6B] dark:text-blue-300">
                                 €{Math.round(logSummary.perTowerEur).toLocaleString()} / tw
                               </span>
                               <span className="text-[10px] text-muted-foreground font-mono">
                                 €{Math.round(logSummary.projectTotalEur ?? 0).toLocaleString()} · {logSummary.supplierLabel}
                               </span>
+                              {logSummary.isScopeChanged ? (
+                                <Badge
+                                  variant="outline"
+                                  className="mt-0.5 bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/40 text-[9px] px-1.5 py-0 h-4"
+                                  title={logSummary.updateStatusReason || undefined}
+                                >
+                                  WTG Changed ({logSummary.evaluatedProjectSize}→{project.qtyTowers})
+                                </Badge>
+                              ) : updatedDateLabel ? (
+                                <span className="text-[9.5px] text-muted-foreground/80">
+                                  Updated {updatedDateLabel}
+                                </span>
+                              ) : null}
                             </div>
                           );
                         }
 
                         if (logSummary.state === "single_quote" && logSummary.perTowerEur !== null) {
                           return (
-                            <div className="flex flex-col items-center gap-1">
+                            <div className="flex flex-col items-center gap-0.5">
                               <span className="text-xs font-mono font-semibold text-foreground">
                                 €{Math.round(logSummary.perTowerEur).toLocaleString()} / tw
                               </span>
                               <span className="text-[10px] text-muted-foreground truncate max-w-[145px]" title={logSummary.supplierLabel || undefined}>
                                 {logSummary.supplierLabel} (Quote)
                               </span>
+                              {logSummary.isScopeChanged ? (
+                                <Badge
+                                  variant="outline"
+                                  className="mt-0.5 bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/40 text-[9px] px-1.5 py-0 h-4"
+                                  title={logSummary.updateStatusReason || undefined}
+                                >
+                                  WTG Changed ({logSummary.evaluatedProjectSize}→{project.qtyTowers})
+                                </Badge>
+                              ) : updatedDateLabel ? (
+                                <span className="text-[9.5px] text-muted-foreground/80">
+                                  Updated {updatedDateLabel}
+                                </span>
+                              ) : null}
                             </div>
                           );
                         }
 
                         if (logSummary.state === "multi_quoted" && logSummary.minPerTowerEur !== null) {
                           return (
-                            <div className="flex flex-col items-center gap-1">
+                            <div className="flex flex-col items-center gap-0.5">
                               <Badge
                                 variant="outline"
                                 className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-[10px] font-semibold"
@@ -1159,6 +1188,19 @@ function ConversionProjectsPage() {
                               <span className="text-[10px] text-muted-foreground font-mono">
                                 From €{Math.round(logSummary.minPerTowerEur).toLocaleString()} / tw
                               </span>
+                              {logSummary.isScopeChanged ? (
+                                <Badge
+                                  variant="outline"
+                                  className="mt-0.5 bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/40 text-[9px] px-1.5 py-0 h-4"
+                                  title={logSummary.updateStatusReason || undefined}
+                                >
+                                  WTG Changed ({logSummary.evaluatedProjectSize}→{project.qtyTowers})
+                                </Badge>
+                              ) : updatedDateLabel ? (
+                                <span className="text-[9.5px] text-muted-foreground/80">
+                                  Updated {updatedDateLabel}
+                                </span>
+                              ) : null}
                             </div>
                           );
                         }
@@ -2121,7 +2163,15 @@ function ConversionProjectsPage() {
                             </CardTitle>
                             <p className="text-xs text-muted-foreground mt-1">
                               Heavy transport logistics costs quoted by Nordex Logistics per factory origin.
+                              {formatTowerLogDateDmy(detailLog.lastUpdatedAt)
+                                ? ` Last updated ${formatTowerLogDateDmy(detailLog.lastUpdatedAt)}.`
+                                : ""}
                             </p>
+                            {detailLog.isScopeChanged && detailLog.updateStatusReason && (
+                              <p className="text-[11px] text-amber-700 dark:text-amber-300 font-medium mt-1">
+                                ⚠ {detailLog.updateStatusReason}
+                              </p>
+                            )}
                           </div>
                           <Button
                             type="button"

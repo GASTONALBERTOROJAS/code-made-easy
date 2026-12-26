@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   convertLogisticsAmountToEur,
+  formatTowerLogDateDmy,
   resolveProjectTowerLogCost,
   type TowerLogEvaluationLike,
 } from "../src/lib/tower-log-cost";
@@ -191,4 +192,40 @@ test("returns pending when evaluation exists with 0 quoted origins", () => {
   assert.equal(res.state, "pending");
   assert.equal(res.quotedOriginCount, 0);
   assert.equal(res.totalOriginCount, 1);
+  assert.equal(res.needsLogisticsUpdate, true);
+  assert.equal(res.lastUpdatedAt, null);
+});
+
+test("tracks lastUpdatedAt date formatting and flags WTG scope change when project volume differs from logistics quote", () => {
+  const datedEval: TowerLogEvaluationLike = {
+    ...SAMPLE_MULTI_EVAL,
+    projectSize: 14,
+    updatedAt: "2026-11-11 09:22:56.253384",
+    completedAt: null,
+  };
+
+  assert.equal(formatTowerLogDateDmy("2026-11-11 09:22:56.253384"), "11/11/2026");
+  assert.equal(formatTowerLogDateDmy("2026-12-26T15:30:00Z"), "26/12/2026");
+  assert.equal(formatTowerLogDateDmy(null), null);
+
+  const matchingScope = resolveProjectTowerLogCost({
+    projectName: "Libental",
+    qtyTowers: 14,
+    awardedRfqs: [],
+    evaluations: [datedEval],
+  });
+  assert.equal(matchingScope.lastUpdatedAt, "2026-11-11 09:22:56.253384");
+  assert.equal(matchingScope.isScopeChanged, false);
+  assert.equal(matchingScope.needsLogisticsUpdate, false);
+
+  const changedScope = resolveProjectTowerLogCost({
+    projectName: "Libental",
+    qtyTowers: 21,
+    awardedRfqs: [],
+    evaluations: [datedEval],
+  });
+  assert.equal(changedScope.isScopeChanged, true);
+  assert.equal(changedScope.needsLogisticsUpdate, true);
+  assert.equal(changedScope.evaluatedProjectSize, 14);
+  assert.ok(changedScope.updateStatusReason?.includes("14 WTG quoted vs 21 WTG current"));
 });
