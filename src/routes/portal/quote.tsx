@@ -23,7 +23,12 @@ import {
   MIN_QUOTE_VALIDITY_DAYS,
   parseQuoteValidityDays,
 } from "@/lib/quote-validity";
-import { normalizeTcoPaintingSystem } from "@/lib/tco-painting-system";
+import {
+  computePaintingSystemPricing,
+  isC4C5PaintingSystem,
+  isPaintingSystemAdditionalCostLocked,
+  normalizeTcoPaintingSystem,
+} from "@/lib/tco-painting-system";
 import {
   MAX_ADDITIONAL_COST_LINES,
   sanitizeAdditionalCosts,
@@ -1188,12 +1193,29 @@ function PortalQuotePage() {
       if (parsedValues.length === 0) return;
 
       setIsDirty(true);
+      const lockedPaintingSubRow = isPaintingSystemAdditionalCostLocked(
+        data?.tcoData?.paintingSystemNormalized ??
+          normalizeTcoPaintingSystem({
+            tcoFile: data?.tcoData?.tcoFile,
+            towerBasicsCorrosion: data?.tcoData?.towerBasics?.corrosionProtection,
+            towerBasicsComments: data?.tcoData?.towerBasics?.comments,
+            specsPaintingSystem: data?.tcoData?.specs?.paintingSystem ?? data?.rfq?.paintingSystem ?? null,
+            allowSpecsFallback: true,
+          })
+      );
       setCosts((prev) => {
         const next = { ...prev };
         for (let i = 0; i < parsedValues.length; i++) {
           const targetIdx = startIdx + i;
           if (targetIdx < standardConversionItems.length) {
             const targetItem = standardConversionItems[targetIdx];
+            if (
+              lockedPaintingSubRow &&
+              String(targetItem.name || "").trim().toLowerCase() === "material - painting system"
+            ) {
+              next[targetItem.id] = 0;
+              continue;
+            }
             next[targetItem.id] = parsedValues[i];
           }
         }
@@ -1204,7 +1226,23 @@ function PortalQuotePage() {
       if (singleVal !== null) {
         e.preventDefault();
         const targetItem = standardConversionItems[startIdx];
-        if (targetItem) {
+        const lockedPaintingSubRow = isPaintingSystemAdditionalCostLocked(
+          data?.tcoData?.paintingSystemNormalized ??
+            normalizeTcoPaintingSystem({
+              tcoFile: data?.tcoData?.tcoFile,
+              towerBasicsCorrosion: data?.tcoData?.towerBasics?.corrosionProtection,
+              towerBasicsComments: data?.tcoData?.towerBasics?.comments,
+              specsPaintingSystem: data?.tcoData?.specs?.paintingSystem ?? data?.rfq?.paintingSystem ?? null,
+              allowSpecsFallback: true,
+            })
+        );
+        if (
+          targetItem &&
+          !(
+            lockedPaintingSubRow &&
+            String(targetItem.name || "").trim().toLowerCase() === "material - painting system"
+          )
+        ) {
           setIsDirty(true);
           setCosts((prev) => ({ ...prev, [targetItem.id]: singleVal }));
         }
@@ -2572,6 +2610,8 @@ function PortalQuotePage() {
       allowSpecsFallback: true,
     });
   const tcoPaintingSystemSpec = normalizedPaintingSystem.label;
+  const isPaintingSystemUpgradeLocked = isPaintingSystemAdditionalCostLocked(normalizedPaintingSystem);
+  const isC4C5PaintingFormula = isC4C5PaintingSystem(normalizedPaintingSystem);
   const tcoPaintingSystemComment =
     normalizedPaintingSystem.comment &&
     (normalizedPaintingSystem.code === "OTHER" ||
@@ -2579,6 +2619,19 @@ function PortalQuotePage() {
       normalizedPaintingSystem.code === "C4_C5_VH_SPECIAL")
       ? normalizedPaintingSystem.comment
       : null;
+
+  const getEffectiveConversionLocalCost = (
+    item: { id: string; name: string },
+    costMap: Record<string, number> = costs
+  ): number => {
+    if (
+      isPaintingSystemUpgradeLocked &&
+      String(item.name || "").trim().toLowerCase() === "material - painting system"
+    ) {
+      return 0;
+    }
+    return Math.max(0, Number(costMap[item.id]) || 0);
+  };
 
   const tcoRows = useMemo(() => {
     const specs = tcoData?.specs;
@@ -2808,17 +2861,33 @@ function PortalQuotePage() {
   );
 
   const totalLocalPerTower =
-    nonOtherStandardItems.reduce((sum, item) => sum + (Number(costs[item.id]) || 0), 0) +
+    nonOtherStandardItems.reduce((sum, item) => sum + getEffectiveConversionLocalCost(item, costs), 0) +
     othersLocalTotal;
   const totalLocalProjectCost = totalLocalPerTower * totalWTG;
 
   const costPerTower =
     nonOtherStandardItems.reduce(
-      (sum, item) => sum + (Number(costs[item.id]) || 0) / effectiveConversionFx,
+      (sum, item) => sum + getEffectiveConversionLocalCost(item, costs) / effectiveConversionFx,
       0
     ) +
     othersLocalTotal / effectiveConversionFx;
   const totalProjectCost = costPerTower * totalWTG;
+
+  const paintingAreaItem = nonOtherStandardItems.find(
+    (item) => String(item.name || "").trim().toLowerCase() === "material - painting area"
+  );
+  const paintingSystemItem = nonOtherStandardItems.find(
+    (item) => String(item.name || "").trim().toLowerCase() === "material - painting system"
+  );
+  const paintingPricingSummaryEur = computePaintingSystemPricing({
+    normalizedPainting: normalizedPaintingSystem,
+    basePaintingAreaCost: paintingAreaItem
+      ? getEffectiveConversionLocalCost(paintingAreaItem, costs) / effectiveConversionFx
+      : 0,
+    paintingSystemAdditionalCost: paintingSystemItem
+      ? getEffectiveConversionLocalCost(paintingSystemItem, costs) / effectiveConversionFx
+      : 0,
+  });
 
   const computeFormStateTotals = (state: ModelFormState) => {
     const steelSum = state.steelMatrix.reduce((s, r) => s + calculateMatrixRowTotal(r).totalRowLandedEur, 0);
@@ -2838,7 +2907,7 @@ function PortalQuotePage() {
     );
     const convPerTower =
       nonOtherStandardItems.reduce(
-        (sum, item) => sum + (Number(state.costs[item.id]) || 0) / fx,
+        (sum, item) => sum + getEffectiveConversionLocalCost(item, state.costs) / fx,
         0
       ) +
       stateOthersSum / fx;
@@ -2923,7 +2992,7 @@ function PortalQuotePage() {
     try {
       const standardUpdates = standardConversionItems.map((item) => {
         const isBaseOther = String(item.name || "").trim().toUpperCase() === "OTHERS";
-        const localVal = isBaseOther ? 0 : Number(costs[item.id]) || 0;
+        const localVal = isBaseOther ? 0 : getEffectiveConversionLocalCost(item, costs);
         return {
           id: item.id,
           name: item.name,
@@ -3103,7 +3172,7 @@ function PortalQuotePage() {
           const matchedCat = CONVERSION_CATEGORIES.find((cat) =>
             cat.items.some((ci) => ci.toLowerCase() === String(item.name || "").toLowerCase())
           );
-          const localVal = Number(costs[item.id]) || 0;
+          const localVal = getEffectiveConversionLocalCost(item, costs);
           return {
             id: item.id,
             name: item.name,
@@ -4874,7 +4943,7 @@ function PortalQuotePage() {
                           const categoryLocalTotal = isOthersCategory
                             ? othersLocalTotal
                             : categoryItems.reduce(
-                              (sum, it) => sum + (Number(costs[it.id]) || 0),
+                              (sum, it) => sum + getEffectiveConversionLocalCost(it, costs),
                               0
                             );
                           const categoryEurTotal = categoryLocalTotal / effectiveConversionFx;
@@ -4941,14 +5010,17 @@ function PortalQuotePage() {
                                 const paintingSysIdx = standardConversionItems.findIndex(
                                   (x) => x.name.trim().toLowerCase() === "material - painting system"
                                 ) + 1;
+                                const isPaintingAreaRow =
+                                  item.name.trim().toLowerCase() === "material - painting area";
                                 const isPaintingSystemSubRow =
                                   item.name.trim().toLowerCase() === "material - painting system";
+                                const isRowLocked = isPaintingSystemSubRow && isPaintingSystemUpgradeLocked;
                                 const displayRowNumber = isPaintingSystemSubRow
                                   ? `${Math.max(1, globalIdx - 1)}.1`
                                   : paintingSysIdx > 0 && globalIdx > paintingSysIdx
                                     ? String(globalIdx - 1)
                                     : String(globalIdx);
-                                const itemLocalCost = Number(costs[item.id]) || 0;
+                                const itemLocalCost = getEffectiveConversionLocalCost(item, costs);
                                 const itemEurCost = itemLocalCost / effectiveConversionFx;
                                 return (
                                   <tr
@@ -4974,10 +5046,12 @@ function PortalQuotePage() {
                                       }`}
                                     >
                                       {isPaintingSystemSubRow ? (
-                                        <div className="pl-2 border-l-2 border-[#0D3A6B]/40 space-y-0.5">
+                                        <div className="pl-2 border-l-2 border-[#0D3A6B]/40 space-y-1">
                                           <div className="flex items-center gap-1.5 flex-wrap">
                                             <span className="text-muted-foreground font-mono text-[11px]">
-                                              ↳ Painting System (TCO):
+                                              {isC4C5PaintingFormula
+                                                ? "↳ C4/C5 Additional Cost (TCO):"
+                                                : "↳ Painting System (TCO):"}
                                             </span>
                                             <span
                                               className={`font-semibold ${
@@ -4989,6 +5063,42 @@ function PortalQuotePage() {
                                               {tcoPaintingSystemSpec}
                                             </span>
                                           </div>
+                                          {isRowLocked && (
+                                            <div className="text-[10.5px] text-muted-foreground font-normal">
+                                              Included in base C3/C4 painting — no C4/C5 upgrade cost required
+                                            </div>
+                                          )}
+                                          {isC4C5PaintingFormula && (
+                                            <div className="inline-flex items-center gap-1.5 flex-wrap px-2 py-0.5 rounded bg-[#0D3A6B]/10 dark:bg-blue-950/60 border border-[#0D3A6B]/25 text-[10.5px] font-mono text-[#0D3A6B] dark:text-blue-300">
+                                              <span className="font-bold">C4/C5 =</span>
+                                              <span>
+                                                C3/C4 ({targetSymbol}{" "}
+                                                {paintingPricingSummaryEur.baseC3C4Cost.toLocaleString(undefined, {
+                                                  minimumFractionDigits: 2,
+                                                  maximumFractionDigits: 2,
+                                                })}
+                                                )
+                                              </span>
+                                              <span>+</span>
+                                              <span>
+                                                Additional ({targetSymbol}{" "}
+                                                {paintingPricingSummaryEur.additionalCost.toLocaleString(undefined, {
+                                                  minimumFractionDigits: 2,
+                                                  maximumFractionDigits: 2,
+                                                })}
+                                                )
+                                              </span>
+                                              <span>=</span>
+                                              <span className="font-bold">
+                                                {targetSymbol}{" "}
+                                                {paintingPricingSummaryEur.totalPaintingCost.toLocaleString(undefined, {
+                                                  minimumFractionDigits: 2,
+                                                  maximumFractionDigits: 2,
+                                                })}{" "}
+                                                / TW
+                                              </span>
+                                            </div>
+                                          )}
                                           {tcoPaintingSystemComment && (
                                             <div className="text-[10.5px] text-amber-700 dark:text-amber-300 font-normal">
                                               TCO Note: {tcoPaintingSystemComment}
@@ -4996,7 +5106,25 @@ function PortalQuotePage() {
                                           )}
                                         </div>
                                       ) : (
-                                        <span className="font-semibold">{item.name}</span>
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                          <span className="font-semibold">{item.name}</span>
+                                          {isPaintingAreaRow && isC4C5PaintingFormula && (
+                                            <Badge
+                                              variant="outline"
+                                              className="text-[10px] font-mono py-0 px-1.5 h-4 border-[#0D3A6B]/30 text-[#0D3A6B] dark:text-blue-300 bg-[#0D3A6B]/5"
+                                            >
+                                              Base C3 / C4
+                                            </Badge>
+                                          )}
+                                          {isPaintingAreaRow && isPaintingSystemUpgradeLocked && (
+                                            <Badge
+                                              variant="outline"
+                                              className="text-[10px] font-mono py-0 px-1.5 h-4 border-slate-400/40 text-muted-foreground"
+                                            >
+                                              C3 / C4 (H) Standard
+                                            </Badge>
+                                          )}
+                                        </div>
                                       )}
                                     </td>
                                     <td className="py-1.5 px-3 border-r border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
@@ -5008,8 +5136,27 @@ function PortalQuotePage() {
                                           type="number"
                                           min="0"
                                           step="any"
-                                          className="h-8 pl-6 pr-2 text-xs font-mono font-semibold bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B] text-right rounded shadow-2xs"
-                                          value={costs[item.id] === undefined || costs[item.id] === 0 ? "" : costs[item.id]}
+                                          disabled={isRowLocked}
+                                          readOnly={isRowLocked}
+                                          title={
+                                            isRowLocked
+                                              ? "Locked at 0.00 — C3 / C4 (H) Standard is included in base Material - Painting Area"
+                                              : isPaintingSystemSubRow && isC4C5PaintingFormula
+                                                ? "Enter additional upgrade cost over C3/C4 base painting"
+                                                : undefined
+                                          }
+                                          className={`h-8 pl-6 pr-2 text-xs font-mono font-semibold text-right rounded shadow-2xs ${
+                                            isRowLocked
+                                              ? "bg-slate-100 dark:bg-slate-800/70 text-muted-foreground border-slate-300 dark:border-slate-700 cursor-not-allowed opacity-80"
+                                              : "bg-white dark:bg-slate-900 text-foreground border-slate-300 dark:border-slate-700 focus:border-[#0D3A6B] focus:ring-1 focus:ring-[#0D3A6B]"
+                                          }`}
+                                          value={
+                                            isRowLocked
+                                              ? "0.00"
+                                              : costs[item.id] === undefined || costs[item.id] === 0
+                                                ? ""
+                                                : costs[item.id]
+                                          }
                                           onKeyDown={(e) => {
                                             if (e.key === "-" || e.key === "e" || e.key === "E") {
                                               e.preventDefault();
@@ -5017,6 +5164,7 @@ function PortalQuotePage() {
                                           }}
                                           onPaste={(e) => handlePasteOnConversionItem(e, globalIdx - 1)}
                                           onChange={(e) => {
+                                            if (isRowLocked) return;
                                             const val = parseFloat(e.target.value);
                                             setIsDirty(true);
                                             setCosts(prev => ({ ...prev, [item.id]: isNaN(val) ? 0 : Math.max(0, val) }));

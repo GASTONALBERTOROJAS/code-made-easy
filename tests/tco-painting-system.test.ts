@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import {
+  computePaintingSystemPricing,
   normalizeTcoPaintingSystem,
   type CanonicalPaintingSystemLabel,
 } from "../src/lib/tco-painting-system";
@@ -145,5 +146,65 @@ describe("TCO Painting / Corrosion Protection System Normalization", () => {
     assert.equal(counts["C4 / C5 (VH) - Special (ECR)"], 2);
     assert.equal(counts["Other (See TCO Comment)"], 2);
     assert.equal(counts["Not Specified in TCO"], 76);
+  });
+
+  it("computes C4/C5 = C3/C4 + Additional Cost and locks sub-row 3.1 to 0 on C3/C4 Standard", () => {
+    const stdPainting = normalizeTcoPaintingSystem({
+      tcoFile: "TCO_Std.docx",
+      towerBasicsCorrosion: "C3 / C4 (h) - standard",
+    });
+    const stdPricing = computePaintingSystemPricing({
+      normalizedPainting: stdPainting,
+      basePaintingAreaCost: 12500,
+      paintingSystemAdditionalCost: 2000, // stale/attempted value must be forced to 0
+    });
+    assert.equal(stdPricing.isC4C5FormulaActive, false);
+    assert.equal(stdPricing.isAdditionalCostLocked, true);
+    assert.equal(stdPricing.baseC3C4Cost, 12500);
+    assert.equal(stdPricing.additionalCost, 0);
+    assert.equal(stdPricing.totalPaintingCost, 12500);
+
+    const advPainting = normalizeTcoPaintingSystem({
+      tcoFile: "TCO_Adv.docx",
+      towerBasicsCorrosion: "C4/C5-m (h) - advanced corrosion protection",
+    });
+    const advPricing = computePaintingSystemPricing({
+      normalizedPainting: advPainting,
+      basePaintingAreaCost: 12500,
+      paintingSystemAdditionalCost: 2350,
+    });
+    assert.equal(advPricing.isC4C5FormulaActive, true);
+    assert.equal(advPricing.isAdditionalCostLocked, false);
+    assert.equal(advPricing.baseC3C4Cost, 12500);
+    assert.equal(advPricing.additionalCost, 2350);
+    assert.equal(advPricing.totalPaintingCost, 14850);
+
+    const vhC4C5 = normalizeTcoPaintingSystem({
+      tcoFile: "TCO_Golticlay.docx",
+      towerBasicsCorrosion: "other, please comment",
+      towerBasicsComments: "Corrosion protection C4/C5 very high is required – please see ECR",
+    });
+    const vhPricing = computePaintingSystemPricing({
+      normalizedPainting: vhC4C5,
+      basePaintingAreaCost: 14000,
+      paintingSystemAdditionalCost: 3100,
+    });
+    assert.equal(vhPricing.isC4C5FormulaActive, true);
+    assert.equal(vhPricing.isAdditionalCostLocked, false);
+    assert.equal(vhPricing.totalPaintingCost, 17100);
+
+    const otherPainting = normalizeTcoPaintingSystem({
+      tcoFile: "TCO_Montes.docx",
+      towerBasicsCorrosion: "other, please comment",
+      towerBasicsComments: "C3 (h) internal and C4 external",
+    });
+    const otherPricing = computePaintingSystemPricing({
+      normalizedPainting: otherPainting,
+      basePaintingAreaCost: 11000,
+      paintingSystemAdditionalCost: 500,
+    });
+    assert.equal(otherPricing.isC4C5FormulaActive, false);
+    assert.equal(otherPricing.isAdditionalCostLocked, false);
+    assert.equal(otherPricing.totalPaintingCost, 11500);
   });
 });

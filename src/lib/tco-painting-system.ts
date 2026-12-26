@@ -197,3 +197,59 @@ export function normalizeTcoPaintingSystem(
   // Unknown explicit TCO value — never drop real data
   return buildResult("OTHER", "Other (See TCO Comment)", null, comment || raw, true);
 }
+
+export interface PaintingSystemPricingSummary {
+  /** True when the TCO specifies C4/C5 (H) or C4/C5 (VH) — applies C4/C5 = C3/C4 + Additional Cost */
+  isC4C5FormulaActive: boolean;
+  /** True when the TCO is strictly C3/C4 (H) Standard — sub-row 3.1 is locked at 0 to prevent double billing */
+  isAdditionalCostLocked: boolean;
+  /** Base C3/C4 painting cost (from row 3 "Material - Painting Area") */
+  baseC3C4Cost: number;
+  /** Effective additional upgrade cost (strictly 0 when locked, else non-negative number from sub-row 3.1) */
+  additionalCost: number;
+  /** Combined painting cost = baseC3C4Cost + additionalCost */
+  totalPaintingCost: number;
+}
+
+export function isPaintingSystemAdditionalCostLocked(
+  normalizedPainting: Pick<NormalizedTcoPaintingSystem, "code">
+): boolean {
+  return normalizedPainting.code === "C3_C4_H_STANDARD";
+}
+
+export function isC4C5PaintingSystem(
+  normalizedPainting: Pick<NormalizedTcoPaintingSystem, "code">
+): boolean {
+  return (
+    normalizedPainting.code === "C4_C5_H_ADVANCED" ||
+    normalizedPainting.code === "C4_C5_VH_SPECIAL"
+  );
+}
+
+/**
+ * Computes the effective painting cost breakdown for the Tower Manufacturer portal:
+ * - For C4/C5 (Advanced or VH): Total C4/C5 = Base C3/C4 + Additional Cost
+ * - For C3/C4 (H) Standard: Additional Cost is locked at 0 (included in base painting)
+ * - For C3/C4 (VH), Other, or Not Specified: Additional Cost remains optional/editable
+ */
+export function computePaintingSystemPricing(params: {
+  normalizedPainting: Pick<NormalizedTcoPaintingSystem, "code">;
+  basePaintingAreaCost: number;
+  paintingSystemAdditionalCost: number;
+}): PaintingSystemPricingSummary {
+  const locked = isPaintingSystemAdditionalCostLocked(params.normalizedPainting);
+  const isC4C5 = isC4C5PaintingSystem(params.normalizedPainting);
+  const baseC3C4Cost = Math.max(0, Number(params.basePaintingAreaCost) || 0);
+  const additionalCost = locked
+    ? 0
+    : Math.max(0, Number(params.paintingSystemAdditionalCost) || 0);
+  const totalPaintingCost = Math.round((baseC3C4Cost + additionalCost) * 100) / 100;
+
+  return {
+    isC4C5FormulaActive: isC4C5,
+    isAdditionalCostLocked: locked,
+    baseC3C4Cost,
+    additionalCost,
+    totalPaintingCost,
+  };
+}
