@@ -1,9 +1,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  antiDumpingPercentToFraction,
   buildMtfTowerCodeCandidates,
   buildPortalSteelMatrixDefaults,
   computeDefaultGrossSteel,
+  normalizeAntiDumpingToPercent,
   resolvePerModelNetSteelMt,
   sanitizeRfqGrossSteel,
 } from "../src/lib/rfq-steel-tonnage";
@@ -101,5 +103,41 @@ describe("rfq-steel-tonnage MTF resolution, 3% default scrap, and fail-closed be
     assert.equal(missingRows.length, 1);
     assert.equal(missingRows[0].component, "ArcelorMittal");
     assert.equal(missingRows[0].quantity, 0);
+  });
+
+  it("converts Anti-Dumping consistently between Conversion decimals (0.15) and Portal percentages (15%)", () => {
+    // Nordex -> Portal: 0.15 fraction becomes 15%
+    assert.equal(normalizeAntiDumpingToPercent(null, 0.15), 15);
+    assert.equal(normalizeAntiDumpingToPercent(undefined, 0.225), 22.5);
+    assert.equal(normalizeAntiDumpingToPercent(null, 0), 0);
+
+    // Explicit Portal antiDumpingPct always wins (even for sub-1% rates like 0.5%)
+    assert.equal(normalizeAntiDumpingToPercent(0.5, 0.005), 0.5);
+    assert.equal(normalizeAntiDumpingToPercent(15, 0.15), 15);
+
+    // Legacy portal row that previously stored 18.5 directly in antiDumping (without antiDumpingPct)
+    assert.equal(normalizeAntiDumpingToPercent(null, 18.5), 18.5);
+
+    // Portal -> Nordex: 15% becomes 0.15 decimal fraction (so Conversion displays 0.15 * 100 = 15%)
+    assert.equal(antiDumpingPercentToFraction(15), 0.15);
+    assert.equal(antiDumpingPercentToFraction(0.5), 0.005);
+    assert.equal(antiDumpingPercentToFraction(""), 0);
+
+    // End-to-end hydration inside buildPortalSteelMatrixDefaults
+    const steelRows = buildPortalSteelMatrixDefaults({
+      perTowerGrossMt: 172,
+      rfqTotalQty: 2,
+      steelAntiDumping: 0.15,
+      steelContracts: [
+        {
+          id: "s1",
+          supplierName: "Posco",
+          contractId: "CTR-POSCO",
+          allocatedQty: 344,
+          antiDumping: 0.181,
+        },
+      ],
+    });
+    assert.equal(steelRows[0].antiDumpingPct, 18.1);
   });
 });

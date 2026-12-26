@@ -36,8 +36,10 @@ import {
   type AdditionalCostItem,
 } from "@/lib/additional-costs";
 import {
+  antiDumpingPercentToFraction,
   buildPortalSteelMatrixDefaults,
   computeDefaultGrossSteel,
+  normalizeAntiDumpingToPercent,
   sanitizeRfqGrossSteel,
   type SavedSteelAllocationLike,
 } from "@/lib/rfq-steel-tonnage";
@@ -247,7 +249,12 @@ function hydrateMatrixFromSaved(
       logisticCost: toEditableNum(r.logisticCost),
       deliveryIncoterm: typeof r.deliveryIncoterm === "string" ? r.deliveryIncoterm : (typeof r.incoterm === "string" ? r.incoterm : ""),
       handlingFeePct: toEditableNum(r.handlingFeePct),
-      antiDumpingPct: toEditableNum(r.antiDumpingPct ?? r.antiDumping),
+      antiDumpingPct:
+        r.antiDumpingPct !== undefined && r.antiDumpingPct !== null && String(r.antiDumpingPct).trim() !== ""
+          ? toEditableNum(r.antiDumpingPct)
+          : r.antiDumping !== undefined && r.antiDumping !== null && String(r.antiDumping).trim() !== ""
+            ? normalizeAntiDumpingToPercent(null, r.antiDumping as number | string)
+            : "",
       tariffPct: toEditableNum(r.tariffPct),
       quantity: toEditableNum(r.quantity ?? r.allocatedQty),
     };
@@ -275,7 +282,7 @@ function serializeMatrixForDb(rows: MatrixRowData[]): PortalContractMatrixEntry[
     handlingFeePct: toNullableNum(row.handlingFeePct),
     handlingFeeRate: row.handlingFeePct !== "" ? Number(row.handlingFeePct) / 100 : 0,
     antiDumpingPct: toNullableNum(row.antiDumpingPct),
-    antiDumping: row.antiDumpingPct !== "" ? Number(row.antiDumpingPct) : 0,
+    antiDumping: antiDumpingPercentToFraction(row.antiDumpingPct),
     tariffPct: toNullableNum(row.tariffPct),
     quantity: toNullableNum(row.quantity),
     allocatedQty: row.quantity !== "" ? Number(row.quantity) : 0,

@@ -55,6 +55,7 @@ import {
 import type { RfqQuotationVersionRecord } from "@/lib/rfq-quote-versions";
 import { loadMtfPlateWeightsMap, resolveMtfPlateWeight } from "@/server/steel-mtf-weights";
 import {
+  antiDumpingPercentToFraction,
   computeDefaultGrossSteel,
   sanitizeRfqGrossSteel,
 } from "@/lib/rfq-steel-tonnage";
@@ -2347,7 +2348,7 @@ export const submitQuoteByToken = createServerFn({ method: "POST" })
         allocatedQty: entry.quantity ?? 0,
         incoterm: entry.deliveryIncoterm || entry.contractIncoterm || "",
         handlingFeeRate: entry.handlingFeePct !== null ? entry.handlingFeePct / 100 : 0,
-        antiDumping: entry.antiDumpingPct ?? 0,
+        antiDumping: antiDumpingPercentToFraction(entry.antiDumpingPct),
       }));
     };
 

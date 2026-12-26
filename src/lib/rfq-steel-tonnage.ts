@@ -160,6 +160,7 @@ export interface SavedSteelAllocationLike {
   incoterm?: string;
   handlingFeeRate?: number;
   antiDumping?: number;
+  antiDumpingPct?: number | null;
   tariff?: string;
 }
 
@@ -205,6 +206,55 @@ function parsePercentLike(raw: string | number | null | undefined): number {
 }
 
 /**
+ * Converts stored Anti-Dumping rate (0..1 decimal fraction from Conversion, e.g. 0.15 for 15%,
+ * or explicit `antiDumpingPct` in 0..100 from Portal) into a 0..100 percentage number.
+ */
+export function normalizeAntiDumpingToPercent(
+  antiDumpingPct: number | string | null | undefined,
+  antiDumpingFraction: number | string | null | undefined
+): number {
+  if (
+    antiDumpingPct !== undefined &&
+    antiDumpingPct !== null &&
+    String(antiDumpingPct).trim() !== ""
+  ) {
+    const p = Number(antiDumpingPct);
+    if (Number.isFinite(p) && p >= 0) return Number(p.toFixed(2));
+  }
+  if (
+    antiDumpingFraction !== undefined &&
+    antiDumpingFraction !== null &&
+    String(antiDumpingFraction).trim() !== ""
+  ) {
+    const f = Number(antiDumpingFraction);
+    if (Number.isFinite(f) && f >= 0) {
+      const pct = f > 1 ? f : f * 100;
+      return Number(pct.toFixed(2));
+    }
+  }
+  return 0;
+}
+
+/**
+ * Converts a 0..100 Anti-Dumping percentage (e.g. 15) into a 0..1 decimal fraction (e.g. 0.15)
+ * for consistent storage alongside `handlingFeeRate` in Conversion allocations.
+ */
+export function antiDumpingPercentToFraction(
+  antiDumpingPct: number | string | null | undefined
+): number {
+  if (
+    antiDumpingPct === undefined ||
+    antiDumpingPct === null ||
+    String(antiDumpingPct).trim() === ""
+  ) {
+    return 0;
+  }
+  const p = Number(antiDumpingPct);
+  if (!Number.isFinite(p) || p <= 0) return 0;
+  return Math.round((p / 100) * 1000000) / 1000000;
+}
+
+/**
  * Hydrates initial 1-tower Steel Matrix rows in the Supplier Portal from the RFQ's real
  * assigned Direct Buy steel allocations instead of hardcoded mock steel mills.
  */
@@ -217,7 +267,7 @@ export function buildPortalSteelMatrixDefaults(
       : 0;
   const safeQty = Math.max(1, Number(input.rfqTotalQty) || 1);
   const defaultHandlingPct = Number(((Number(input.steelHandlingFeeRate) || 0.02) * 100).toFixed(2));
-  const defaultAntiDumpingPct = Number(input.steelAntiDumping) || 0;
+  const defaultAntiDumpingPct = normalizeAntiDumpingToPercent(null, input.steelAntiDumping);
   const defaultTariffPct = parsePercentLike(input.steelTariff);
   const defaultFx = Number(input.steelExchangeRate) > 0 ? Number(input.steelExchangeRate) : 1;
   const defaultLogistic = Number(input.steelLogisticCost) || 0;
@@ -278,9 +328,11 @@ export function buildPortalSteelMatrixDefaults(
         deliveryIncoterm: "DAP",
         handlingFeePct: handlingPct,
         antiDumpingPct:
-          a.antiDumping !== undefined && a.antiDumping !== null
-            ? Number(a.antiDumping) || 0
-            : defaultAntiDumpingPct,
+          a.antiDumpingPct !== undefined && a.antiDumpingPct !== null
+            ? normalizeAntiDumpingToPercent(a.antiDumpingPct, null)
+            : a.antiDumping !== undefined && a.antiDumping !== null
+              ? normalizeAntiDumpingToPercent(null, a.antiDumping)
+              : defaultAntiDumpingPct,
         tariffPct: a.tariff !== undefined ? parsePercentLike(a.tariff) : defaultTariffPct,
         quantity: rowQtyPerTower,
       };
